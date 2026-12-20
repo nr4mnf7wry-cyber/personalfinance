@@ -30,6 +30,9 @@ model User {
   dividends     Dividend[]
   interestIncomes InterestIncome[]
   scenarios     Scenario[]
+  insightStates InsightState[]
+  monthlyReviews MonthlyReview[]
+  estateAssets  EstateAsset[]
 
   // Foyer partagé (couple, famille...) — optionnel, chaque donnée reste possédée
   // individuellement, seule la VISIBILITÉ pour les autres membres est décidée ici
@@ -440,4 +443,71 @@ model Scenario {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+// État d'un signal (moteur de règles) pour un sujet donné : ignoré ou reporté
+model InsightState {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ruleKey      String
+  subjectKey   String
+  status       String    // dismissed | snoozed
+  snoozedUntil DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([userId, ruleKey, subjectKey])
+}
+
+// Revue mensuelle archivée (instantané des chiffres et de leur calcul au moment de la génération)
+model MonthlyReview {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  month     Int
+  version   Int      @default(1)
+  content   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, year, month])
+}
+
+// Inventaire successoral : biens, contrats et dettes, avec propriété et bénéficiaires.
+// Les champs *Enc sont chiffrés (AES-256-GCM) côté serveur ; jamais d'identifiants ni de mots de passe.
+model EstateAsset {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             String   // bank_account|investment_account|insurance|pension|real_estate|debt|other|instruction
+  label            String
+  institution      String?
+  linkedType       String?  // instrument|private_investment|debt (valeur reprise de l'application)
+  linkedId         String?
+  valueEstimate    Float?   // valeur saisie si non liée
+  ownershipType    String   @default("full") // full|joint|usufruct|bare
+  ownershipPct     Float    @default(100)
+  coOwnersEnc      String?
+  contactEnc       String?
+  documentLocationEnc String?
+  notesEnc         String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  beneficiaries    Beneficiary[]
+
+  @@index([userId])
+}
+
+model Beneficiary {
+  id            String      @id @default(cuid())
+  estateAssetId String
+  estateAsset   EstateAsset @relation(fields: [estateAssetId], references: [id], onDelete: Cascade)
+  nameEnc       String
+  relationEnc   String?
+  sharePct      Float?
+  rank          Int         @default(1)
+  createdAt     DateTime    @default(now())
+
+  @@index([estateAssetId])
 }
