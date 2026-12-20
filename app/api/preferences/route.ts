@@ -25,6 +25,9 @@ const schema = z.object({
     nextWindow: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     matchingRatioPct: z.number().min(0).max(500).optional(), notes: z.string().max(1000).optional(),
   })).max(10).optional(),
+  ratioThresholds: z.record(z.string().max(40), z.object({ good: z.number().min(0).max(1000), warning: z.number().min(0).max(1000) })).optional(),
+  nonRecurring: z.array(z.string().max(120)).max(200).optional(),
+  categoryCleanupDismissed: z.boolean().optional(),
 }).strict();
 
 export async function GET() {

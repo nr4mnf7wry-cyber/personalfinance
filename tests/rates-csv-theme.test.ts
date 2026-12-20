@@ -34,10 +34,10 @@ describe("export CSV", () => {
 
 describe("format des axes", () => {
   it("compacte en k€ / M€", () => {
-    expect(axisEuro(36000)).toBe("36 k€");
-    expect(axisEuro(1500)).toBe("1,5 k€");
-    expect(axisEuro(2_500_000)).toBe("2,5 M€");
-    expect(axisEuro(-12000)).toBe("-12 k€");
-    expect(axisEuro(420)).toBe("420 €");
+    expect(axisEuro(36000)).toBe("36\u202fk€");
+    expect(axisEuro(1500)).toBe("1,5\u202fk€");
+    expect(axisEuro(2_500_000)).toBe("2,5\u202fM€");
+    expect(axisEuro(-12000)).toBe("-12\u202fk€");
+    expect(axisEuro(420)).toBe("420\u202f€");
   });
 });

@@ -21,7 +21,7 @@ describe("format fr-BE", () => {
     expect(formatEur(-0.001)).toBe(formatEur(0));
     expect(formatEurSigned(-1234)).toMatch(/^−1\s234\s€$/);
     expect(formatPct(2.345, 1, true)).toMatch(/^\+2,3\s%$/);
-    expect(axisEuro(36000)).toBe("36 k€");
+    expect(axisEuro(36000)).toBe("36\u202fk€");
   });
   it("saisie : vide ≠ 0, virgule et séparateurs acceptés", () => {
     expect(parseAmount("")).toBeNull();
@@ -59,5 +59,62 @@ describe("jetons de design : contraste WCAG AA", () => {
   });
   it("séries de graphiques ≥ 3:1 sur blanc", () => {
     for (const c of viz) expect(contrast(c, "#ffffff")).toBeGreaterThanOrEqual(3);
+  });
+});
+
+import { amortizationSchedule, simulatePrepayment } from "@/lib/loan";
+import { computeRatios } from "@/lib/ratios";
+import { spendingBreakdown } from "@/lib/aggregate";
+import { suggestCategoryName, cleanupSuggestions, displayCategory } from "@/lib/categoryNames";
+
+describe("dettes : échéancier et remboursement anticipé", () => {
+  it("prêt à 0 % : intérêts nuls, fin au bout du capital / mensualité", () => {
+    const rows = amortizationSchedule(7500, 0, 250, new Date(2027, 0, 1));
+    expect(rows).toHaveLength(30);
+    expect(rows.reduce((a, r) => a + r.interest, 0)).toBe(0);
+  });
+  it("remboursement anticipé : intérêts économisés positifs et fin avancée", () => {
+    const sim = simulatePrepayment(100000, 3, 1000, 10000, new Date(2027, 0, 1));
+    expect(sim.interestSaved).toBeGreaterThan(0);
+    expect(sim.monthsSaved).toBeGreaterThan(0);
+  });
+});
+
+describe("analyse : ratios et répartition", () => {
+  const mt = [{ year: 2026, month: 11, revenus: 0, fixes: 900, variables: 300, epargne: null, netInvested: 0, depenses: 1200, net: -1200, savingsRate: null, hasBalances: false, employerEquity: 0, employerEquityIncomplete: false }];
+  it("sans revenu : ratios non calculables (null), pas de 0 % « sain »", () => {
+    const r = computeRatios(mt, [], []);
+    expect(r.fixedToIncome).toBeNull();
+    expect(r.housingRatio).toBeNull();
+  });
+  it("sans dépense de logement : ratio logement non applicable", () => {
+    const r = computeRatios([{ ...mt[0], revenus: 3000 }], [{ year: 2026, month: 11, group: "fixes", category: "Assurance", amount: 50 }], [{ name: "Assurance", group: "fixes", isInvestment: false }]);
+    expect(r.housingApplicable).toBe(false);
+    expect(r.housingRatio).toBeNull();
+  });
+  it("répartition : une ligne par catégorie, triée, moyenne des 3 mois précédents", () => {
+    const e = [
+      { year: 2026, month: 11, group: "variables" as const, category: "Restaurants", amount: 150 },
+      { year: 2026, month: 11, group: "variables" as const, category: "Restaurants", amount: 260 },
+      { year: 2026, month: 11, group: "fixes" as const, category: "Loyer", amount: 900 },
+      { year: 2026, month: 10, group: "variables" as const, category: "Restaurants", amount: 100 },
+      { year: 2026, month: 10, group: "fixes" as const, category: "Loyer", amount: 900 },
+    ];
+    const rows = spendingBreakdown(e, [{ name: "Loisirs", group: "variables" }], 2026, 11);
+    expect(rows.map((r) => r.category)).toEqual(["Loyer", "Restaurants", "Loisirs"]);
+    expect(rows[1].amount).toBe(410);
+    expect(rows[1].avg3).toBe(100);
+    expect(rows[2].amount).toBe(0);
+  });
+});
+
+describe("noms de catégories", () => {
+  it("suggestions en français, sans doublon, données inchangées tant que non validées", () => {
+    expect(suggestCategoryName("Carpayment")).toBe("Mensualité voiture");
+    expect(suggestCategoryName("Other expenses")).toBe("Autres dépenses");
+    expect(suggestCategoryName("creche")).toBe("Crèche");
+    expect(suggestCategoryName("Loyer")).toBeNull();
+    expect(displayCategory("mariage")).toBe("Mariage");
+    expect(cleanupSuggestions([{ id: "a", name: "Rent", group: "fixes" }, { id: "b", name: "Loyer", group: "fixes" }])).toEqual([]);
   });
 });
