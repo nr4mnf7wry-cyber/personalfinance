@@ -143,7 +143,7 @@ export default function EstateClient() {
           <div><dt className="text-xs text-muted">Non chiffrés</dt><dd className="text-lg font-semibold">{totals.unknown}</dd></div>
         </dl>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="accent" onClick={() => { setSaveError(null); setDraft({ ...EMPTY }); }} disabled={!encryption}>Ajouter un élément</Button>
+          <Button variant="primary" onClick={() => { setSaveError(null); setDraft({ ...EMPTY }); }} disabled={!encryption}>Ajouter un élément</Button>
           <Link href="/patrimoine/succession/dossier" className={buttonClass("secondary")}>Dossier familial (imprimer / PDF)</Link>
         </div>
       </section>

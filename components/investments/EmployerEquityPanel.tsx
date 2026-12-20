@@ -31,7 +31,7 @@ export default function EmployerEquityPanel({ snapshot: s, prefs, update, onAddL
         <div className="border-y border-line py-8">
           <p className="text-h3 text-ink">Aucune action de votre employeur enregistrée</p>
           <p className="text-small text-muted mt-1 max-w-2xl">Ajoutez un lot (achat via le plan, matching, actions gratuites ou RSU) depuis l'onglet Transactions : choisissez « Comment avez-vous obtenu ces actions ? ». Les lots déjà saisis comme achats peuvent être reclassés en les modifiant.</p>
-          <Button className="mt-3" variant="accent" onClick={onAddLot}>Ajouter un lot</Button>
+          <Button className="mt-3" variant="primary" onClick={onAddLot}>Ajouter un lot</Button>
         </div>
       ) : (
         <>

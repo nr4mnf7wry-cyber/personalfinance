@@ -7,7 +7,7 @@ import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
 
 // Budget → Analyse : analyse détaillée des flux + historique long terme
 export default function AnalyseClient() {
-  const { monthTotals, loading, savings } = useWealthSnapshot();
+  const { monthTotals, loading, savings, entries } = useWealthSnapshot();
   return (
     <div className="space-y-10">
       <div>
@@ -17,8 +17,8 @@ export default function AnalyseClient() {
       </div>
       {!loading && (
         <section className="space-y-3" aria-label="Historique des flux">
-          <h2 className="text-lg font-semibold">Historique des flux</h2>
-          <FlowsHistory monthTotals={monthTotals} />
+          <h2 className="text-h2 text-ink">Historique des flux</h2>
+          <FlowsHistory monthTotals={monthTotals} entries={entries} />
         </section>
       )}
     </div>

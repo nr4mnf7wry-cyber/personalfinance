@@ -124,7 +124,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button variant="accent" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "+ Ajouter une transaction"}</Button>
+        <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "+ Ajouter une transaction"}</Button>
       </div>
       {open && (
         <form onSubmit={submit} className="card p-5 space-y-4" aria-label="Transaction">

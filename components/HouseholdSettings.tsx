@@ -95,7 +95,7 @@ export default function HouseholdSettings() {
         {!household ? (
           <div className="card p-5 space-y-4">
             <div>
-              <button onClick={handleCreate} className="bg-accent-strong text-white rounded-lg px-4 py-2 text-sm font-medium">
+              <button onClick={handleCreate} className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-2 text-sm font-medium">
                 Créer un foyer
               </button>
             </div>

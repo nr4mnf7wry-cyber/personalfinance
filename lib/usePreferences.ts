@@ -13,6 +13,12 @@ export type Preferences = {
   // Actions de l'employeur
   includeUnvested?: boolean;            // compter les lots non acquis dans le patrimoine net (désactivé par défaut)
   employerPlans?: EmployerPlan[];
+  // Analyse : seuils « Sain / À surveiller » des ratios (remplacent les valeurs par défaut documentées)
+  ratioThresholds?: Record<string, { good: number; warning: number }>;
+  // Récurrents : catégories marquées « non récurrentes » par l'utilisateur
+  nonRecurring?: string[];
+  // Nettoyage des noms de catégories proposé une seule fois
+  categoryCleanupDismissed?: boolean;
 };
 
 export type EmployerPlan = {

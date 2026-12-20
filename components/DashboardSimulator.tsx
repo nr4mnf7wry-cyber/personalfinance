@@ -138,9 +138,9 @@ export default function DashboardSimulator() {
             <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
             <Tooltip content={<MoneyTooltip />} />
             <Legend />
-            <Line type="monotone" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
-            <Line type="monotone" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line type="linear" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
+            <Line type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
           </LineChart>
         </ResponsiveContainer>
       </div>

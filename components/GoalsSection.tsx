@@ -57,7 +57,7 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Objectifs</h2>
-        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un objectif"}
         </button>
       </div>
@@ -77,7 +77,7 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
             <label className="text-xs text-gray-500 block mb-1">Échéance (optionnel)</label>
             <input type="date" value={form.targetDate} onChange={(e) => setForm((f) => ({ ...f, targetDate: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm" />
           </div>
-          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
+          <button type="submit" className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
         </form>
       )}
 

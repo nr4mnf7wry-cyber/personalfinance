@@ -8,24 +8,57 @@ import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 // Historique des flux (revenus, dépenses, épargne) : courbe de cashflow et
 // comparaison année par année. Déplacé de Patrimoine (qui ne montre plus que le stock)
 // vers Budget → Analyse.
-import { useMemo } from "react";
-import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
+import { useMemo, useState } from "react";
+import { ResponsiveContainer, ComposedChart, Bar, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ReferenceLine, ReferenceDot } from "recharts";
+import { displayCategory } from "@/lib/categoryNames";
 import { Money } from "@/components/BlurToggle";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/categories";
 import { MonthTotals, yearTotals } from "@/lib/aggregate";
-import { GOLD, INK, SLATE, TOOLTIP_STYLE, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
+import { GOLD, INK, SLATE, VIZ, axisEuro, GRID, AXIS_TICK, AXIS_LINE, AXIS_TEXT, CURSOR_FILL } from "@/lib/theme";
 
-export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals[] }) {
-  // Mois sans aucune saisie : trou explicite (null), jamais 0
-  const cashflowSeries = useMemo(
+const RANGES = [{ id: 12, label: "12 mois" }, { id: 24, label: "24 mois" }, { id: 0, label: "Tout" }] as const;
+const median = (xs: number[]) => { const v = [...xs].sort((x, y) => x - y); const m = Math.floor(v.length / 2); return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : 0; };
+
+export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotals: MonthTotals[]; entries?: { year: number; month: number; group: string; category: string; amount: number }[] }) {
+  const [range, setRange] = useState<number>(12);
+  const [clip, setClip] = useState(true);
+  const now = new Date();
+  // Mois sans aucune saisie : trou explicite (null), jamais 0. Mois en cours : marqué incomplet.
+  const all = useMemo(
     () => fillMonthGaps(monthTotals as any[], (y, m) => ({ year: y, month: m, missing: true } as any)).map((t: any) => ({
-      label: `${MONTH_SHORT[t.month - 1]} ${t.year}`,
+      year: t.year as number, month: t.month as number,
+      label: `${MONTH_SHORT[t.month - 1]} ${String(t.year).slice(2)}`,
       Revenus: t.missing ? null : t.revenus as number,
       Dépenses: t.missing ? null : t.depenses as number,
-      Net: t.missing ? null : t.net as number,
+      // mois en cours : pas de solde net tracé (revenus souvent pas encore reçus)
+      Net: t.missing || (t.year === now.getFullYear() && t.month === now.getMonth() + 1) ? null : t.net as number,
+      status: t.missing ? "Mois non saisi" : t.year === now.getFullYear() && t.month === now.getMonth() + 1 ? "Mois en cours, incomplet" : undefined,
     })),
-    [monthTotals]
+    [monthTotals] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const cashflowSeries = range ? all.slice(-range) : all;
+  // Valeurs extrêmes : plus de 2,5 × la médiane des revenus ou des dépenses → annotées, axe limité par défaut
+  const outliers = useMemo(() => {
+    const out: { label: string; key: "Revenus" | "Dépenses"; value: number; cause: string }[] = [];
+    for (const key of ["Revenus", "Dépenses"] as const) {
+      const vals = cashflowSeries.map((c) => c[key]).filter((v): v is number => v != null && v > 0);
+      const med = median(vals);
+      for (const c of cashflowSeries) {
+        const v = c[key];
+        if (v == null || med <= 0 || v <= med * 2.5) continue;
+        const groups = key === "Revenus" ? ["revenus"] : ["fixes", "variables"];
+        const top = entries.filter((e) => e.year === c.year && e.month === c.month && groups.includes(e.group)).sort((x, y) => y.amount - x.amount)[0];
+        out.push({ label: c.label, key, value: v, cause: top ? `${displayCategory(top.category)} ${c.label}` : c.label });
+      }
+    }
+    return out;
+  }, [cashflowSeries, entries]);
+  const normalMax = useMemo(() => {
+    const vals = cashflowSeries.flatMap((c) => [c.Revenus, c.Dépenses]).filter((v): v is number => v != null && !outliers.some((o) => o.value === v));
+    return vals.length ? Math.max(...vals) * 1.15 : 0;
+  }, [cashflowSeries, outliers]);
+  const clipped = clip && outliers.length > 0 && normalMax > 0;
+
   // Comparaison année par année — un ruban proportionnel (dépenses vs épargne, sur le
   // revenu de l'année) plutôt qu'un histogramme générique à 3 barres, dans le même
   // esprit que la barre de répartition du revenu d'Explorer.
@@ -52,22 +85,37 @@ export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals
   return (
     <div className="space-y-8">
       <div className="card p-4">
-        <ChartFrame title="Revenus, dépenses et solde net" question="Mes revenus couvrent-ils mes dépenses dans la durée ?"
-          summary={`${cashflowSeries.filter((c) => c.Revenus != null).length} mois saisis sur ${cashflowSeries.length} ; solde net négatif ${cashflowSeries.filter((c) => (c.Net ?? 0) < 0).length} mois. Mois non saisis : trous.`}
-          table={{ columns: [{ label: "Mois" }, { label: "Revenus", numeric: true }, { label: "Dépenses", numeric: true }, { label: "Net", numeric: true }],
-            rows: cashflowSeries.map((c) => [c.label, c.Revenus, c.Dépenses, c.Net]) }}>
-        <ResponsiveContainer width="100%" height={240}>
-          <LineChart data={cashflowSeries}>
-            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-            <XAxis dataKey="label" tick={AXIS_TICK} />
-            <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
-            <Tooltip content={<MoneyTooltip />} />
-            <Legend />
-            <Line type="monotone" dataKey="Revenus" stroke={INK} strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="Dépenses" stroke={SLATE} strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="Net" stroke={GOLD} strokeWidth={2} dot={false} />
-          </LineChart>
+        <ChartFrame title="Revenus, dépenses et solde net" question={`${range ? `${range} derniers mois` : "Tout l'historique"} · barres : revenus et dépenses ; ligne : solde net`}
+          actions={<div className="flex items-center gap-1" role="group" aria-label="Période">
+            {RANGES.map((r) => <button key={r.id} type="button" aria-pressed={range === r.id} onClick={() => setRange(r.id)}
+              className={`text-caption px-2 py-1 rounded ${range === r.id ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{r.label}</button>)}
+          </div>}
+          summary={`${cashflowSeries.filter((c) => c.Revenus != null).length} mois saisis sur ${cashflowSeries.length} ; solde net négatif ${cashflowSeries.filter((c) => (c.Net ?? 0) < 0).length} mois. Mois non saisis : trous.${outliers.length ? ` Valeur exceptionnelle : ${outliers.map((o) => o.cause).join(", ")}.` : ""}`}
+          table={{ columns: [{ label: "Mois" }, { label: "Revenus", numeric: true }, { label: "Dépenses", numeric: true }, { label: "Solde net", numeric: true }],
+            rows: cashflowSeries.map((c) => [c.label + (c.status ? ` (${c.status.toLowerCase()})` : ""), c.Revenus, c.Dépenses, c.Net]) }}>
+        <ResponsiveContainer width="100%" height={260}>
+          <ComposedChart data={cashflowSeries} barGap={1}>
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
+            <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={8} />
+            <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} domain={clipped ? [(dataMin: number) => Math.min(dataMin, 0), normalMax] : ["auto", "auto"]} allowDataOverflow={clipped} />
+            <Tooltip content={<MoneyTooltip statusKey="status" />} cursor={{ fill: CURSOR_FILL }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <ReferenceLine y={0} stroke={AXIS_LINE} />
+            <Bar dataKey="Revenus" fill={VIZ[0]} radius={[2, 2, 0, 0]} />
+            <Bar dataKey="Dépenses" fill={VIZ[1]} radius={[2, 2, 0, 0]} />
+            <Line type="linear" dataKey="Net" name="Solde net" stroke={VIZ[2]} strokeWidth={2} dot={{ r: 2 }} />
+            {outliers.map((o) => (
+              <ReferenceDot key={o.label + o.key} x={o.label} y={clipped ? normalMax : o.value} r={0}
+                label={{ value: `${clipped ? "↑ " : ""}${o.cause}`, position: "top", fontSize: 11, fill: AXIS_TEXT }} />
+            ))}
+          </ComposedChart>
         </ResponsiveContainer>
+        {outliers.length > 0 && (
+          <label className="mt-2 flex items-center gap-2 text-caption text-muted">
+            <input type="checkbox" checked={clip} onChange={(e) => setClip(e.target.checked)} />
+            Limiter l'axe pour lire les autres mois (la valeur exceptionnelle est coupée et annotée)
+          </label>
+        )}
         </ChartFrame>
       </div>
 

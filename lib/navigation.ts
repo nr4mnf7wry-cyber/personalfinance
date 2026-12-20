@@ -29,6 +29,7 @@ export const SECTIONS: Section[] = [
       { href: "/patrimoine", label: "Synthèse" },
       { href: "/patrimoine/investissements", label: "Investissements" },
       { href: "/patrimoine/epargne-pension", label: "Épargne-pension" },
+      { href: "/patrimoine/actions-employeur", label: "Actions employeur" },
       { href: "/patrimoine/dettes", label: "Dettes" },
       { href: "/patrimoine/succession", label: "Succession" },
     ],

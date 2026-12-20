@@ -1,5 +1,6 @@
 // Revue mensuelle : phrases courtes, chaque chiffre accompagné de son calcul (« trace »).
 import { num } from "@/lib/format";
+import { displayCategory } from "@/lib/categoryNames";
 import type { MonthTotals } from "./aggregate";
 
 export type ReviewLine = { text: string; trace: string; tone?: "positive" | "negative" | "neutral" };
@@ -71,7 +72,7 @@ export function buildMonthlyReview(i: ReviewInput): MonthlyReviewContent {
   const diffs = i.categoryActuals.filter((c) => c.avgPrev != null).map((c) => ({ ...c, d: c.actual - (c.avgPrev as number) }))
     .filter((c) => Math.abs(c.d) >= 20).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 3);
   if (diffs.length) sections.push({ title: "Plus grands écarts", lines: diffs.map((c) => ({
-    text: `${c.name} : ${eur(c.actual)} (${signed(c.d)} par rapport à sa moyenne).`, trace: `Moyenne des 3 mois précédents : ${eur(c.avgPrev as number)}.`, tone: c.d > 0 ? "negative" : "positive" })) });
+    text: `${displayCategory(c.name)} : ${eur(c.actual)} (${signed(c.d)} par rapport à sa moyenne).`, trace: `Moyenne des 3 mois précédents : ${eur(c.avgPrev as number)}.`, tone: c.d > 0 ? "negative" : "positive" })) });
 
   // 4. Objectifs
   if (i.goals.length) sections.push({ title: "Objectifs", lines: i.goals.map((g) => ({

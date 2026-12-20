@@ -1,4 +1,5 @@
 import { num } from "@/lib/format";
+import { displayCategory } from "@/lib/categoryNames";
 import { MonthTotals, sum } from "./aggregate";
 
 export type Insight = { text: string; tone: "positive" | "negative" | "neutral" };
@@ -35,7 +36,7 @@ export function expenseConcentrationInsight(
   const top = sorted[0];
   const share = (top.amount / totalExpenses) * 100;
   return {
-    text: `"${top.category}" représente ${num(share, 0)} % des dépenses de ce mois — le poste le plus significatif.`,
+    text: `${displayCategory(top.category)} représente ${num(share, 0)} % des dépenses de ce mois — le poste le plus significatif.`,
     tone: share > 40 ? "negative" : "neutral",
   };
 }

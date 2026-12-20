@@ -1,11 +1,17 @@
 "use client";
 
-import { num } from "@/lib/format";
 import { useConfirm } from "@/components/ui/Dialog";
-import { useEffect, useState, Fragment } from "react";
+import { useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 import { Money } from "@/components/BlurToggle";
-import { computeLoanState, DEBT_TYPE_LABELS } from "@/lib/loan";
+import { computeLoanState, DEBT_TYPE_LABELS, amortizationSchedule, simulatePrepayment, type ScheduleRow } from "@/lib/loan";
+import PageHeader from "@/components/ui/PageHeader";
+import Button from "@/components/ui/Button";
+import Drawer from "@/components/ui/Drawer";
+import RowMenu, { type RowAction } from "@/components/ui/RowMenu";
+import { PrimaryKpi, KpiRow } from "@/components/ui/Kpi";
+import { useToast } from "@/components/ui/Toast";
+import { formatPctSmart } from "@/lib/format";
 
 type Prepayment = { id: string; date: string; amount: number; note?: string };
 type Debt = {
@@ -35,6 +41,8 @@ export default function DebtsClient() {
   const [form, setForm] = useState(emptyForm);
   const [prepayingId, setPrepayingId] = useState<string | null>(null);
   const [prepayForm, setPrepayForm] = useState({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const toast = useToast();
 
   function refetch() {
     return fetch("/api/debts").then((r) => r.json()).then((data) => { setDebts(data); setLoading(false); });
@@ -42,6 +50,7 @@ export default function DebtsClient() {
   useEffect(() => { refetch(); }, []);
 
   function startEdit(d: Debt) {
+    setDetailId(null);
     setEditingId(d.id);
     setForm({
       name: d.name, type: d.type, startDate: d.startDate.slice(0, 10),
@@ -61,28 +70,31 @@ export default function DebtsClient() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name || !form.amount || !form.durationMonths || !form.monthlyPayment) return;
+    const n = (v: string) => Number(v.replace(",", "."));
     const body = JSON.stringify({
       name: form.name,
       type: form.type,
       startDate: new Date(form.startDate).toISOString(),
-      amount: Number(form.amount),
-      interestRatePct: Number(form.interestRatePct) || 0,
-      durationMonths: Number(form.durationMonths),
-      monthlyPayment: Number(form.monthlyPayment),
+      amount: n(form.amount),
+      interestRatePct: n(form.interestRatePct) || 0,
+      durationMonths: n(form.durationMonths),
+      monthlyPayment: n(form.monthlyPayment),
       notes: form.notes || undefined,
     });
     const res = editingId
       ? await fetch(`/api/debts/${editingId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body })
       : await fetch("/api/debts", { method: "POST", headers: { "Content-Type": "application/json" }, body });
     if (res.ok) {
+      toast(editingId ? "Dette mise à jour." : "Dette ajoutée.");
       cancelForm();
       refetch();
-    }
+    } else toast("Enregistrement impossible.", "error");
   }
 
   async function handleDelete(id: string) {
     if (!(await confirmDialog({ title: "Supprimer cette dette ?", message: "La catégorie de dépense fixe liée sera aussi supprimée. L’historique déjà saisi est conservé.", confirmLabel: "Supprimer", danger: true }))) return;
-    await fetch(`/api/debts/${id}`, { method: "DELETE" });
+    const r = await fetch(`/api/debts/${id}`, { method: "DELETE" });
+    toast(r.ok ? "Dette supprimée." : "Suppression impossible.", r.ok ? "success" : "error");
     refetch();
   }
 
@@ -97,209 +109,194 @@ export default function DebtsClient() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         date: new Date(prepayForm.date).toISOString(),
-        amount: Number(prepayForm.amount),
+        amount: Number(prepayForm.amount.replace(",", ".")),
         note: prepayForm.note || undefined,
         closeDebt,
       }),
     });
     setPrepayingId(null);
     setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+    toast(closeDebt ? "Remboursement enregistré, dette soldée." : "Remboursement anticipé enregistré.");
     refetch();
   }
 
-  const totals = debts.reduce(
-    (acc, d) => {
-      const s = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), totalPrepaid(d));
-      acc.remaining += s.remainingBalance;
-      acc.monthly += s.monthsRemaining > 0 && s.remainingBalance > 0 ? d.monthlyPayment : 0;
-      return acc;
-    },
-    { remaining: 0, monthly: 0 }
-  );
+  const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const rowsData = debts.map((d) => {
+    const prepaid = totalPrepaid(d);
+    const st = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid);
+    const schedule = amortizationSchedule(st.remainingBalance, d.interestRatePct, d.monthlyPayment, nextMonth);
+    const end = schedule.length ? schedule[schedule.length - 1].date : null;
+    const remainingInterest = schedule.reduce((x, r) => x + r.interest, 0);
+    const repaidPct = d.amount > 0 ? Math.min(Math.max(((d.amount - st.remainingBalance) / d.amount) * 100, 0), 100) : 0;
+    return { d, st, prepaid, schedule, end, remainingInterest, repaidPct, active: st.remainingBalance > 0.005 };
+  });
+  const active = rowsData.filter((r) => r.active);
+  const totals = {
+    remaining: active.reduce((x, r) => x + r.st.remainingBalance, 0),
+    monthly: active.reduce((x, r) => x + r.d.monthlyPayment, 0),
+    interest: active.reduce((x, r) => x + r.remainingInterest, 0),
+    end: active.reduce<Date | null>((m, r) => (r.end && (!m || r.end > m) ? r.end : m), null),
+  };
+  const detail = rowsData.find((r) => r.d.id === detailId) ?? null;
+  const monthYear = (x: Date | null) => (x ? x.toLocaleDateString("fr-BE", { month: "long", year: "numeric" }) : "—");
 
   if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Solde restant dû total</p>
-          <p className="text-2xl font-semibold"><Money value={totals.remaining} /></p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Mensualités en cours</p>
-          <p className="text-2xl font-semibold"><Money value={totals.monthly} /></p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Nombre de dettes actives</p>
-          <p className="text-2xl font-semibold">{debts.length}</p>
-        </div>
-      </div>
+      <PageHeader title="Dettes" subtitle="Capital restant dû, échéancier et remboursements anticipés">
+        <Button variant="primary" onClick={() => { cancelForm(); setShowForm(true); }}>+ Ajouter une dette</Button>
+      </PageHeader>
 
-      <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
-          {showForm ? "Annuler" : "+ Ajouter une dette"}
-        </button>
-      </div>
+      <section aria-label="Capital restant dû">
+        <PrimaryKpi label="Capital restant dû" value={totals.remaining} note={active.length ? `au ${now.toLocaleDateString("fr-BE")}, remboursements anticipés déduits` : "Aucune dette en cours"} />
+        {active.length > 0 && (
+          <KpiRow items={[
+            { label: "Mensualités", value: totals.monthly, note: "par mois" },
+            { label: "Intérêts restant à payer", value: totals.interest, note: totals.interest < 0.005 ? "financement sans intérêt" : "selon l'échéancier" },
+          ]} />
+        )}
+        {active.length > 0 && <p className="text-small text-muted mt-3">Fin prévue du dernier remboursement : <span className="text-ink">{monthYear(totals.end)}</span></p>}
+      </section>
 
-      {showForm && (
-        <form onSubmit={handleSubmit} className="card p-4 flex flex-wrap items-end gap-3">
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Nom</label>
-            <input placeholder="Ex: Crédit auto Clio" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-48" required />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Type</label>
-            <select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
-              {Object.entries(DEBT_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Date de début</label>
-            <input type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm" />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Montant emprunté</label>
-            <input type="number" step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" required />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Taux d'intérêt annuel (%)</label>
-            <input type="number" step="0.01" value={form.interestRatePct} onChange={(e) => setForm((f) => ({ ...f, interestRatePct: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-28 text-right" />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Durée (mois)</label>
-            <input type="number" value={form.durationMonths} onChange={(e) => setForm((f) => ({ ...f, durationMonths: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-24 text-right" required />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Mensualité</label>
-            <input type="number" step="0.01" value={form.monthlyPayment} onChange={(e) => setForm((f) => ({ ...f, monthlyPayment: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-28 text-right" required />
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
-            <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
-          </div>
-          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
-            {editingId ? "Enregistrer" : "Ajouter"}
-          </button>
-          <p className="text-xs text-gray-400 basis-full">
-            La mensualité sera ajoutée comme catégorie de dépense fixe "{form.name || "..."}", active jusqu'à la fin théorique du remboursement.
-          </p>
+      <section aria-labelledby="h-debts">
+        <h2 id="h-debts" className="text-h3 text-ink mb-2">{active.length} dette{active.length > 1 ? "s" : ""} active{active.length > 1 ? "s" : ""}{rowsData.length > active.length ? ` · ${rowsData.length - active.length} soldée${rowsData.length - active.length > 1 ? "s" : ""}` : ""}</h2>
+        {rowsData.length === 0 ? (
+          <p className="text-small text-muted border-y border-line py-6 text-center">Aucune dette enregistrée.</p>
+        ) : (
+          <ul className="space-y-2 md:space-y-0 md:divide-y md:divide-line md:border-y md:border-line">
+            <li aria-hidden="true" className="hidden md:grid grid-cols-[minmax(0,1.6fr)_0.8fr_0.9fr_1fr_1.5fr_44px] gap-4 py-2 text-caption text-muted">
+              <span>Dette</span><span className="text-right">Taux</span><span className="text-right">Mensualité</span><span className="text-right">Restant dû</span><span>Remboursé</span><span />
+            </li>
+            {rowsData.map(({ d, st, prepaid, end, repaidPct, active: isActive }) => (
+              <li key={d.id} className="rounded-lg border border-line md:border-0 md:rounded-none p-3 md:px-0 md:py-3 grid grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_0.8fr_0.9fr_1fr_1.5fr_44px] gap-x-4 gap-y-1.5 items-center text-small">
+                <span className="col-span-2 md:col-span-1 min-w-0 flex items-start justify-between gap-2">
+                  <span className="min-w-0">
+                    <button type="button" className="font-medium text-ink hover:underline underline-offset-2 text-left" onClick={() => setDetailId(d.id)}>{d.name}</button>
+                    <span className="block text-caption text-muted">{DEBT_TYPE_LABELS[d.type] ?? d.type} · emprunté <Money value={d.amount} digits={0} /></span>
+                  </span>
+                  <span className="md:hidden"><RowMenu label={`Actions pour ${d.name}`} actions={menuFor(d)} /></span>
+                </span>
+                <span className="md:text-right"><span className="md:hidden text-caption text-muted">Taux </span><span className="whitespace-nowrap tabular-nums">{formatPctSmart(d.interestRatePct, 2)}</span>{d.interestRatePct === 0 && <span className="mt-1 ml-1.5 inline-block md:block md:w-fit md:ml-auto rounded bg-info-soft text-info px-1.5 py-0.5 text-caption whitespace-nowrap">Financement à 0 %</span>}</span>
+                <span className="text-right tabular-nums"><span className="md:hidden text-caption text-muted block">Mensualité</span><Money value={d.monthlyPayment} /></span>
+                <span className="text-right tabular-nums font-medium"><span className="md:hidden text-caption text-muted block font-normal">Restant dû</span><Money value={st.remainingBalance} />
+                  {prepaid > 0 && <span className="block text-caption text-muted font-normal">dont <Money value={prepaid} digits={0} /> remboursés en avance</span>}</span>
+                <span className="col-span-2 md:col-span-1">
+                  {!isActive ? <span className="text-caption text-positive font-medium">Soldée</span> : (
+                    <>
+                      <span className="flex items-center gap-2">
+                        <span className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden" aria-hidden="true"><span className="block h-full bg-ink" style={{ width: `${repaidPct}%` }} /></span>
+                        <span className="text-caption tabular-nums text-muted">{formatPctSmart(repaidPct, 0)}</span>
+                      </span>
+                      <span className="block text-caption text-muted mt-0.5">Fin prévue : {monthYear(end)}</span>
+                    </>
+                  )}
+                </span>
+                <span className="hidden md:block text-right"><RowMenu label={`Actions pour ${d.name}`} actions={menuFor(d)} /></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Ajout / modification */}
+      <Drawer open={showForm} title={editingId ? "Modifier la dette" : "Nouvelle dette"} onClose={cancelForm}
+        footer={<><Button onClick={cancelForm}>Annuler</Button><Button variant="primary" type="submit" form="debt-form">{editingId ? "Enregistrer" : "Ajouter"}</Button></>}>
+        <form id="debt-form" onSubmit={handleSubmit} className="grid grid-cols-2 gap-3 text-sm">
+          <label className="col-span-2 block"><span className="text-xs text-muted block mb-1">Nom</span><input placeholder="ex. Crédit auto" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className={field} required /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Type</span>
+            <select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))} className={field}>{Object.entries(DEBT_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Date de début</span><input type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} className={field} /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Montant emprunté (€)</span><input inputMode="decimal" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} className={`${field} text-right`} required /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Taux annuel (%)</span><input inputMode="decimal" placeholder="0 si financement à 0 %" value={form.interestRatePct} onChange={(e) => setForm((f) => ({ ...f, interestRatePct: e.target.value }))} className={`${field} text-right`} /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Durée (mois)</span><input inputMode="numeric" value={form.durationMonths} onChange={(e) => setForm((f) => ({ ...f, durationMonths: e.target.value }))} className={`${field} text-right`} required /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Mensualité (€)</span><input inputMode="decimal" value={form.monthlyPayment} onChange={(e) => setForm((f) => ({ ...f, monthlyPayment: e.target.value }))} className={`${field} text-right`} required /></label>
+          <label className="col-span-2 block"><span className="text-xs text-muted block mb-1">Note (facultatif)</span><input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className={field} /></label>
+          <p className="col-span-2 text-caption text-muted">La mensualité sera ajoutée comme dépense fixe « {form.name || "…"} », active jusqu'à la fin théorique du remboursement.</p>
         </form>
-      )}
+      </Drawer>
 
-      <div className="card overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-100 text-left text-gray-500">
-              <th className="px-4 py-2">Nom</th>
-              <th className="px-4 py-2">Type</th>
-              <th className="px-4 py-2 text-right">Emprunté</th>
-              <th className="px-4 py-2 text-right">Taux</th>
-              <th className="px-4 py-2 text-right">Mensualité</th>
-              <th className="px-4 py-2 text-right">Solde restant dû</th>
-              <th className="px-4 py-2 text-right">Intérêts totaux</th>
-              <th className="px-4 py-2">Progression</th>
-              <th className="px-4 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {debts.map((d) => {
-              const prepaid = totalPrepaid(d);
-              const s = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid);
-              return (
-                <Fragment key={d.id}>
-                <tr className="border-b border-gray-50">
-                  <td className="px-4 py-2 font-medium">
-                    {d.name}
-                    {d.notes && <div className="text-xs text-gray-400 font-normal">{d.notes}</div>}
-                  </td>
-                  <td className="px-4 py-2 text-gray-500">{DEBT_TYPE_LABELS[d.type] ?? d.type}</td>
-                  <td className="px-4 py-2 text-right"><Money value={d.amount} /></td>
-                  <td className="px-4 py-2 text-right text-gray-500">{num(d.interestRatePct, 2)} %</td>
-                  <td className="px-4 py-2 text-right"><Money value={d.monthlyPayment} /></td>
-                  <td className="px-4 py-2 text-right font-medium">
-                    <Money value={s.remainingBalance} />
-                    {prepaid > 0 && <div className="text-xs text-positive">dont <Money value={prepaid} /> remboursé en avance</div>}
-                  </td>
-                  <td className="px-4 py-2 text-right text-gray-500"><Money value={s.totalInterest} /></td>
-                  <td className="px-4 py-2 w-32">
-                    {s.remainingBalance <= 0 ? (
-                      <span className="text-xs text-positive font-medium">Soldée</span>
-                    ) : (
-                      <>
-                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-accent-strong" style={{ width: `${Math.min(s.progressPct, 100)}%` }} />
-                        </div>
-                        <div className="text-xs text-gray-400 mt-1">{s.monthsElapsed}/{d.durationMonths} mois</div>
-                      </>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">
-                    <button
-                      onClick={() => { setPrepayingId(prepayingId === d.id ? null : d.id); setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" }); }}
-                      className="text-gray-400 hover:text-accent-strong text-xs mr-2"
-                    >
-                      Remb. anticipé
-                    </button>
-                    <button onClick={() => startEdit(d)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
-                    <button onClick={() => handleDelete(d.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
-                  </td>
-                </tr>
-                {prepayingId === d.id && (
-                  <tr className="bg-cream">
-                    <td colSpan={9} className="px-4 py-3">
-                      <div className="flex flex-wrap items-end gap-3">
-                        <div>
-                          <label className="text-xs text-gray-500 block mb-1">Date</label>
-                          <input type="date" value={prepayForm.date} onChange={(e) => setPrepayForm((f) => ({ ...f, date: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm" />
-                        </div>
-                        <div>
-                          <label className="text-xs text-gray-500 block mb-1">Montant remboursé</label>
-                          <input type="number" step="0.01" value={prepayForm.amount} onChange={(e) => setPrepayForm((f) => ({ ...f, amount: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
-                        </div>
-                        <div>
-                          <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
-                          <input value={prepayForm.note} onChange={(e) => setPrepayForm((f) => ({ ...f, note: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
-                        </div>
-                        <button onClick={() => handleAddPrepayment(d.id, false)} className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
-                          Enregistrer
-                        </button>
-                        <button
-                          onClick={() => { setPrepayForm((f) => ({ ...f, amount: String(s.remainingBalance) })); }}
-                          className="text-xs text-accent-strong underline"
-                          title="Remplit le montant avec le solde restant dû actuel"
-                        >
-                          Remplir avec le solde restant ({num(s.remainingBalance, 0)} €)
-                        </button>
-                        <button
-                          onClick={() => handleAddPrepayment(d.id, true)}
-                          className="text-xs bg-negative-soft text-negative rounded-lg px-3 py-1.5"
-                          title="Enregistre ce remboursement ET arrête la mensualité dans la saisie future"
-                        >
-                          Solder complètement la dette
-                        </button>
-                        <button onClick={() => setPrepayingId(null)} className="text-xs text-gray-400">Annuler</button>
-                      </div>
-                      {d.prepayments.length > 0 && (
-                        <div className="mt-3 text-xs text-gray-500 space-y-1">
-                          <p className="font-medium">Historique des remboursements anticipés :</p>
-                          {d.prepayments.map((p) => (
-                            <p key={p.id}>{new Date(p.date).toLocaleDateString("fr-BE")} — {num(p.amount, 2)} € {p.note ? `(${p.note})` : ""}</p>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
-              );
-            })}
-            {debts.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-6 text-center text-gray-400">Aucune dette enregistrée.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {/* Détail : échéancier, remboursement anticipé (simulation puis enregistrement) */}
+      <Drawer open={!!detail} title={detail?.d.name ?? ""} onClose={() => { setDetailId(null); setPrepayingId(null); }}>
+        {detail && <DebtDetail row={detail} prepayForm={prepayForm} setPrepayForm={setPrepayForm} onPrepay={handleAddPrepayment} startPrepay={prepayingId === detail.d.id} />}
+      </Drawer>
+    </div>
+  );
+
+  function menuFor(d: Debt): RowAction[] {
+    return [
+      { label: "Remboursement anticipé", icon: "prepay", onClick: () => { setDetailId(d.id); setPrepayingId(d.id); setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" }); } },
+      { label: "Voir l'échéancier", icon: "view", onClick: () => setDetailId(d.id) },
+      { label: "Modifier", icon: "edit", onClick: () => startEdit(d) },
+      { label: "Supprimer", icon: "delete", destructive: true, onClick: () => handleDelete(d.id) },
+    ];
+  }
+}
+
+const field = "w-full border border-gray-300 rounded-lg px-3 py-1.5 bg-surface";
+
+function DebtDetail({ row, prepayForm, setPrepayForm, onPrepay, startPrepay }: {
+  row: { d: Debt; st: ReturnType<typeof computeLoanState>; schedule: ScheduleRow[]; end: Date | null; remainingInterest: number; prepaid: number };
+  prepayForm: { date: string; amount: string; note: string }; setPrepayForm: (f: any) => void;
+  onPrepay: (id: string, close: boolean) => void; startPrepay: boolean;
+}) {
+  const { d, st, schedule } = row;
+  const extra = Number(prepayForm.amount.replace(",", ".")) || 0;
+  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const sim = extra > 0 ? simulatePrepayment(st.remainingBalance, d.interestRatePct, d.monthlyPayment, Math.min(extra, st.remainingBalance), next) : null;
+  const my = (x: Date | null) => (x ? x.toLocaleDateString("fr-BE", { month: "short", year: "numeric" }) : "—");
+  return (
+    <div className="space-y-6 text-small">
+      <dl className="grid grid-cols-2 gap-3">
+        <div><dt className="text-caption text-muted">Restant dû</dt><dd className="font-semibold tabular-nums"><Money value={st.remainingBalance} /></dd></div>
+        <div><dt className="text-caption text-muted">Taux</dt><dd className="font-semibold">{formatPctSmart(d.interestRatePct, 2)}{d.interestRatePct === 0 && <span className="ml-1.5 text-caption text-info">financement à 0 %</span>}</dd></div>
+        <div><dt className="text-caption text-muted">Intérêts restants</dt><dd className="font-semibold tabular-nums"><Money value={row.remainingInterest} /></dd></div>
+        <div><dt className="text-caption text-muted">Fin prévue</dt><dd className="font-semibold">{my(row.end)}</dd></div>
+      </dl>
+
+      <section aria-labelledby="h-prepay" className="rounded-lg border border-line p-3">
+        <h3 id="h-prepay" className="text-h3 text-ink">Remboursement anticipé</h3>
+        <p className="text-caption text-muted">Simulation : mensualité inchangée, durée raccourcie. Le capital remboursé est déduit immédiatement.</p>
+        <div className="grid grid-cols-2 gap-3 mt-3">
+          <label className="block"><span className="text-xs text-muted block mb-1">Montant</span><input inputMode="decimal" autoFocus={startPrepay} value={prepayForm.amount} onChange={(e) => setPrepayForm((f: any) => ({ ...f, amount: e.target.value }))} className={`${field} text-right`} /></label>
+          <label className="block"><span className="text-xs text-muted block mb-1">Date</span><input type="date" value={prepayForm.date} onChange={(e) => setPrepayForm((f: any) => ({ ...f, date: e.target.value }))} className={field} /></label>
+          <label className="col-span-2 block"><span className="text-xs text-muted block mb-1">Note (facultatif)</span><input value={prepayForm.note} onChange={(e) => setPrepayForm((f: any) => ({ ...f, note: e.target.value }))} className={field} /></label>
+        </div>
+        <button type="button" className="mt-2 text-caption text-accent-strong hover:underline" onClick={() => setPrepayForm((f: any) => ({ ...f, amount: String(Math.round(st.remainingBalance * 100) / 100) }))}>Rembourser tout le solde</button>
+        {sim && (
+          <dl className="mt-3 grid grid-cols-2 gap-2 rounded-md bg-gray-50 p-3">
+            <div><dt className="text-caption text-muted">Intérêts économisés</dt><dd className="font-semibold tabular-nums text-positive"><Money value={sim.interestSaved} /></dd></div>
+            <div><dt className="text-caption text-muted">Nouvelle fin</dt><dd className="font-semibold">{my(sim.endAfter)} <span className="text-caption text-muted font-normal">({sim.monthsSaved} mois plus tôt)</span></dd></div>
+          </dl>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="primary" disabled={!extra} onClick={() => onPrepay(d.id, false)}>Enregistrer ce remboursement</Button>
+          <Button variant="secondary" disabled={!extra} onClick={() => onPrepay(d.id, true)}>Enregistrer et solder la dette</Button>
+        </div>
+        {d.prepayments.length > 0 && (
+          <ul className="mt-3 text-caption text-muted space-y-0.5">
+            {d.prepayments.map((p) => <li key={p.id}>{new Date(p.date).toLocaleDateString("fr-BE")} — <Money value={p.amount} />{p.note ? ` (${p.note})` : ""}</li>)}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="h-sched">
+        <h3 id="h-sched" className="text-h3 text-ink">Échéancier ({schedule.length} mensualité{schedule.length > 1 ? "s" : ""})</h3>
+        {schedule.length === 0 ? <p className="text-muted mt-1">Dette soldée.</p> : (
+          <div className="mt-2 max-h-80 overflow-auto border-y border-line">
+            <table className="w-full text-small">
+              <caption className="sr-only">Échéancier de {d.name}</caption>
+              <thead className="sticky top-0 bg-surface"><tr className="text-caption text-muted"><th className="text-left font-normal py-1.5">Mois</th><th className="text-right font-normal">Intérêts</th><th className="text-right font-normal">Capital</th><th className="text-right font-normal">Restant dû</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {schedule.map((r) => (
+                  <tr key={r.date.toISOString()}><td className="py-1.5">{my(r.date)}</td><td className="text-right tabular-nums"><Money value={r.interest} /></td><td className="text-right tabular-nums"><Money value={r.principal} /></td><td className="text-right tabular-nums"><Money value={r.balance} /></td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -15,11 +15,12 @@ export const MONEY_AXIS = "money-axis";
 
 type Entry = { name?: string; value?: number | number[] | null; color?: string; dataKey?: string; payload?: any };
 
-export function MoneyTooltip({ active, payload, label, labelFormatter, statusKey, pctKeys = [], digits = 0 }: {
+export function MoneyTooltip({ active, payload: raw, label, labelFormatter, statusKey, pctKeys = [], digits = 0, hideKeys = [] }: {
   active?: boolean; payload?: Entry[]; label?: any; labelFormatter?: (l: any) => string;
-  statusKey?: string; pctKeys?: string[]; digits?: number;
+  statusKey?: string; pctKeys?: string[]; digits?: number; hideKeys?: string[];
 }) {
   const { blurred } = useBlur();
+  const payload = raw?.filter((p) => !hideKeys.includes(String(p.dataKey)));
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload ?? {};
   const status: string | undefined = statusKey ? row[statusKey] : undefined;

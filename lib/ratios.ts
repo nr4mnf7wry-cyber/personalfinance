@@ -7,21 +7,26 @@ export type InvestmentTx = { date: string; amount: number; currency: string; typ
 
 const HOUSING_KEYWORDS = ["rent", "loyer", "hypoth", "mortgage", "logement"];
 
+// null = non calculable (aucun revenu, soldes manquants) ; jamais un 0 de remplacement.
+// housingRatio : null aussi quand aucune dépense de logement n'est saisie (« non applicable »).
 export type Ratios = {
-  savingsRate: number | null;    // épargne / revenus (null : aucun mois avec soldes)
-  fixedToIncome: number;         // dépenses fixes / revenus
-  variableToIncome: number;      // dépenses variables / revenus
-  investmentRate: number;        // capital net investi en bourse (achats - ventes) / revenus
-  housingRatio: number;          // loyer/hypothèque / revenus
-  avgMonthlyIncome: number;      // revenu moyen mensuel, en €
-  avgSavings: number | null;     // épargne moyenne, en € (mois avec soldes uniquement)
-  avgCostOfLiving: number;       // coût moyen de la vie (fixes + variables), en €
+  savingsRate: number | null;       // épargne / revenus (null : aucun mois avec soldes)
+  fixedToIncome: number | null;     // dépenses fixes / revenus
+  variableToIncome: number | null;  // dépenses variables / revenus
+  investmentRate: number | null;    // votre argent investi net (achats − ventes) / revenus — même définition que l'épargne
+  housingRatio: number | null;      // loyer / prêt hypothécaire / revenus
+  housingApplicable: boolean;       // une catégorie de logement a des dépenses sur la période
+  avgMonthlyIncome: number;         // revenu moyen mensuel, en €
+  avgSavings: number | null;        // épargne moyenne, en € (mois avec soldes uniquement)
+  avgCostOfLiving: number;          // coût moyen de la vie (fixes + variables), en €
 };
+
+export type Benchmark = { good: number; warning: number; direction: "low" | "high" };
 
 // Seuils de référence usuels en gestion de finances personnelles (règles générales,
 // pas un conseil personnalisé) — utilisés pour juger si un ratio est sain ou non.
 // direction "low" = plus bas est meilleur, "high" = plus haut est meilleur.
-export const RATIO_BENCHMARKS: Partial<Record<keyof Ratios, { good: number; warning: number; direction: "low" | "high" }>> = {
+export const RATIO_BENCHMARKS: Partial<Record<keyof Ratios, Benchmark>> = {
   savingsRate: { good: 20, warning: 10, direction: "high" },
   fixedToIncome: { good: 50, warning: 65, direction: "low" },
   variableToIncome: { good: 30, warning: 45, direction: "low" },
@@ -29,8 +34,17 @@ export const RATIO_BENCHMARKS: Partial<Record<keyof Ratios, { good: number; warn
   housingRatio: { good: 30, warning: 40, direction: "low" },
 };
 
-export function judgeRatio(key: keyof Ratios, value: number | null): "good" | "neutral" | "warning" | null {
+/** Seuils effectifs : valeurs par défaut, remplacées par celles réglées par l'utilisateur. */
+export function benchmarkOf(key: keyof Ratios, overrides?: Partial<Record<string, { good: number; warning: number }>>): Benchmark | null {
   const b = RATIO_BENCHMARKS[key];
+  if (!b) return null;
+  const o = overrides?.[key];
+  return o ? { ...b, good: o.good, warning: o.warning } : b;
+}
+
+/** « Sain » / « À surveiller » / « Critique » selon des seuils documentés (et réglables). */
+export function judgeRatio(key: keyof Ratios, value: number | null, overrides?: Partial<Record<string, { good: number; warning: number }>>): "good" | "neutral" | "warning" | null {
+  const b = benchmarkOf(key, overrides);
   if (!b || value == null) return null;
   if (b.direction === "high") {
     if (value >= b.good) return "good";
@@ -47,13 +61,13 @@ export function computeRatios(
   monthTotals: MonthTotals[],
   entries: Entry[],
   categories: CategoryFlag[],
-  transactions: InvestmentTx[] = [],
-  rates: Record<string, number> = { EUR: 1 }
+  _transactions: InvestmentTx[] = [],
+  _rates: Record<string, number> = { EUR: 1 }
 ): Ratios {
   if (monthTotals.length === 0) {
     return {
-      savingsRate: null, fixedToIncome: 0, variableToIncome: 0, investmentRate: 0,
-      housingRatio: 0, avgMonthlyIncome: 0, avgSavings: null, avgCostOfLiving: 0,
+      savingsRate: null, fixedToIncome: null, variableToIncome: null, investmentRate: null,
+      housingRatio: null, housingApplicable: false, avgMonthlyIncome: 0, avgSavings: null, avgCostOfLiving: 0,
     };
   }
 
@@ -62,12 +76,9 @@ export function computeRatios(
   const totalVariables = sum(monthTotals.map((t) => t.variables));
   const savings = savingsSummary(monthTotals);
 
-  // Capital net investi en bourse sur la période (achats - ventes, converti en EUR) —
-  // basé sur les vraies transactions de /investments, pas sur une catégorie de saisie
-  const totalInvested = transactions.reduce((s, t) => {
-    const signed = t.type === "vente" ? -t.amount : t.amount;
-    return s + signed * rateOf(rates, t.currency);
-  }, 0);
+  // Votre argent investi net sur la période : MÊME définition que dans l'épargne (monthTotals.netInvested) —
+  // les actions reçues de l'employeur et les dividendes réinvestis n'en font pas partie.
+  const totalInvested = sum(monthTotals.map((t) => t.netInvested));
 
   const housingCategoryNames = new Set(
     categories.filter((c) => HOUSING_KEYWORDS.some((k) => c.name.toLowerCase().includes(k))).map((c) => c.name)
@@ -78,12 +89,14 @@ export function computeRatios(
 
   const n = monthTotals.length;
 
+  const housingApplicable = totalHousing > 0;
   return {
     savingsRate: savings.savingsRate,
-    fixedToIncome: totalRevenus > 0 ? (totalFixes / totalRevenus) * 100 : 0,
-    variableToIncome: totalRevenus > 0 ? (totalVariables / totalRevenus) * 100 : 0,
-    investmentRate: totalRevenus > 0 ? (totalInvested / totalRevenus) * 100 : 0,
-    housingRatio: totalRevenus > 0 ? (totalHousing / totalRevenus) * 100 : 0,
+    fixedToIncome: totalRevenus > 0 ? (totalFixes / totalRevenus) * 100 : null,
+    variableToIncome: totalRevenus > 0 ? (totalVariables / totalRevenus) * 100 : null,
+    investmentRate: totalRevenus > 0 ? (totalInvested / totalRevenus) * 100 : null,
+    housingRatio: totalRevenus > 0 && housingApplicable ? (totalHousing / totalRevenus) * 100 : null,
+    housingApplicable,
     avgMonthlyIncome: totalRevenus / n,
     avgSavings: savings.avgMonthlySavings,
     avgCostOfLiving: (totalFixes + totalVariables) / n,
@@ -118,10 +131,7 @@ export function computeIncomeAllocation(
   const totalVariables = sum(monthTotals.map((t) => t.variables));
   // Épargne connue seulement (mois avec soldes) ; l'inconnu tombe dans l'« écart non expliqué »
   const totalEpargne = savingsSummary(monthTotals).totalSavings;
-  const totalInvested = transactions.reduce((s, t) => {
-    const signed = t.type === "vente" ? -t.amount : t.amount;
-    return s + signed * rateOf(rates, t.currency);
-  }, 0);
+  const totalInvested = sum(monthTotals.map((t) => t.netInvested)); // votre argent investi (définition de l'épargne)
 
   const cashSavings = totalEpargne - totalInvested;
   const remainder = totalRevenus - totalFixes - totalVariables - totalInvested - cashSavings;

@@ -1,6 +1,7 @@
 "use client";
 
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import { formatPctSmart } from "@/lib/format";
 
 import { useEffect, useMemo, useState, cloneElement, useId } from "react";
 import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
@@ -160,10 +161,11 @@ export default function MonteCarloClient() {
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><F t="Point de départ">
               <select className={input} value={p.startBasis} onChange={(e) => set({ startBasis: e.target.value as any })}>
-                <option value="net_worth">Patrimoine net ({eur0(s.totalWealth)})</option>
-                <option value="gross_assets">Actifs hors dettes ({eur0(s.grossAssets)})</option>
+                <option value="net_worth">Patrimoine net</option>
+                <option value="gross_assets">Actifs hors dettes</option>
                 <option value="custom">Montant libre</option>
-              </select></F></div>
+              </select></F>
+              {p.startBasis !== "custom" && <span className="mt-1 block text-caption text-muted">Montant de départ : <span className="money tabular-nums">{eur0(p.startBasis === "net_worth" ? s.totalWealth : s.grossAssets)}</span></span>}</div>
             {p.startBasis === "custom" && <div className="col-span-2"><F t="Montant de départ"><input type="number" className={input} value={p.startValue} onChange={(e) => set({ startValue: Number(e.target.value) || 0 })} /></F></div>}
             <F t="Épargne / mois" tip="Par défaut : votre épargne mensuelle moyenne (mois avec soldes). Négatif = prélèvements."><input type="number" className={input} value={p.monthlySavings} onChange={(e) => set({ monthlySavings: Number(e.target.value) || 0 })} /></F>
             <F t="Hausse annuelle %"><input type="number" step="0.5" className={input} value={p.savingsGrowthPct} onChange={(e) => set({ savingsGrowthPct: Number(e.target.value) || 0 })} /></F>
@@ -188,9 +190,9 @@ export default function MonteCarloClient() {
               {KEYS.map((k) => (
                 <div key={k} className="contents">
                   <span className="text-sm">{ASSET_LABEL[k]}</span>
-                  <input aria-label={`Poids ${ASSET_LABEL[k]}`} type="number" min="0" max="100" className={`${input} text-right px-1.5`} value={p.allocation[k]} onChange={(e) => set({ allocation: { ...p.allocation, [k]: Number(e.target.value) || 0 } })} />
-                  <input aria-label={`Rendement ${ASSET_LABEL[k]}`} type="number" step="0.5" className={`${input} text-right px-1.5`} value={p.assumptions[k].expectedReturnPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], expectedReturnPct: Number(e.target.value) || 0 } } })} />
-                  <input aria-label={`Volatilité ${ASSET_LABEL[k]}`} type="number" step="0.5" min="0" className={`${input} text-right px-1.5`} value={p.assumptions[k].volatilityPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], volatilityPct: Math.max(0, Number(e.target.value) || 0) } } })} />
+                  <input aria-label={`Poids ${ASSET_LABEL[k]}`} type="number" min="0" max="100" className={`${input} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.allocation[k]} onChange={(e) => set({ allocation: { ...p.allocation, [k]: Number(e.target.value) || 0 } })} />
+                  <input aria-label={`Rendement ${ASSET_LABEL[k]}`} type="number" step="0.5" className={`${input} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.assumptions[k].expectedReturnPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], expectedReturnPct: Number(e.target.value) || 0 } } })} />
+                  <input aria-label={`Volatilité ${ASSET_LABEL[k]}`} type="number" step="0.5" min="0" className={`${input} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.assumptions[k].volatilityPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], volatilityPct: Math.max(0, Number(e.target.value) || 0) } } })} />
                 </div>
               ))}
             </div>
@@ -264,7 +266,7 @@ export default function MonteCarloClient() {
                     <ul className="space-y-3">
                       {out.goals.map((g) => (
                         <li key={g.name}>
-                          <div className="flex justify-between text-sm"><span>{g.name} <span className="text-muted text-xs">{eur0(g.target)} en {NOW_Y + g.yearOffset}</span></span><span className="font-semibold tabular-nums">{Math.round(g.probability * 100)} %</span></div>
+                          <div className="flex justify-between text-sm"><span>{g.name} <span className="text-muted text-xs"><span className="money">{eur0(g.target)}</span> en {NOW_Y + g.yearOffset}</span></span><span className="font-semibold tabular-nums">{Math.round(g.probability * 100)} %</span></div>
                           <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1" aria-hidden="true"><div className="h-full bg-ink" style={{ width: `${g.probability * 100}%` }} /></div>
                         </li>
                       ))}
@@ -274,12 +276,12 @@ export default function MonteCarloClient() {
                 </div>
                 <div className="card p-5 text-xs text-muted space-y-1.5">
                   <h3 className="text-sm font-semibold text-ink mb-2">Hypothèses utilisées</h3>
-                  <p>Départ {eur0(toInput(p).input.startValue)} · épargne {eur0(p.monthlySavings)}/mois{p.savingsGrowthPct ? ` (+${p.savingsGrowthPct} %/an)` : ""} · horizon {p.years} ans</p>
-                  <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${p.allocation[k]} % (${p.assumptions[k].expectedReturnPct} % ± ${p.assumptions[k].volatilityPct} %)`).join(" · ")}</p>
-                  <p>Inflation {p.inflationPct} % · frais {p.annualCostPct} %/an · rééquilibrage mensuel · {out.runs.toLocaleString("fr-BE")} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
-                  {!!p.planMonthlyOwn && !!p.planMatchingPct && <p>Plan d'entreprise : {eur0(p.planMonthlyOwn)}/mois de votre épargne via le plan + matching {p.planMatchingPct} % (apport de l'employeur, {eur0(out.employerContributionsTotal)} sur la durée, hors rendement)</p>}
-                  {p.events.length > 0 && <p>Événements : {p.events.map((e) => `${e.label} ${e.amount > 0 ? "+" : ""}${eur0(e.amount)} dans ${e.yearOffset} ans`).join(" ; ")}</p>}
-                  {notes.map((n) => <p key={n}>{n}</p>)}
+                  <p>Départ <span className="money">{eur0(toInput(p).input.startValue)}</span> · épargne <span className="money">{eur0(p.monthlySavings)}</span>/mois{p.savingsGrowthPct ? ` (+${formatPctSmart(p.savingsGrowthPct, 2)}/an)` : ""} · horizon {p.years} ans</p>
+                  <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${formatPctSmart(p.allocation[k], 1)} (${formatPctSmart(p.assumptions[k].expectedReturnPct, 2)} ± ${formatPctSmart(p.assumptions[k].volatilityPct, 2)})`).join(" · ")}</p>
+                  <p>Inflation {formatPctSmart(p.inflationPct, 2)} · frais {formatPctSmart(p.annualCostPct, 2)}/an · rééquilibrage mensuel · {out.runs.toLocaleString("fr-BE")} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
+                  {!!p.planMonthlyOwn && !!p.planMatchingPct && <p>Plan d'entreprise : <span className="money">{eur0(p.planMonthlyOwn)}</span>/mois de votre épargne via le plan + matching {formatPctSmart(p.planMatchingPct, 2)} (apport de l'employeur, <span className="money">{eur0(out.employerContributionsTotal)}</span> sur la durée, hors rendement)</p>}
+                  {p.events.length > 0 && <p className="money">Événements : {p.events.map((e) => `${e.label} ${e.amount > 0 ? "+" : ""}${eur0(e.amount)} dans ${e.yearOffset} ans`).join(" ; ")}</p>}
+                  {notes.map((n) => <p key={n} className={/€/.test(n) ? "money" : undefined}>{n}</p>)}
                   <p className="pt-2 border-t border-line">Simulation fondée sur des hypothèses : ni une prévision ni un conseil financier. Les rendements passés ou supposés ne garantissent rien.</p>
                 </div>
               </div>
@@ -320,7 +322,7 @@ export default function MonteCarloClient() {
                     ["P10 à l'horizon", (c: any) => eur0(c.out.real.p10[c.params.years])], ["Médiane à l'horizon", (c: any) => eur0(c.out.real.p50[c.params.years])], ["P90 à l'horizon", (c: any) => eur0(c.out.real.p90[c.params.years])],
                     ...cmp[0].out.goals.map((g, gi) => [`Objectif « ${g.name} »`, (c: any) => `${Math.round((c.out.goals[gi]?.probability ?? 0) * 100)} %`] as const),
                   ].map(([l, f]) => (
-                    <tr key={l as string} className="border-t border-line"><td className="py-2 text-muted">{l as string}</td>{cmp.map((c) => <td key={c.name} className="py-2 text-right">{(f as any)(c)}</td>)}</tr>
+                    <tr key={l as string} className="border-t border-line"><td className="py-2 text-muted">{l as string}</td>{cmp.map((c) => <td key={c.name} className="py-2 text-right">{((v: string) => /€/.test(v) ? <span className="money">{v}</span> : v)((f as any)(c))}</td>)}</tr>
                   ))}
                 </tbody>
               </table>

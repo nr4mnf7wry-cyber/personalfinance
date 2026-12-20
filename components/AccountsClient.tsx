@@ -257,7 +257,7 @@ export default function AccountsClient({
             </table>
           </div>
           <div className="flex justify-end">
-            <button onClick={handleConfirmRepartition} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
+            <button onClick={handleConfirmRepartition} className="text-sm bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
               Enregistrer la répartition
             </button>
           </div>
@@ -265,7 +265,7 @@ export default function AccountsClient({
       )}
 
       <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm border border-line bg-white text-ink hover:bg-gray-50 rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un compte"}
         </button>
       </div>
@@ -285,7 +285,7 @@ export default function AccountsClient({
               <label className="text-xs text-gray-500 block mb-1">Budget manuel (si aucune catégorie cochée)</label>
               <input type="number" step="0.01" placeholder="ex: 200" value={form.monthlyBudget} onChange={(e) => setForm((f) => ({ ...f, monthlyBudget: e.target.value }))} className="no-spinner border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
             </div>
-            <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+            <button type="submit" className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">
               {editingId ? "Enregistrer" : "Ajouter"}
             </button>
           </div>

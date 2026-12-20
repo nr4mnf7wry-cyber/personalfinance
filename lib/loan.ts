@@ -55,3 +55,36 @@ export const DEBT_TYPE_LABELS: Record<string, string> = {
   real_estate_investment: "Investissement immobilier",
   other: "Autre",
 };
+
+export type ScheduleRow = { date: Date; payment: number; interest: number; principal: number; balance: number };
+
+/**
+ * Échéancier à partir du capital restant dû (mensualité constante, taux annuel nominal / 12).
+ * S'arrête quand le capital est remboursé (dernière mensualité ajustée) ; plafonné à 600 mois.
+ */
+export function amortizationSchedule(balance: number, ratePct: number, monthlyPayment: number, firstDate: Date): ScheduleRow[] {
+  const r = ratePct / 100 / 12;
+  const rows: ScheduleRow[] = [];
+  let b = balance;
+  for (let k = 0; b > 0.005 && k < 600; k++) {
+    const interest = b * r;
+    if (monthlyPayment <= interest) break; // mensualité insuffisante : pas d'échéancier fiable
+    const payment = Math.min(monthlyPayment, b + interest);
+    const principal = payment - interest;
+    b = Math.max(b - principal, 0);
+    rows.push({ date: new Date(firstDate.getFullYear(), firstDate.getMonth() + k, 1), payment, interest, principal, balance: b });
+  }
+  return rows;
+}
+
+/** Remboursement anticipé : mensualité inchangée, durée raccourcie. Intérêts économisés et nouvelle fin. */
+export function simulatePrepayment(balance: number, ratePct: number, monthlyPayment: number, extra: number, firstDate: Date) {
+  const before = amortizationSchedule(balance, ratePct, monthlyPayment, firstDate);
+  const after = amortizationSchedule(Math.max(balance - extra, 0), ratePct, monthlyPayment, firstDate);
+  const sumI = (rows: ScheduleRow[]) => rows.reduce((s, x) => s + x.interest, 0);
+  return {
+    interestBefore: sumI(before), interestAfter: sumI(after), interestSaved: sumI(before) - sumI(after),
+    endBefore: before.length ? before[before.length - 1].date : null, endAfter: after.length ? after[after.length - 1].date : null,
+    monthsSaved: before.length - after.length,
+  };
+}

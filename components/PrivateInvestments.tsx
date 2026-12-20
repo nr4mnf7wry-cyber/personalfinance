@@ -122,7 +122,7 @@ export default function PrivateInvestments() {
           <h2 className="text-sm font-semibold text-ink">Investissements non cotés</h2>
           <p className="text-xs text-gray-400">Immobilier, prêts privés, parts d'entreprise... — sans cours en direct, à réévaluer toi-même de temps en temps.</p>
         </div>
-        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter"}
         </button>
       </div>
@@ -158,7 +158,7 @@ export default function PrivateInvestments() {
             <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
             <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
           </div>
-          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
+          <button type="submit" className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
         </form>
       )}
 
@@ -236,7 +236,7 @@ export default function PrivateInvestments() {
                             <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
                             <input value={revalForm.note} onChange={(e) => setRevalForm((f) => ({ ...f, note: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-56" />
                           </div>
-                          <button onClick={() => handleRevalue(inv.id)} className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+                          <button onClick={() => handleRevalue(inv.id)} className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">
                             Enregistrer
                           </button>
                         </div>

@@ -55,7 +55,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       { id: "a-blur", group: "Actions", label: blurred ? "Afficher les montants" : "Masquer les montants", keywords: "confidentialite flou prive", run: () => { toggle(); onClose(); } },
       { id: "a-review", group: "Actions", label: "Lire la dernière revue mensuelle", keywords: "bilan mois", run: () => go("/dashboard/revues") },
       { id: "a-sim", group: "Actions", label: "Lancer une simulation probabiliste", keywords: "monte carlo projection retraite", run: () => go("/projeter/simulateur?mode=probabiliste") },
-      { id: "a-employer", group: "Actions", label: "Voir mes actions de l'employeur", keywords: "rsu matching plan vesting blocage", run: () => go("/patrimoine/investissements?onglet=employeur") },
+      { id: "a-employer", group: "Actions", label: "Voir mes actions de l'employeur", keywords: "rsu matching plan vesting blocage", run: () => go("/patrimoine/actions-employeur") },
       { id: "a-export", group: "Actions", label: "Exporter mes données", keywords: "csv excel sauvegarde", run: () => go("/parametres/export") },
     ];
     return [...actions, ...pages];

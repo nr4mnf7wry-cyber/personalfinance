@@ -1,4 +1,5 @@
 "use client";
+import { formatEur } from "@/lib/format";
 
 import { useMemo } from "react";
 import Link from "next/link";
@@ -83,7 +84,7 @@ export default function PensionPanel({ snapshot: s, items, prefs, update }: { sn
           {holdings.length === 0 && <li className="px-4 py-3 text-muted">Aucun versement encore enregistré.</li>}
         </ul>
         {Object.keys(byYear).length > 0 && (
-          <p className="text-xs text-muted mt-3">Versements par année : {Object.entries(byYear).sort().reverse().map(([y, v]) => `${y} : ${Math.round(v).toLocaleString("fr-BE")} €`).join(" · ")}.</p>
+          <p className="text-xs text-muted mt-3">Versements par année : {Object.entries(byYear).sort().reverse().map(([y, v], i) => <span key={y}>{i > 0 && " · "}{y} : <span className="money tabular-nums">{formatEur(v, 0)}</span></span>)}.</p>
         )}
         {advance.ok && <p className="text-xs text-muted mt-1">À 60 ans, une taxe anticipative de {advance.value} % est prélevée (source : {advance.param.sourceLabel}).</p>}
       </section>
