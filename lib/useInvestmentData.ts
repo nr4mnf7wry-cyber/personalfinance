@@ -6,7 +6,7 @@ import type { TaxParam } from "@/lib/tax";
 export type Instrument = {
   id: string; name: string; isin: string | null; ticker: string | null; type: string; currency: string;
   priceSource: string; priceFrequency: string; ter: number | null; assetClass: string | null; region: string | null;
-  sector: string | null; isPensionSavings: boolean;
+  sector: string | null; isPensionSavings: boolean; tobClass?: string | null; reyndersApplicable?: boolean;
 };
 export type Dividend = { id: string; instrumentId: string; date: string; gross: number; withholdingTax: number; net: number; currency: string; note: string | null };
 type Data = { instruments: Instrument[]; dividends: Dividend[]; histories: Record<string, PricePoint[]>; priceErrors: Record<string, string>; taxParams: TaxParam[]; refreshedAt: string | null };
