@@ -1,5 +1,5 @@
 // Inventaire successoral : (dé)chiffrement des champs sensibles et forme renvoyée au client.
-import { decrypt, encrypt } from "./crypto";
+import { decrypt, encrypt } from "@/lib/server/crypto";
 
 export function presentAsset(a: any) {
   const safe = (v: string | null) => { try { return decrypt(v); } catch { return "⚠ illisible (clé de chiffrement modifiée ?)"; } };

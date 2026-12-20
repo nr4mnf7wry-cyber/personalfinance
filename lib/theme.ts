@@ -8,7 +8,6 @@ export const SLATE = light.muted;
 export const GOLD = light.accent;
 export const POSITIVE = light.positive;
 export const NEGATIVE = light.negative;
-export const WARNING = light.warning;
 export const CAUTION = light.caution;
 
 // Éléments de structure des graphiques
@@ -24,8 +23,6 @@ export const EMPLOYER = viz[5];
 export const CATEGORICAL_PALETTE: readonly string[] = viz;
 export const VIZ = viz;
 
-// Patrimoine : liquidités, investissements cotés, non coté
-export const WEALTH_PALETTE = [viz[0], viz[1], viz[2]];
 
 // Groupes budgétaires : séries neutres (pas de vert pour les revenus)
 export const GROUP_PALETTE = {

@@ -60,6 +60,15 @@ export const type = {
   caption: ["0.75rem", { lineHeight: "1rem" }],
 } as const;
 
+// Mouvement : durées, courbes et distances — aucune valeur en dur dans les composants.
+export const motion = {
+  fast: "150ms", base: "220ms", slow: "300ms", reveal: "600ms", number: "400ms",
+  easeStandard: "cubic-bezier(0.2, 0, 0, 1)", easeEmphasized: "cubic-bezier(0.3, 0, 0, 1.15)",
+  revealDistance: "12px", stagger: "40ms", press: "0.98",
+} as const;
+// Élévation : deux niveaux seulement.
+export const elevation = { 1: "0 1px 2px rgba(18,35,63,0.04), 0 1px 3px rgba(18,35,63,0.04)", 2: "0 8px 24px rgba(18,35,63,0.10), 0 2px 6px rgba(18,35,63,0.06)" } as const;
+
 const channels = (hex: string) => {
   const h = hex.replace("#", "");
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(" ");
@@ -69,7 +78,8 @@ const channels = (hex: string) => {
 export function cssVariables(): string {
   const block = (p: Palette) => Object.entries(p).map(([k, v]) => `--c-${k}:${channels(v)};`).join("");
   const vizVars = viz.map((v, i) => `--viz-${i + 1}:${v};`).join("");
-  return `:root{${block(light)}${vizVars}--bg:${light.canvas};--surface:${light.surface};--border:${light.line};--text:${light.ink};--text-muted:${light.muted};--accent:${light.accent};--ink:${light.ink};--green:${light.positive};--red:${light.negative};}`
+  const m = `--motion-fast:${motion.fast};--motion-base:${motion.base};--motion-slow:${motion.slow};--motion-reveal:${motion.reveal};--motion-number:${motion.number};--ease-standard:${motion.easeStandard};--ease-emphasized:${motion.easeEmphasized};--reveal-distance:${motion.revealDistance};--stagger:${motion.stagger};--press-scale:${motion.press};--elev-1:${elevation[1]};--elev-2:${elevation[2]};`;
+  return `:root{${m}${block(light)}${vizVars}--bg:${light.canvas};--surface:${light.surface};--border:${light.line};--text:${light.ink};--text-muted:${light.muted};--accent:${light.accent};--ink:${light.ink};--green:${light.positive};--red:${light.negative};}`
     + `:root[data-theme="dark"]{${block(dark)}--bg:${dark.canvas};--surface:${dark.surface};--border:${dark.line};--text:${dark.ink};--text-muted:${dark.muted};--accent:${dark.accent};--ink:${dark.ink};--green:${dark.positive};--red:${dark.negative};}`;
 }
 

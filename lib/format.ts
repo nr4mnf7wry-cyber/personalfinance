@@ -63,3 +63,33 @@ export function formatDate(d: Date | string): string {
 export function num(v: number, digits = 0): string {
   return nf(`n${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v).replace(/^-/, "−");
 }
+
+/** 1 234,5 (nombre sans unité) — maxDigits décimales au plus, minDigits au moins. */
+export function formatNumber(v: number, maxDigits = 2, minDigits = 0): string {
+  return nf(`n${minDigits}-${maxDigits}`, { minimumFractionDigits: minDigits, maximumFractionDigits: maxDigits }).format(v).replace(/^-/, "−");
+}
+
+/** « décembre 2026 » (long) ou « déc. 2026 » (short) */
+export function formatMonthYear(d: Date | string, style: "long" | "short" = "long"): string {
+  return (typeof d === "string" ? new Date(d) : d).toLocaleDateString(LOCALE, { month: style, year: "numeric" });
+}
+
+/** 20/12 */
+export function formatDayMonth(d: Date | string): string {
+  return (typeof d === "string" ? new Date(d) : d).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit" });
+}
+
+/** 20/12 22:06 */
+export function formatDateTime(d: Date | string): string {
+  return (typeof d === "string" ? new Date(d) : d).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** 22:06 */
+export function formatTime(d: Date): string {
+  return d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** « 20 décembre 2026 » */
+export function formatDateLong(d: Date | string): string {
+  return (typeof d === "string" ? new Date(d) : d).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" });
+}
