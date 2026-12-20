@@ -11,25 +11,27 @@ import { computeLoanState } from "./loan";
 export type ValuationBasis = "cost" | "market";
 export const VALUATION_LABEL: Record<ValuationBasis, string> = { cost: "au prix d'achat", market: "en valeur de marché" };
 
-export type Tx = { date: string; ticker: string; type: string; quantity: number; amount: number; currency?: string | null };
-export type Position = { ticker: string; currency: string; quantity: number; avgPrice: number; cost: number };
+export type Tx = { date: string; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; instrumentId?: string | null };
+// key = instrumentId (ou ticker pour l'historique non relié)
+export type Position = { key: string; ticker: string; currency: string; quantity: number; avgPrice: number; cost: number };
 
 /** Positions détenues (optionnellement à une date : transactions strictement avant `cutoff`). */
 export function holdings(transactions: Tx[], cutoff?: Date): Position[] {
-  const by = new Map<string, { buyQty: number; buyAmount: number; sellQty: number; currency: string }>();
+  const by = new Map<string, { buyQty: number; buyAmount: number; sellQty: number; currency: string; ticker: string }>();
   for (const t of transactions) {
     if (cutoff && new Date(t.date) >= cutoff) continue;
-    const cur = by.get(t.ticker) ?? { buyQty: 0, buyAmount: 0, sellQty: 0, currency: (t.currency ?? "EUR").toUpperCase() };
+    const key = t.instrumentId ?? t.ticker;
+    const cur = by.get(key) ?? { buyQty: 0, buyAmount: 0, sellQty: 0, currency: (t.currency ?? "EUR").toUpperCase(), ticker: t.ticker };
     if (t.type === "vente") cur.sellQty += t.quantity;
     else { cur.buyQty += t.quantity; cur.buyAmount += t.amount; }
-    by.set(t.ticker, cur);
+    by.set(key, cur);
   }
   const out: Position[] = [];
-  by.forEach((v, ticker) => {
+  by.forEach((v, key) => {
     const avgPrice = v.buyQty > 0 ? v.buyAmount / v.buyQty : 0;
     const quantity = Math.max(v.buyQty - v.sellQty, 0);
     // la base de coût ne devient jamais négative après une revente totale
-    if (quantity > 1e-9) out.push({ ticker, currency: v.currency, quantity, avgPrice, cost: avgPrice * quantity });
+    if (quantity > 1e-9) out.push({ key, ticker: v.ticker, currency: v.currency, quantity, avgPrice, cost: avgPrice * quantity });
   });
   return out.sort((a, b) => a.ticker.localeCompare(b.ticker));
 }

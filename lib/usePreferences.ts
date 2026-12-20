@@ -1,7 +1,14 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 
-export type Preferences = { dashboard?: { id: string; visible: boolean }[]; onboardingDismissed?: boolean };
+export type Preferences = {
+  dashboard?: { id: string; visible: boolean }[];
+  onboardingDismissed?: boolean;
+  targetAllocation?: Record<string, number>;
+  concentrationThreshold?: number;
+  staleDays?: { live: number; daily: number; manual: number };
+  pensionRegime?: Record<string, "30" | "25">;
+};
 
 // Préférences d'interface enregistrées côté serveur (suivent l'utilisateur sur tous ses appareils).
 export function usePreferences() {

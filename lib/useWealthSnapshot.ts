@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Entry, computeMonthTotals, capToCurrentMonth, Balance, savingsSummary } from "@/lib/aggregate";
 import { currenciesOf } from "@/lib/rates";
-import { holdings, investedCapital, marketValue, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/metrics";
-import { usePrices } from "@/lib/usePrices";
+import { holdings, investedCapital, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/metrics";
+import { portfolioAt } from "@/lib/valuation";
+import { useInvestmentData } from "@/lib/useInvestmentData";
 import { useValuationBasis } from "@/lib/useValuationBasis";
 import { useRates } from "@/lib/useRates";
 
@@ -58,7 +59,9 @@ export function useWealthSnapshot() {
   useEffect(() => { load(false); }, [load]);
 
   // Taux de change de TOUTES les devises utilisées (bourse + non coté)
-  const currencies = useMemo(() => currenciesOf(transactions, privateInvestments), [transactions, privateInvestments]);
+  const inv = useInvestmentData();
+  const currencies = useMemo(() => currenciesOf(transactions, privateInvestments, inv.instruments,
+    Object.values(inv.histories).flat()), [transactions, privateInvestments, inv.instruments, inv.histories]);
   const { rates, ready: ratesReady } = useRates(currencies);
   const loading = dataLoading || !ratesReady;
 
@@ -74,12 +77,20 @@ export function useWealthSnapshot() {
   const liquidBalance = liquid?.amount ?? null;
 
   const positions = useMemo(() => holdings(transactions), [transactions]);
-  const tickers = useMemo(() => positions.map((p) => p.ticker), [positions]);
-  const { prices: priceInfos, ready: pricesReady } = usePrices(tickers);
-  const priceMap = useMemo(() => Object.fromEntries(Object.entries(priceInfos).map(([t, i]) => [t, i.price ?? null])), [priceInfos]);
+  const pricesReady = inv.ready;
 
   const invested = useMemo(() => investedCapital(positions, rates), [positions, rates]);
-  const market = useMemo(() => marketValue(positions, priceMap, rates), [positions, priceMap, rates]);
+  // Valeur de marché : instrument par instrument (cours, VNI, relevé), jamais sans prix valide
+  const portfolio = useMemo(() => portfolioAt(transactions, inv.instruments, inv.histories, rates, new Date()), [transactions, inv.instruments, inv.histories, rates]);
+  const nameOf = useCallback((key: string) => inv.instruments.find((i) => i.id === key)?.name ?? positions.find((p) => p.key === key)?.ticker ?? key, [inv.instruments, positions]);
+  const market = useMemo(() => ({
+    total: portfolio.marketValue + portfolio.costOfUnvalued, // base « marché » : positions sans prix au coût, signalées
+    pricedTotal: portfolio.marketValue,
+    unpriced: portfolio.items.filter((i) => i.status === "missing_price").map((i) => nameOf(i.key)),
+    excluded: portfolio.items.filter((i) => i.status === "missing_rate").map((i) => nameOf(i.key)),
+    stale: portfolio.stale.map(nameOf),
+    complete: portfolio.complete,
+  }), [portfolio, nameOf]);
   const privateInvestedValue = useMemo(() => privateValue(privateInvestments, rates), [privateInvestments, rates]);
   const totalDebtRemaining = useMemo(() => debtRemaining(debts), [debts]);
 
@@ -104,7 +115,8 @@ export function useWealthSnapshot() {
   return {
     loading, error, refresh, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
     liquidBalance, liquidAsOf: liquid ? { year: liquid.year, month: liquid.month } : null,
-    positions, priceInfos, pricesReady,
+    positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
+    priceErrors: inv.priceErrors, taxParams: inv.taxParams, refreshPrices: inv.refresh,
     valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
     listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
     totalWealth, netWorthCost, netWorthMarket, grossAssets, avgMonthlySavings, savings, referenceDate,

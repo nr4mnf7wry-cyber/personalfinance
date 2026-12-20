@@ -26,6 +26,8 @@ model User {
   debts         Debt[]
   bankAccounts  BankAccount[]
   goals         Goal[]
+  instruments   Instrument[]
+  dividends     Dividend[]
 
   // Foyer partagé (couple, famille...) — optionnel, chaque donnée reste possédée
   // individuellement, seule la VISIBILITÉ pour les autres membres est décidée ici
@@ -175,6 +177,13 @@ model Transaction {
   currency    String     @default("EUR") // devise du prix unitaire (EUR, USD, GBP...)
   amount      Float      // quantity * unitPrice, dans la devise ci-dessus
   sector      String?
+  // Lien vers l'instrument (ISIN, type, source de prix) — repris automatiquement pour l'historique
+  instrumentId String?
+  instrument   Instrument? @relation(fields: [instrumentId], references: [id], onDelete: SetNull)
+  // Coûts de la transaction, en devise de la transaction (TOB séparée des frais de courtage)
+  fees        Float      @default(0)
+  tob         Float      @default(0)
+  otherTaxes  Float      @default(0)
 
   monthEntry  MonthEntry?
 
@@ -312,4 +321,84 @@ model LoginAttempt {
   createdAt DateTime @default(now())
 
   @@index([email, createdAt])
+}
+
+// Instrument financier détenu : action, ETF, fonds (VNI), épargne-pension, obligation...
+model Instrument {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isin           String?
+  ticker         String?  // symbole de marché (ex : CSSPX.MI) — absent pour un fonds non coté
+  name           String
+  type           String   @default("unclassified") // share|etf|fund|pension_fund|pension_insurance|bond|cash|unclassified
+  currency       String   @default("EUR")
+  priceSource    String   @default("market")  // market|eodhd|manual
+  priceFrequency String   @default("live")    // live|daily|manual
+  ter            Float?   // frais courants annuels (TER/OCF), en %
+  assetClass     String?  // equity|bond|cash|real_estate|mixed|other
+  region         String?
+  sector         String?
+  isPensionSavings Boolean @default(false)
+  createdAt      DateTime @default(now())
+  prices         PriceHistory[]
+  transactions   Transaction[]
+  dividends      Dividend[]
+
+  @@unique([userId, ticker])
+  @@unique([userId, isin])
+  @@index([userId])
+}
+
+// Historique complet des prix (cours, VNI, valeur de relevé) — permet de reconstruire
+// la valeur de marché à n'importe quelle date
+model PriceHistory {
+  id           String     @id @default(cuid())
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  date         DateTime   @db.Date
+  price        Float      // pour une assurance épargne-pension : valeur totale du contrat
+  currency     String
+  source       String     // market|eodhd|manual|statement
+  createdAt    DateTime   @default(now())
+
+  @@unique([instrumentId, date, source])
+  @@index([instrumentId, date])
+}
+
+// Dividendes et distributions (brut, précompte retenu, net)
+model Dividend {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instrumentId   String
+  instrument     Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  date           DateTime
+  gross          Float
+  withholdingTax Float      @default(0)
+  net            Float
+  currency       String     @default("EUR")
+  note           String?
+  createdAt      DateTime   @default(now())
+
+  @@index([userId, date])
+}
+
+// Paramètres fiscaux belges — jamais codés en dur dans la logique.
+// incomeYear = année des revenus (l'exercice d'imposition est incomeYear + 1).
+model TaxParameter {
+  id          String    @id @default(cuid())
+  key         String
+  incomeYear  Int
+  region      String    @default("")
+  value       Float?
+  unit        String    // eur|percent|date|years
+  label       String
+  sourceLabel String
+  sourceUrl   String
+  checkedAt   DateTime?
+  status      String    @default("to_check") // checked|to_check
+  note        String?
+
+  @@unique([key, incomeYear, region])
 }

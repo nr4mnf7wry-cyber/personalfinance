@@ -20,8 +20,24 @@ function run(args) {
   return { ok: r.status === 0, out };
 }
 
+// Scripts de données rejouables (reprise d'historique, paramètres fiscaux), exécutés après
+// chaque migration réussie — quel que soit le chemin (base suivie ou baseline).
+function runDataScripts() {
+  const dataDir = join("prisma", "data");
+  let files = [];
+  try { files = readdirSync(dataDir).filter((f) => f.endsWith(".sql")).sort(); } catch { return true; }
+  for (const f of files) {
+    console.log(`[db-deploy] Données : ${f}`);
+    if (!run(["db", "execute", "--schema", join("prisma", "schema.prisma"), "--file", join(dataDir, f)]).ok) {
+      console.error(`[db-deploy] Échec du script ${f} — build interrompu.`);
+      return false;
+    }
+  }
+  return true;
+}
+
 const first = run(["migrate", "deploy"]);
-if (first.ok) process.exit(0);
+if (first.ok) process.exit(runDataScripts() ? 0 : 1);
 
 if (!first.out.includes("P3005")) {
   console.error("\n[db-deploy] Échec de prisma migrate deploy — build interrompu, aucune donnée modifiée.");
@@ -40,3 +56,4 @@ for (const m of migrations) {
   if (!run(["migrate", "resolve", "--applied", m]).ok) process.exit(1);
 }
 console.log(`[db-deploy] ${migrations.length} migration(s) marquée(s) comme appliquée(s).`);
+if (!runDataScripts()) process.exit(1);
