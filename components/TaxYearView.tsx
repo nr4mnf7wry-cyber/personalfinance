@@ -18,7 +18,7 @@ import { rateOf } from "@/lib/rates";
 import { downloadCsv } from "@/lib/csv";
 
 type Interest = { id: string; incomeYear: number; institution: string; accountLabel: string | null; isRegulated: boolean; holder: string; grossInterest: number; withholdingTax: number };
-const eur = (v: number) => new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" }).format(v);
+const eur = (v: number) => <span className="money tabular-nums">{new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" }).format(v)}</span>;
 
 function Section({ title, tip, children, status }: { title: string; tip?: string; children: React.ReactNode; status?: React.ReactNode }) {
   return (
@@ -32,19 +32,20 @@ function Section({ title, tip, children, status }: { title: string; tip?: string
   );
 }
 const Warn = ({ children }: { children: React.ReactNode }) => <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-2">{children}</p>;
-const Row = ({ l, v, strong }: { l: string; v: React.ReactNode; strong?: boolean }) => (
+const Row = ({ l, v, strong }: { l: React.ReactNode; v: React.ReactNode; strong?: boolean }) => (
   <div className={`flex justify-between gap-4 py-1.5 text-sm ${strong ? "font-semibold border-t border-line mt-1 pt-2" : ""}`}><dt className={strong ? "" : "text-muted"}>{l}</dt><dd className="tabular-nums text-right">{v}</dd></div>
 );
 
-export default function TaxYearView() {
+export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?: number; onChange?: () => void } = {}) {
   const s = useWealthSnapshot();
   const { prefs } = usePreferences();
   const confirmDialog = useConfirm();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [yearState, setYear] = useState(new Date().getFullYear());
+  const year = embeddedYear ?? yearState;
   const [interest, setInterest] = useState<Interest[]>([]);
   const [form, setForm] = useState({ institution: "", holder: "Moi", grossInterest: "", withholdingTax: "", isRegulated: true });
   const [err, setErr] = useState<string | null>(null);
-  const loadInterest = () => fetch("/api/interest").then((r) => (r.ok ? r.json() : [])).then(setInterest).catch(() => {});
+  const loadInterest = () => fetch("/api/interest").then((r) => (r.ok ? r.json() : [])).then((x) => { setInterest(x); onChange?.(); }).catch(() => {});
   useEffect(() => { loadInterest(); }, []);
 
   const tx = s.transactions as any[];
@@ -118,6 +119,7 @@ export default function TaxYearView() {
 
   return (
     <div>
+      {!embeddedYear && <>
       <PageHeader title="Fiscalité" subtitle={`Revenus ${year} · exercice d'imposition ${year + 1}`}
         menu={[{ label: "Exporter l'année en CSV", onClick: exportYear }, { label: "Paramètres fiscaux et sources", href: "/parametres/fiscalite" }]}>
         <select aria-label="Année de revenus" className="text-sm border border-gray-300 rounded-lg px-3 py-2 bg-surface" value={year} onChange={(e) => setYear(Number(e.target.value))}>
@@ -128,6 +130,7 @@ export default function TaxYearView() {
         Aperçu pour préparer votre déclaration à partir de vos données : <strong>pas une déclaration ni un conseil fiscal</strong>. Chaque estimation indique ses paramètres ;{" "}
         <Link href="/parametres/fiscalite" className="underline underline-offset-2">sources et dates de vérification</Link>.
       </p>
+      </>}
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Section title="Épargne-pension" tip="Réduction d'impôt sur les versements, jusqu'au plafond du régime choisi (onglet Investissements → Épargne-pension).">
@@ -146,7 +149,7 @@ export default function TaxYearView() {
             <ul className="space-y-2">
               {savings.perHolder.map((h) => (
                 <li key={h.holder}><p className="text-sm font-medium">{h.holder}</p>
-                  <dl><Row l="Intérêts" v={<Money value={h.gross} />} /><Row l={`Exonérés (seuil ${eur(savings.exemption)})`} v={<Money value={h.exempt} />} />
+                  <dl><Row l="Intérêts" v={<Money value={h.gross} />} /><Row l={<>Exonérés (seuil {eur(savings.exemption)})</>} v={<Money value={h.exempt} />} />
                     <Row l={`Imposable — précompte ${savings.ratePct} % attendu`} v={<>{eur(h.taxable)} → <Money value={h.expectedTax} /></>} />
                     {Math.abs(h.withheld - h.expectedTax) > 0.5 && <p className="text-xs text-muted">Précompte retenu par les banques : {eur(h.withheld)} — à régulariser via la déclaration si différent.</p>}</dl>
                 </li>
@@ -176,7 +179,7 @@ export default function TaxYearView() {
             <Row l="Dividendes bruts" v={<Money value={dividends.totals.gross} />} />
             <Row l="Précompte retenu" v={<Money value={dividends.totals.withheld} />} />
             <Row l="Dont dividendes d'actions (éligibles)" v={<Money value={dividends.totals.eligibleGross} />} />
-            {dividends.ok && <Row l={`Précompte récupérable estimé (${eur(dividends.exemption)} exonérés)`} v={<Money value={dividends.recoverable} />} strong />}
+            {dividends.ok && <Row l={<>Précompte récupérable estimé ({eur(dividends.exemption)} exonérés)</>} v={<Money value={dividends.recoverable} />} strong />}
           </dl>
           {!dividends.ok && <Warn>{dividends.reason} L'estimation du précompte récupérable n'est pas affichée.</Warn>}
           {dividends.totals.excludedCount > 0 && <p className="text-xs text-muted mt-2">{dividends.totals.excludedCount} distribution(s) de fonds/ETF non éligibles — vérifiez le type des instruments.</p>}
@@ -199,7 +202,7 @@ export default function TaxYearView() {
             <Row l="Plus-values réalisées" v={<Money value={cgt.gains} />} />
             <Row l="Moins-values de l'année" v={cgt.losses > 0 ? <>−<Money value={cgt.losses} /></> : <Money value={0} />} />
             <Row l="Résultat net" v={<Money value={cgt.net} />} strong />
-            {cgt.ok && <><Row l={`Exonération (${eur(cgt.exemption)})`} v={<Money value={Math.min(cgt.exemption, Math.max(cgt.net, 0))} />} /><Row l={`Taxe estimée (${cgt.ratePct} %)`} v={<Money value={cgt.estimatedTax} />} strong /></>}
+            {cgt.ok && <><Row l={<>Exonération ({eur(cgt.exemption)})</>} v={<Money value={Math.min(cgt.exemption, Math.max(cgt.net, 0))} />} /><Row l={`Taxe estimée (${cgt.ratePct} %)`} v={<Money value={cgt.estimatedTax} />} strong /></>}
             <Row l="Taxe retenue par les intermédiaires" v={<Money value={cgt.withheld} />} />
           </dl>
           {!cgt.ok && <Warn>{cgt.reason}</Warn>}

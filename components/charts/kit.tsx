@@ -1,5 +1,6 @@
 "use client";
 
+import Masked from "@/components/ui/Masked";
 import { useState } from "react";
 import clsx from "clsx";
 import { useBlur, Money } from "@/components/BlurToggle";
@@ -75,7 +76,7 @@ export function ChartFrame({ title, question, summary, table, children, actions,
         </div>
       </div>
       {asTable && table ? <DataView table={table} caption={title} /> : <div aria-hidden={table ? undefined : undefined}>{children}</div>}
-      <figcaption id={`${id}-s`} className="text-caption text-muted mt-2">{summary}</figcaption>
+      <figcaption id={`${id}-s`} className="text-caption text-muted mt-2"><Masked text={summary} /></figcaption>
     </figure>
   );
 }

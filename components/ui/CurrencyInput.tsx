@@ -53,7 +53,7 @@ export default function CurrencyInput({ label, value, onChange, hint, min, max, 
         <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-small">€</span>
       </div>
       <p id={`${id}-help`} className={clsx("text-caption mt-1", error ? "text-negative" : "text-muted")}>
-        {error ?? hint ?? (value == null ? "Vide = non renseigné (différent de 0 €)." : "")}
+        {error ?? hint ?? (value == null ? "Vide = non renseigné (différent de zéro)." : "")}
       </p>
     </div>
   );

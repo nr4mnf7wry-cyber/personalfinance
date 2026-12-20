@@ -269,7 +269,7 @@ function AssetForm({ draft, setDraft, options, error }: {
         </Field>
         {!draft.linkedType && draft.kind !== "instruction" && (
           <CurrencyInput label="Valeur estimée" value={draft.valueEstimate} onChange={(v) => set({ valueEstimate: v })}
-            hint={draft.kind === "debt" ? "Montant restant dû (positif). Vide = inconnu." : "Vide = valeur inconnue (non comptée, différent de 0 €)."} />
+            hint={draft.kind === "debt" ? "Montant restant dû (positif). Vide = inconnu." : "Vide = valeur inconnue (non comptée, différent de zéro)."} />
         )}
         <Field label="Régime de propriété">
           <select className={field} value={draft.ownershipType} onChange={(e) => { const t = e.target.value as Draft["ownershipType"]; set({ ownershipType: t, ownershipPct: t === "joint" ? (draft.ownershipPct === 100 ? 50 : draft.ownershipPct) : 100 }); }}>
