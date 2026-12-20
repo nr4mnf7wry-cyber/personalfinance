@@ -36,6 +36,7 @@ export default function InvestmentsClient() {
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<"positions" | "historique">("positions");
 
   function refetchTransactions() {
     return fetch("/api/investments").then((r) => r.json()).then(setTransactions);
@@ -205,14 +206,30 @@ export default function InvestmentsClient() {
   return (
     <div className="space-y-10">
       {/* Barre d'outils */}
-      <div className="card p-4 flex items-center justify-between">
+      <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-ink">Portefeuille coté</h2>
-        <button
-          onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-          className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium"
-        >
-          {showForm ? "Annuler" : "+ Ajouter une transaction"}
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm">
+            <button
+              onClick={() => setView("positions")}
+              className={`px-3 py-1.5 ${view === "positions" ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+            >
+              Positions
+            </button>
+            <button
+              onClick={() => setView("historique")}
+              className={`px-3 py-1.5 border-l border-gray-300 ${view === "historique" ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+            >
+              Historique
+            </button>
+          </div>
+          <button
+            onClick={() => (showForm ? cancelForm() : setShowForm(true))}
+            className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium"
+          >
+            {showForm ? "Annuler" : "+ Ajouter une transaction"}
+          </button>
+        </div>
       </div>
 
       {showForm && (
@@ -260,6 +277,8 @@ export default function InvestmentsClient() {
         </form>
       )}
 
+      {view === "positions" && (
+      <>
       {/* Chiffres clés (convertis en EUR) */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <StatTile label="Valeur du portefeuille" value={totalCurrentValue} />
@@ -374,8 +393,11 @@ export default function InvestmentsClient() {
           </ResponsiveContainer>
         </div>
       </div>
+      </>
+      )}
 
       {/* Historique des transactions */}
+      {view === "historique" && (
       <section>
         <h2 className="text-lg font-semibold mb-3">Historique des transactions</h2>
         <div className="card overflow-x-auto">
@@ -432,6 +454,7 @@ export default function InvestmentsClient() {
           </table>
         </div>
       </section>
+      )}
     </div>
   );
 }

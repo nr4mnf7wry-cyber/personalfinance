@@ -270,7 +270,7 @@ model BankAccount {
   // "Électricité", "Netflix"...) — remplace un rôle générique type "dépenses fixes" :
   // chacun choisit précisément ce qui va où. Stocke les noms de catégorie (pas les id,
   // pour rester robuste si une catégorie est recréée après suppression/renommage).
-  categoryNames String[] @default([])
+  categoryIds String[] @default([])
   balance       Float    @default(0)
   allocationPct Float?   // % du salaire routé vers ce compte (optionnel, vue d'ensemble)
   monthlyBudget Float?   // montant cible manuel, utilisé si aucune catégorie n'est cochée

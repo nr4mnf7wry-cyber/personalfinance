@@ -11,7 +11,7 @@ import StatTile from "@/components/StatTile";
 import { Money } from "@/components/BlurToggle";
 import { MONTH_LABELS, GROUP_COLORS } from "@/lib/categories";
 import {
-  Entry, computeMonthTotals, topExpenses, expensesByCategory, yoyByCategory, momByCategory,
+  Entry, computeMonthTotals, topExpenses, expensesByCategory, yoyByCategory,
   movingAverage, ytdCumulative, yearTotals, capToCurrentMonth, Balance, sum,
 } from "@/lib/aggregate";
 import { computeRatios, judgeRatio, computeIncomeAllocation } from "@/lib/ratios";
@@ -83,15 +83,6 @@ export default function DashboardAnalyse() {
   const years = Array.from(new Set(monthTotals.map((t) => t.year))).sort();
   const monthOptions = MONTH_LABELS.filter((_, i) => selYear < CURRENT_YEAR || i + 1 <= CURRENT_MONTH);
 
-  // Comparaisons entre toutes les années connues (déplacé depuis Vue d'ensemble)
-  const annualComparisonData = useMemo(
-    () => years.map((y) => {
-      const t = yearTotals(monthTotals, y);
-      return { year: y, Revenus: t.revenus, Dépenses: t.depenses, Épargne: t.epargne };
-    }),
-    [years, monthTotals]
-  );
-
   // Liste des catégories (dépenses) disponibles pour le filtre — dérivée des entrées
   // réelles, pour inclure celles qui ont depuis été renommées/arrêtées
   const categoryOptions = useMemo(() => {
@@ -131,7 +122,6 @@ export default function DashboardAnalyse() {
 
   const top5 = useMemo(() => isWholeYear ? [] : topExpenses(entries, selYear, selMonth as number, 5), [entries, selYear, selMonth, isWholeYear]);
   const yoyData = useMemo(() => isWholeYear ? [] : yoyByCategory(entries, selYear, selMonth as number), [entries, selYear, selMonth, isWholeYear]);
-  const movers = useMemo(() => isWholeYear ? [] : momByCategory(entries, selYear, selMonth as number).slice(0, 8), [entries, selYear, selMonth, isWholeYear]);
 
   // Vue annuelle
   const yearMonths = useMemo(() => monthTotals.filter((t) => t.year === selYear).sort((a, b) => a.month - b.month), [monthTotals, selYear]);
@@ -435,23 +425,6 @@ export default function DashboardAnalyse() {
                 </ul>
               </div>
             </div>
-
-            <div className="card p-4">
-              <p className="text-sm text-gray-500 mb-2">Plus fortes variations vs {MONTH_LABELS[(prevM as number) - 1]}</p>
-              {movers.length > 0 ? (
-                <ResponsiveContainer width="100%" height={Math.max(180, movers.length * 34)}>
-                  <BarChart data={movers} layout="vertical" margin={{ left: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#eee" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 10 }} />
-                    <YAxis type="category" dataKey="category" tick={{ fontSize: 11 }} width={110} />
-                    <Tooltip formatter={(v: number) => `${v > 0 ? "+" : ""}${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
-                    <Bar dataKey="delta" radius={[0, 4, 4, 0]}>
-                      {movers.map((m, i) => <Cell key={i} fill={m.delta > 0 ? NEGATIVE : POSITIVE} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : <p className="text-sm text-gray-400 py-6 text-center">Pas assez d'historique pour comparer.</p>}
-            </div>
           </section>
 
           <section className="space-y-4">
@@ -518,27 +491,6 @@ export default function DashboardAnalyse() {
             </div>
           </section>
         </>
-      )}
-
-      {/* Comparaisons entre années */}
-      {years.length > 1 && (
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold">Comparaisons entre années</h2>
-          <div className="card p-4">
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={annualComparisonData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                <XAxis dataKey="year" />
-                <YAxis tick={{ fontSize: 10 }} />
-                <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
-                <Legend />
-                <Bar dataKey="Revenus" fill={GROUP_COLORS.revenus} radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Dépenses" fill={GROUP_COLORS.fixes} radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Épargne" fill={GROUP_COLORS.epargne} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
       )}
 
       {/* Ratios & indicateurs */}

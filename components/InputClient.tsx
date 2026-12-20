@@ -68,6 +68,7 @@ export default function InputClient() {
 
   useEffect(() => {
     if (categories.length === 0) return;
+    let cancelled = false; // ignore les réponses obsolètes si l'utilisateur change de mois entre-temps
     setReady(false);
     const prevYear = month === 1 ? year - 1 : year;
     const prevMonth = month === 1 ? 12 : month - 1;
@@ -78,6 +79,7 @@ export default function InputClient() {
       fetch(`/api/balances?year=${year}&month=${month}`).then((r) => r.json()),
       fetch(`/api/balances?year=${prevYear}&month=${prevMonth}`).then((r) => r.json()),
     ]).then(([currentData, prevData, balanceData, prevBalanceData]: [any[], any[], any[], any[]]) => {
+      if (cancelled) return;
       const map: Record<string, number> = {};
       const tagMap: Record<string, string[]> = {};
       for (const c of categories) {
@@ -113,8 +115,9 @@ export default function InputClient() {
       setEndBalance(b?.endBalance ?? "");
       // laisse React appliquer les nouveaux states avant d'activer l'auto-save,
       // pour ne pas déclencher une sauvegarde sur les anciennes valeurs
-      setTimeout(() => setReady(true), 0);
+      setTimeout(() => { if (!cancelled) setReady(true); }, 0);
     });
+    return () => { cancelled = true; };
   }, [year, month, categories.length]);
 
   // Montant net investi (bourse + non coté) ce mois-ci, pour le contrôle mensuel —

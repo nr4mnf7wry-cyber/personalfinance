@@ -11,14 +11,14 @@ import MonthYearPicker from "@/components/MonthYearPicker";
 type Account = {
   id: string;
   name: string;
-  categoryNames: string[];
+  categoryIds: string[];
   balance: number;
   allocationPct: number | null;
   monthlyBudget: number | null;
   order: number;
 };
 
-const emptyForm = { name: "", balance: "", allocationPct: "", monthlyBudget: "", categoryNames: [] as string[] };
+const emptyForm = { name: "", balance: "", allocationPct: "", monthlyBudget: "", categoryIds: [] as string[] };
 const TOOLTIP_STYLE = { fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", boxShadow: "0 4px 16px rgba(18,35,63,0.08)" };
 const now = new Date();
 const CURRENT_YEAR = now.getFullYear();
@@ -62,10 +62,14 @@ export default function AccountsClient() {
 
     // Si des montants ont été modifiés dans la Saisie pendant que cet onglet était
     // ouvert ailleurs, on récupère les valeurs à jour dès qu'on revient sur cette page.
-    function onFocus() { refetchData(); }
+    function onFocus() { refetchData(); fetch("/api/categories").then((r) => r.json()).then(setCategories); }
+    function onVisibility() { if (!document.hidden) onFocus(); }
     window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refetchData(); });
-    return () => window.removeEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -98,7 +102,7 @@ export default function AccountsClient() {
       name: a.name, balance: String(a.balance),
       allocationPct: a.allocationPct != null ? String(a.allocationPct) : "",
       monthlyBudget: a.monthlyBudget != null ? String(a.monthlyBudget) : "",
-      categoryNames: a.categoryNames ?? [],
+      categoryIds: a.categoryIds ?? [],
     });
     setShowForm(true);
   }
@@ -108,11 +112,24 @@ export default function AccountsClient() {
     setForm(emptyForm);
   }
 
-  function toggleCategory(name: string) {
+  function toggleCategory(id: string) {
     setForm((f) => ({
       ...f,
-      categoryNames: f.categoryNames.includes(name) ? f.categoryNames.filter((c) => c !== name) : [...f.categoryNames, name],
+      categoryIds: f.categoryIds.includes(id) ? f.categoryIds.filter((c) => c !== id) : [...f.categoryIds, id],
     }));
+  }
+
+  // Les comptes stockent des IDs de catégories (stables en cas de renommage) ;
+  // on les résout ici vers les catégories ACTUELLES.
+  function resolveCategories(a: Account) {
+    const found = (a.categoryIds ?? []).map((id) => categories.find((c) => c.id === id)).filter(Boolean) as any[];
+    return { found, missing: (a.categoryIds ?? []).length - found.length };
+  }
+  function categoryLabel(a: Account) {
+    const { found, missing } = resolveCategories(a);
+    if ((a.categoryIds ?? []).length === 0) return null;
+    const txt = found.map((c) => c.name).join(", ");
+    return missing > 0 ? `${txt}${txt ? " " : ""}(${missing} supprimée${missing > 1 ? "s" : ""})` : txt;
   }
 
   useEffect(() => {
@@ -124,7 +141,7 @@ export default function AccountsClient() {
     if (!form.name) return;
     const body = JSON.stringify({
       name: form.name,
-      categoryNames: form.categoryNames,
+      categoryIds: form.categoryIds,
       balance: form.balance ? Number(form.balance) : 0,
       allocationPct: form.allocationPct ? Number(form.allocationPct) : null,
       monthlyBudget: form.monthlyBudget ? Number(form.monthlyBudget) : null,
@@ -154,9 +171,10 @@ export default function AccountsClient() {
   // Montant suggéré = somme du mois de référence choisi pour les catégories cochées sur
   // ce compte. Si aucune catégorie n'est cochée, on retombe sur le budget manuel.
   function suggestedAmount(a: Account): number {
-    if (!a.categoryNames || a.categoryNames.length === 0) return a.monthlyBudget ?? 0;
+    if (!a.categoryIds || a.categoryIds.length === 0) return a.monthlyBudget ?? 0;
+    const { found } = resolveCategories(a);
     return entries
-      .filter((e) => e.year === refYear && e.month === refMonth && a.categoryNames.includes(e.category))
+      .filter((e) => e.year === refYear && e.month === refMonth && found.some((c) => c.name === e.category && c.group === e.group))
       .reduce((s, e) => s + e.amount, 0);
   }
 
@@ -242,7 +260,7 @@ export default function AccountsClient() {
                   <tr key={a.id} className="border-b border-gray-50">
                     <td className="px-4 py-2 font-medium">{a.name}</td>
                     <td className="px-4 py-2 text-gray-500 text-xs max-w-[220px]">
-                      {a.categoryNames.length > 0 ? a.categoryNames.join(", ") : <span className="italic">budget manuel</span>}
+                      {categoryLabel(a) ?? <span className="italic">budget manuel</span>}
                     </td>
                     <td className="px-4 py-2 text-right">
                       <input
@@ -291,11 +309,11 @@ export default function AccountsClient() {
             </div>
             <div>
               <label className="text-xs text-gray-500 block mb-1">Solde actuel</label>
-              <input type="number" step="0.01" value={form.balance} onChange={(e) => setForm((f) => ({ ...f, balance: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
+              <input type="number" step="0.01" value={form.balance} onChange={(e) => setForm((f) => ({ ...f, balance: e.target.value }))} className="no-spinner border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
             </div>
             <div>
               <label className="text-xs text-gray-500 block mb-1">Budget manuel (si aucune catégorie cochée)</label>
-              <input type="number" step="0.01" placeholder="ex: 200" value={form.monthlyBudget} onChange={(e) => setForm((f) => ({ ...f, monthlyBudget: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
+              <input type="number" step="0.01" placeholder="ex: 200" value={form.monthlyBudget} onChange={(e) => setForm((f) => ({ ...f, monthlyBudget: e.target.value }))} className="no-spinner border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
             </div>
             <button type="submit" className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">
               {editingId ? "Enregistrer" : "Ajouter"}
@@ -307,7 +325,7 @@ export default function AccountsClient() {
             <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 max-h-64 overflow-y-auto border border-gray-100 rounded-lg p-3">
               {selectableCategories.map((c) => (
                 <label key={c.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="checkbox" checked={form.categoryNames.includes(c.name)} onChange={() => toggleCategory(c.name)} className="accent-[var(--accent)]" />
+                  <input type="checkbox" checked={form.categoryIds.includes(c.id)} onChange={() => toggleCategory(c.id)} className="accent-[var(--accent)]" />
                   <span>{c.name}</span>
                   <span className="text-xs text-gray-400">({GROUP_LABELS[c.group as keyof typeof GROUP_LABELS]})</span>
                 </label>
@@ -333,7 +351,7 @@ export default function AccountsClient() {
               <tr key={a.id} className="border-b border-gray-50">
                 <td className="px-4 py-2 font-medium">{a.name}</td>
                 <td className="px-4 py-2 text-gray-500 text-xs max-w-[240px]">
-                  {a.categoryNames.length > 0 ? a.categoryNames.join(", ") : <span className="italic">budget manuel</span>}
+                  {categoryLabel(a) ?? <span className="italic">budget manuel</span>}
                 </td>
                 <td className="px-4 py-2 text-right">
                   <input

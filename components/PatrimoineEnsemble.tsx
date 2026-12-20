@@ -11,8 +11,9 @@ import StatTile from "@/components/StatTile";
 import { MONTH_LABELS } from "@/lib/categories";
 import { computeWealthEvolution } from "@/lib/wealth";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
+import { yearTotals } from "@/lib/aggregate";
 import HouseholdWealth from "@/components/HouseholdWealth";
-import { WEALTH_PALETTE, GOLD, POSITIVE, NEGATIVE } from "@/lib/theme";
+import { WEALTH_PALETTE, GOLD, POSITIVE, NEGATIVE, SLATE, INK } from "@/lib/theme";
 
 const WEALTH_COLORS = WEALTH_PALETTE;
 const TOOLTIP_STYLE = { fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", boxShadow: "0 4px 16px rgba(18,35,63,0.08)" };
@@ -41,6 +42,25 @@ export default function PatrimoineEnsemble() {
     { name: "Liquidités", value: Math.max(liquidBalance ?? 0, 0) },
     { name: "Investissements", value: Math.max(portfolioValue, 0) },
   ].filter((w) => w.value > 0);
+
+  // Comparaison année par année — un ruban proportionnel (dépenses vs épargne, sur le
+  // revenu de l'année) plutôt qu'un histogramme générique à 3 barres, dans le même
+  // esprit que la barre de répartition du revenu d'Explorer.
+  const years = useMemo(() => Array.from(new Set(monthTotals.map((t) => t.year))).sort((a, b) => b - a), [monthTotals]);
+  const annualComparison = useMemo(
+    () => years.map((y, i) => {
+      const t = yearTotals(monthTotals, y);
+      const savingsRate = t.revenus > 0 ? (t.epargne / t.revenus) * 100 : 0;
+      const depensesPct = t.revenus > 0 ? Math.max(Math.min((t.depenses / t.revenus) * 100, 100), 0) : 0;
+      const epargnePct = t.revenus > 0 ? Math.max(Math.min(100 - depensesPct, 100), 0) : 0;
+      const prevYear = years[i + 1];
+      const prevSavingsRate = prevYear
+        ? (() => { const pt = yearTotals(monthTotals, prevYear); return pt.revenus > 0 ? (pt.epargne / pt.revenus) * 100 : 0; })()
+        : null;
+      return { year: y, ...t, savingsRate, depensesPct, epargnePct, savingsRateDelta: prevSavingsRate != null ? savingsRate - prevSavingsRate : null };
+    }),
+    [years, monthTotals]
+  );
 
   if (loading) return <p className="text-gray-500">Chargement...</p>;
   if (entries.length === 0) {
@@ -128,6 +148,42 @@ export default function PatrimoineEnsemble() {
           </Link>
         </div>
       </div>
+
+      {years.length > 1 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Comparaisons entre années</h2>
+          <div className="card divide-y divide-gray-50">
+            {annualComparison.map((y) => (
+              <div key={y.year} className="px-5 py-4">
+                <div className="flex items-baseline justify-between mb-2">
+                  <span className="text-lg font-semibold text-ink tabular-nums">{y.year}</span>
+                  <div className="flex items-baseline gap-4 text-sm">
+                    <span className="text-gray-500">Revenus <span className="font-medium text-ink"><Money value={y.revenus} /></span></span>
+                    <span className="text-gray-500">Épargne <span className="font-medium" style={{ color: GOLD }}><Money value={y.epargne} /></span></span>
+                    <span className={`font-medium ${y.savingsRate >= 0 ? "text-ink" : "text-red"}`}>
+                      {y.savingsRate.toFixed(1)}% épargné
+                      {y.savingsRateDelta != null && Math.abs(y.savingsRateDelta) > 0.1 && (
+                        <span className={y.savingsRateDelta >= 0 ? "text-green" : "text-red"}>
+                          {" "}{y.savingsRateDelta >= 0 ? "↑" : "↓"} {Math.abs(y.savingsRateDelta).toFixed(1)} pt
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-gray-100">
+                  <div style={{ width: `${y.depensesPct}%`, backgroundColor: SLATE }} title={`Dépenses : ${y.depenses.toFixed(0)} €`} />
+                  <div style={{ width: `${y.epargnePct}%`, backgroundColor: GOLD }} title={`Épargne : ${y.epargne.toFixed(0)} €`} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-4 text-xs text-gray-400">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: SLATE }} /> Dépenses</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GOLD }} /> Épargne</span>
+            <span>— proportion du revenu de l'année</span>
+          </div>
+        </section>
+      )}
 
       <HouseholdWealth myWealth={totalWealth} />
     </div>

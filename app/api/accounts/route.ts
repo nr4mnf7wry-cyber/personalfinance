@@ -22,7 +22,7 @@ export async function GET() {
 
 const schema = z.object({
   name: z.string().min(1),
-  categoryNames: z.array(z.string()).optional(),
+  categoryIds: z.array(z.string()).optional(),
   balance: z.number().optional(),
   allocationPct: z.number().nullable().optional(),
   monthlyBudget: z.number().nullable().optional(),
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       data: {
         userId,
         name: d.name,
-        categoryNames: d.categoryNames ?? [],
+        categoryIds: d.categoryIds ?? [],
         balance: d.balance ?? 0,
         allocationPct: d.allocationPct ?? null,
         monthlyBudget: d.monthlyBudget ?? null,

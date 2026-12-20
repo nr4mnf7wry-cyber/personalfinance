@@ -6,7 +6,7 @@ import { z } from "zod";
 
 const schema = z.object({
   name: z.string().min(1).optional(),
-  categoryNames: z.array(z.string()).optional(),
+  categoryIds: z.array(z.string()).optional(),
   balance: z.number().optional(),
   allocationPct: z.number().nullable().optional(),
   monthlyBudget: z.number().nullable().optional(),
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     where: { id: params.id },
     data: {
       ...(d.name !== undefined ? { name: d.name } : {}),
-      ...(d.categoryNames !== undefined ? { categoryNames: d.categoryNames } : {}),
+      ...(d.categoryIds !== undefined ? { categoryIds: d.categoryIds } : {}),
       ...(d.balance !== undefined ? { balance: d.balance } : {}),
       ...(d.allocationPct !== undefined ? { allocationPct: d.allocationPct } : {}),
       ...(d.monthlyBudget !== undefined ? { monthlyBudget: d.monthlyBudget } : {}),
