@@ -16,11 +16,14 @@ export type MonthTotals = {
   revenus: number;
   fixes: number;
   variables: number;
-  epargne: number;      // épargne TOTALE = variation du compte + montant net investi ce mois-là
+  // Épargne — DÉFINITION UNIQUE : (solde fin − solde début) + montant net investi.
+  // null quand les soldes du mois ne sont pas connus : jamais de valeur de remplacement.
+  epargne: number | null;
   netInvested: number;  // part de l'épargne qui est partie en bourse ce mois-ci (achats - ventes)
   depenses: number; // fixes + variables
   net: number; // revenus - depenses (avant épargne investie)
-  savingsRate: number; // epargne / revenus, en %
+  savingsRate: number | null; // epargne / revenus, en % (null si épargne inconnue)
+  hasBalances: boolean; // soldes de début et de fin connus pour ce mois
 };
 
 export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null };
@@ -30,15 +33,13 @@ export function monthKey(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
-// L'épargne réelle d'un mois = ce qu'il reste effectivement en banque en plus
-// (solde fin - solde début) + ce qui a été investi en bourse ce mois-là. L'argent
-// investi n'est pas "dépensé" — il reste à toi, juste sous une autre forme — donc il
-// doit compter comme de l'épargne, pas disparaître du calcul. Symétriquement, une
-// revente qui fait remonter le solde bancaire n'est PAS comptée une deuxième fois
-// (elle a déjà été comptée comme épargne au moment de l'achat initial).
-// Si aucun solde n'est renseigné pour le mois, on retombe sur l'ancien calcul
-// (somme des catégories du groupe "epargne") pour ne pas casser l'historique
-// importé avant la mise en place du suivi de solde.
+// Épargne d'un mois = ce qu'il reste en plus sur le compte (solde fin − solde début)
+// + ce qui a été investi ce mois-là (achats − ventes). L'argent investi n'est pas
+// dépensé : il change seulement de forme.
+// Le solde de début manquant est repris du solde de fin du mois précédent.
+// Sans soldes, l'épargne est INCONNUE (null) : elle est exclue des moyennes et des
+// taux, et signalée comme telle — l'ancienne estimation par catégories « épargne »
+// n'est plus utilisée, pour qu'une seule définition existe dans toute l'application.
 export function computeMonthTotals(
   entries: Entry[],
   balances: Balance[] = [],
@@ -52,11 +53,12 @@ export function computeMonthTotals(
     if (!groups.has(key)) {
       groups.set(key, {
         year: e.year, month: e.month,
-        revenus: 0, fixes: 0, variables: 0, epargne: 0, netInvested: 0,
-        depenses: 0, net: 0, savingsRate: 0,
+        revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0,
+        depenses: 0, net: 0, savingsRate: null, hasBalances: false,
       });
     }
     const t = groups.get(key)!;
+    if (e.group === "epargne") continue; // catégories « épargne » historiques : plus utilisées pour l'épargne
     t[e.group] += e.amount;
   }
 
@@ -75,7 +77,7 @@ export function computeMonthTotals(
   for (const key of investedByMonth.keys()) {
     if (!groups.has(key)) {
       const [y, m] = key.split("-").map(Number);
-      groups.set(key, { year: y, month: m, revenus: 0, fixes: 0, variables: 0, epargne: 0, netInvested: 0, depenses: 0, net: 0, savingsRate: 0 });
+      groups.set(key, { year: y, month: m, revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0, depenses: 0, net: 0, savingsRate: null, hasBalances: false });
     }
   }
 
@@ -85,12 +87,12 @@ export function computeMonthTotals(
     t.netInvested = investedByMonth.get(monthKey(t.year, t.month)) ?? 0;
 
     const b = balanceMap.get(monthKey(t.year, t.month));
-    if (b && b.startBalance != null && b.endBalance != null) {
-      t.epargne = (b.endBalance - b.startBalance) + t.netInvested;
-    }
-    // sinon : t.epargne reste la somme des catégories "epargne" (calculée plus haut)
-
-    t.savingsRate = t.revenus > 0 ? (t.epargne / t.revenus) * 100 : 0;
+    const prev = balanceMap.get(monthKey(t.month === 1 ? t.year - 1 : t.year, t.month === 1 ? 12 : t.month - 1));
+    const start = b?.startBalance ?? prev?.endBalance ?? null;
+    const end = b?.endBalance ?? null;
+    t.hasBalances = start != null && end != null;
+    t.epargne = t.hasBalances ? (end! - start!) + t.netInvested : null;
+    t.savingsRate = t.epargne != null && t.revenus > 0 ? (t.epargne / t.revenus) * 100 : null;
     return t;
   });
 
@@ -132,7 +134,8 @@ export function yearTotals(monthTotals: MonthTotals[], year: number) {
     year,
     revenus: sum(months.map((m) => m.revenus)),
     depenses: sum(months.map((m) => m.depenses)),
-    epargne: sum(months.map((m) => m.epargne)),
+    ...savingsSummary(months),
+    epargne: savingsSummary(months).totalSavings,
   };
 }
 
@@ -191,8 +194,28 @@ export function yoyByCategory(entries: Entry[], year: number, month: number) {
 export function ytdCumulative(monthTotals: MonthTotals[], year: number, field: "net" | "epargne" = "net") {
   const months = monthTotals.filter((t) => t.year === year).sort((a, b) => a.month - b.month);
   let running = 0;
+  // un mois d'épargne inconnue donne un trou dans la courbe (null), pas un zéro
   return months.map((m) => {
-    running += m[field];
-    return { month: m.month, cumulative: running };
+    const v = m[field];
+    if (v == null) return { month: m.month, cumulative: null as number | null };
+    running += v;
+    return { month: m.month, cumulative: running as number | null };
   });
+}
+
+// Synthèse d'épargne sur un ensemble de mois — seule méthode utilisée pour les
+// moyennes, taux et comparaisons : uniquement les mois dont l'épargne est connue,
+// numérateur ET dénominateur (revenus) sur les mêmes mois.
+export function savingsSummary(months: MonthTotals[]) {
+  const known = months.filter((m) => m.epargne != null);
+  const totalSavings = sum(known.map((m) => m.epargne as number));
+  const incomeCovered = sum(known.map((m) => m.revenus));
+  return {
+    totalSavings,
+    incomeCovered,
+    savingsRate: incomeCovered > 0 ? (totalSavings / incomeCovered) * 100 : null,
+    avgMonthlySavings: known.length > 0 ? totalSavings / known.length : null,
+    monthsWithSavings: known.length,
+    missingMonths: months.filter((m) => m.epargne == null).map((m) => ({ year: m.year, month: m.month })),
+  };
 }

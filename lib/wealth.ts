@@ -1,4 +1,4 @@
-import { rateOf } from "./rates";
+import { holdings, investedCapital } from "./metrics";
 export type WealthPoint = { year: number; month: number; liquid: number; invested: number; total: number };
 
 // Combine le solde de fin de mois (liquidités réelles) avec le capital investi net
@@ -17,22 +17,7 @@ export function computeWealthEvolution(
     // cutoff = 1er jour du mois suivant -> inclut toutes les transactions du mois b
     const cutoff = new Date(b.year, b.month, 1);
 
-    // Coût d'acquisition de ce qui est ENCORE détenu à cette date (pas une simple
-    // soustraction achats-ventes, qui devient négative après une revente avec plus-value)
-    const byTicker = new Map<string, { buyQty: number; buyAmount: number; sellQty: number; currency: string }>();
-    for (const t of transactions) {
-      if (new Date(t.date) >= cutoff) continue;
-      const cur = byTicker.get(t.ticker) ?? { buyQty: 0, buyAmount: 0, sellQty: 0, currency: t.currency ?? "EUR" };
-      if (t.type === "vente") cur.sellQty += t.quantity;
-      else { cur.buyQty += t.quantity; cur.buyAmount += t.amount; }
-      byTicker.set(t.ticker, cur);
-    }
-    let invested = 0;
-    for (const { buyQty, buyAmount, sellQty, currency } of byTicker.values()) {
-      const avgPrice = buyQty > 0 ? buyAmount / buyQty : 0;
-      const remainingQty = Math.max(buyQty - sellQty, 0);
-      invested += avgPrice * remainingQty * rateOf(rates, currency);
-    }
+    const invested = investedCapital(holdings(transactions, cutoff), rates).total;
 
     const liquid = b.endBalance!;
     return { year: b.year, month: b.month, liquid, invested, total: liquid + invested };
