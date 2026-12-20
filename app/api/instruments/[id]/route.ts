@@ -18,6 +18,9 @@ const schema = z.object({
   isPensionSavings: z.boolean().optional(),
   tobClass: z.enum(["low", "mid", "high", "none"]).nullable().optional(),
   reyndersApplicable: z.boolean().optional(),
+  // action de l'employeur (allocation à part, concentration) ; identification des lots vendus
+  isEmployer: z.boolean().optional(),
+  lotMethod: z.enum(["fifo", "lifo"]).optional(),
 }).strict();
 
 async function own(id: string, userId: string) {

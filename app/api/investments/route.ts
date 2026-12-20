@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { lotFields, lotData, lotProblem } from "@/lib/lotSchema";
+import { EMPLOYER_ACQ } from "@/lib/lots";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -26,7 +28,7 @@ const schema = z.object({
   label: z.string().optional(),
   type: z.enum(["achat", "vente"]).optional(),
   quantity: z.number(),
-  unitPrice: z.number(),
+  unitPrice: z.number().min(0), // 0 pour des actions reçues gratuitement
   currency: z.string().optional(),
   sector: z.string().optional(),
   instrumentId: z.string().optional(),
@@ -36,6 +38,7 @@ const schema = z.object({
   otherTaxes: z.number().min(0).optional(),
   reyndersTax: z.number().min(0).optional(),
   cgtWithheld: z.number().min(0).optional(),
+  ...lotFields,
 });
 
 // Ajout manuel d'une transaction (complément à celles générées depuis /input)
@@ -48,6 +51,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const problem = lotProblem(d);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   const userId = (session.user as any).id;
   const ticker = d.ticker.toUpperCase();
@@ -84,8 +89,11 @@ export async function POST(req: Request) {
       currency,
       amount: d.quantity * d.unitPrice,
       sector: d.sector,
+      ...lotData(d),
     },
   });
+  // Lot reçu de l'employeur : l'instrument est marqué « action de l'employeur » (allocation, concentration)
+  if (d.acquisitionType && EMPLOYER_ACQ.has(d.acquisitionType)) await prisma.instrument.update({ where: { id: instrumentId }, data: { isEmployer: true } });
 
   return NextResponse.json(tx, { status: 201 });
 }

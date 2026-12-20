@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { lotFields, lotData, lotProblem } from "@/lib/lotSchema";
+import { EMPLOYER_ACQ } from "@/lib/lots";
 
 const schema = z.object({
   date: z.string().optional(),
@@ -10,7 +12,7 @@ const schema = z.object({
   label: z.string().optional(),
   type: z.enum(["achat", "vente"]).optional(),
   quantity: z.number().optional(),
-  unitPrice: z.number().optional(),
+  unitPrice: z.number().min(0).optional(),
   currency: z.string().optional(),
   sector: z.string().optional(),
   fees: z.number().min(0).optional(),
@@ -18,6 +20,7 @@ const schema = z.object({
   otherTaxes: z.number().min(0).optional(),
   reyndersTax: z.number().min(0).optional(),
   cgtWithheld: z.number().min(0).optional(),
+  ...lotFields,
 });
 
 // PATCH /api/investments/:id -> modifier une transaction (achat ou vente)
@@ -36,6 +39,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const problem = lotProblem({ type: d.type ?? existing.type, acquisitionType: d.acquisitionType ?? existing.acquisitionType,
+    fmvAtAcquisition: d.fmvAtAcquisition !== undefined ? d.fmvAtAcquisition : existing.fmvAtAcquisition, date: d.date ?? existing.date.toISOString() });
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   const quantity = d.quantity ?? existing.quantity;
   const unitPrice = d.unitPrice ?? existing.unitPrice;
@@ -56,9 +62,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       ...(d.otherTaxes !== undefined ? { otherTaxes: d.otherTaxes } : {}),
       ...(d.reyndersTax !== undefined ? { reyndersTax: d.reyndersTax } : {}),
       ...(d.cgtWithheld !== undefined ? { cgtWithheld: d.cgtWithheld } : {}),
+      ...lotData(d),
       amount: quantity * unitPrice,
     },
   });
+  if (d.acquisitionType && EMPLOYER_ACQ.has(d.acquisitionType) && updated.instrumentId) await prisma.instrument.update({ where: { id: updated.instrumentId }, data: { isEmployer: true } });
 
   return NextResponse.json(updated);
 }

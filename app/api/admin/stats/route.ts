@@ -177,7 +177,7 @@ export async function GET() {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const nextD = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
     const count = userList.filter((u) => new Date(u.createdAt) >= d && new Date(u.createdAt) < nextD).length;
-    signupsByMonth.push({ label: d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), count });
+    signupsByMonth.push({ label: d.toLocaleDateString("fr-BE", { month: "short", year: "2-digit" }), count });
   }
 
   return NextResponse.json({
