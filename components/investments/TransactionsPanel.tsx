@@ -9,7 +9,7 @@ import type { Instrument } from "@/lib/useInvestmentData";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 const today = () => new Date().toISOString().slice(0, 10);
-const empty = { instrumentId: "", ticker: "", label: "", date: today(), type: "achat" as "achat" | "vente", quantity: "", unitPrice: "", currency: "EUR", fees: "", tob: "", otherTaxes: "" };
+const empty = { instrumentId: "", ticker: "", label: "", date: today(), type: "achat" as "achat" | "vente", quantity: "", unitPrice: "", currency: "EUR", fees: "", tob: "", otherTaxes: "", reyndersTax: "", cgtWithheld: "" };
 
 function F({ t, children, className = "" }: { t: string; children: React.ReactNode; className?: string }) {
   return <label className={`block ${className}`}><span className="text-xs text-muted">{t}</span><span className="block mt-1">{children}</span></label>;
@@ -27,7 +27,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
   function edit(t: any) {
     setEditingId(t.id);
-    setF({ instrumentId: t.instrumentId ?? "", ticker: t.ticker, label: t.label ?? "", date: String(t.date).slice(0, 10), type: t.type, quantity: String(t.quantity), unitPrice: String(t.unitPrice), currency: t.currency ?? "EUR", fees: t.fees ? String(t.fees) : "", tob: t.tob ? String(t.tob) : "", otherTaxes: t.otherTaxes ? String(t.otherTaxes) : "" });
+    setF({ instrumentId: t.instrumentId ?? "", ticker: t.ticker, label: t.label ?? "", date: String(t.date).slice(0, 10), type: t.type, quantity: String(t.quantity), unitPrice: String(t.unitPrice), currency: t.currency ?? "EUR", fees: t.fees ? String(t.fees) : "", tob: t.tob ? String(t.tob) : "", otherTaxes: t.otherTaxes ? String(t.otherTaxes) : "", reyndersTax: t.reyndersTax ? String(t.reyndersTax) : "", cgtWithheld: t.cgtWithheld ? String(t.cgtWithheld) : "" });
     setOpen(true);
   }
   async function submit(e: React.FormEvent) {
@@ -43,6 +43,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
       instrumentId: f.instrumentId || undefined,
       type: f.type, quantity: qty, unitPrice: Number(f.unitPrice), currency: inst?.currency ?? f.currency,
       fees: Number(f.fees) || 0, tob: Number(f.tob) || 0, otherTaxes: Number(f.otherTaxes) || 0,
+      reyndersTax: Number(f.reyndersTax) || 0, cgtWithheld: Number(f.cgtWithheld) || 0,
     });
     const r = editingId
       ? await fetch(`/api/investments/${editingId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body })
@@ -85,6 +86,10 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
           <F t="Frais de courtage"><input type="number" step="0.01" min="0" className={`${input} text-right`} value={f.fees} onChange={(e) => setF({ ...f, fees: e.target.value })} /></F>
           <F t="Taxe sur opérations de bourse (TOB)"><input type="number" step="0.01" min="0" className={`${input} text-right`} value={f.tob} onChange={(e) => setF({ ...f, tob: e.target.value })} /></F>
           <F t="Autres taxes"><input type="number" step="0.01" min="0" className={`${input} text-right`} value={f.otherTaxes} onChange={(e) => setF({ ...f, otherTaxes: e.target.value })} /></F>
+          {f.type === "vente" && <>
+            <F t="Taxe Reynders retenue"><input type="number" step="0.01" min="0" className={`${input} text-right`} value={f.reyndersTax} onChange={(e) => setF({ ...f, reyndersTax: e.target.value })} /></F>
+            <F t="Taxe sur plus-value retenue"><input type="number" step="0.01" min="0" className={`${input} text-right`} value={f.cgtWithheld} onChange={(e) => setF({ ...f, cgtWithheld: e.target.value })} /></F>
+          </>}
           <div className="col-span-2 md:col-span-4 flex flex-wrap items-center gap-3">
             <Button type="submit" variant="primary" disabled={busy}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Ajouter"}</Button>
             <span className="text-xs text-muted">Montants des frais et taxes dans la devise de la transaction, tels qu'indiqués sur l'avis d'exécution.</span>

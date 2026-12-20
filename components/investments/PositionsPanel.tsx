@@ -5,6 +5,7 @@ import { Money } from "@/components/BlurToggle";
 import Button from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/States";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/valuation";
+import { TOB_CLASS_LABEL } from "@/lib/belgianTax";
 import type { Instrument } from "@/lib/useInvestmentData";
 
 const STATUS = {
@@ -85,6 +86,7 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
       name: f.name, type: f.type, currency: f.currency, priceSource: f.priceSource, priceFrequency: f.priceFrequency,
       ter: f.ter === "" ? null : Number(f.ter), assetClass: f.assetClass || null, region: f.region || null, sector: f.sector || null,
       isPensionSavings: f.isPensionSavings, isin: f.isin ? f.isin.toUpperCase() : null,
+      tobClass: f.tobClass || null, reyndersApplicable: !!f.reyndersApplicable,
     };
     const r = await fetch(`/api/instruments/${instrument.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setMsg(r.ok ? "Enregistré." : (await r.json().catch(() => null))?.error ?? "Erreur");
@@ -116,6 +118,10 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
         </select></L>
         <L t="Région"><input className={field} value={f.region ?? ""} placeholder="Monde, Europe…" onChange={(e) => setF({ ...f, region: e.target.value })} /></L>
         <L t="Secteur"><input className={field} value={f.sector ?? ""} onChange={(e) => setF({ ...f, sector: e.target.value })} /></L>
+        <div className="col-span-2"><L t="Catégorie TOB (taxe sur les opérations de bourse)"><select className={field} value={f.tobClass ?? ""} onChange={(e) => setF({ ...f, tobClass: e.target.value || null })}>
+          <option value="">Non précisée</option>{Object.entries(TOB_CLASS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select></L></div>
+        <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={!!f.reyndersApplicable} onChange={(e) => setF({ ...f, reyndersApplicable: e.target.checked })} />Fonds soumis à la taxe Reynders (plus de 10 % en obligations)</label>
         <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={f.isPensionSavings} onChange={(e) => setF({ ...f, isPensionSavings: e.target.checked })} />Produit d'épargne-pension (versements comptés par année fiscale)</label>
         <div className="col-span-2 flex items-center gap-3"><Button variant="primary" onClick={save}>Enregistrer</Button>{msg && <span className="text-xs text-muted" role="status">{msg}</span>}</div>
       </div>

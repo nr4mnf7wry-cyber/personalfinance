@@ -38,6 +38,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { href: "/projeter", label: "Objectifs" },
       { href: "/projeter/simulateur", label: "Simulateur" },
+      { href: "/projeter/fiscalite", label: "Fiscalité" },
     ],
   },
 ];

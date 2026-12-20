@@ -147,7 +147,7 @@ export default function InputClient() {
 
           const listedTx = transactions.filter((t) => { const d = new Date(t.date); return d.getFullYear() === year && d.getMonth() + 1 === month; });
           // sortie réelle du compte : achat = montant + frais + taxes ; vente = montant − frais − taxes
-          const cash = (t: any) => (t.type === "vente" ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0)) : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * rateOf(rates, t.currency);
+          const cash = (t: any) => (t.type === "vente" ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0)) : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * rateOf(rates, t.currency); // taxes retenues à la vente incluses
           const listed = listedTx.reduce((s, t) => s + cash(t), 0);
 
           // Création d'un nouvel investissement non coté = argent qui sort du compte (+)

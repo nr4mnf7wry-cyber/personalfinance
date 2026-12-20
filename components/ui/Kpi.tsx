@@ -6,7 +6,7 @@ export function PrimaryKpi({ label, value, note, isPct }: { label: string; value
   return (
     <div>
       <p className="text-sm text-muted">{label}</p>
-      <p className="text-kpi text-ink tabular-nums mt-1">
+      <p className="text-3xl sm:text-kpi text-ink tabular-nums mt-1">
         {value == null ? "—" : isPct ? `${value.toFixed(1)} %` : <Money value={value} />}
       </p>
       {note && <p className="text-xs text-muted mt-1">{note}</p>}

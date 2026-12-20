@@ -41,12 +41,12 @@ export function BlurToggleButton() {
 }
 
 // Wrapper à utiliser autour de tout montant affiché à l'écran
-export function Money({ value, className = "" }: { value: number; className?: string }) {
+export function Money({ value, className = "", digits = 2 }: { value: number; className?: string; digits?: number }) {
   const formatted = new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency: "EUR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(value);
   return <span className={`money ${className}`}>{formatted}</span>;
 }

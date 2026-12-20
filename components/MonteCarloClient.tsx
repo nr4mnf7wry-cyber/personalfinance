@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { Money } from "@/components/BlurToggle";
+import Button from "@/components/ui/Button";
+import InfoTip from "@/components/ui/InfoTip";
+import { useConfirm } from "@/components/ui/Dialog";
+import { PageSkeleton, ErrorState } from "@/components/ui/States";
+import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
+import { useMonteCarlo } from "@/lib/useMonteCarlo";
+import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionAdvanceTax } from "@/lib/montecarlo";
+import { ScenarioParams } from "@/lib/scenarioSchema";
+import { pensionContributionsByYear } from "@/lib/valuation";
+import { getParam } from "@/lib/tax";
+import { INK, GOLD, SLATE, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+
+type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null };
+type Saved = { id: string; name: string; params: ScenarioParams };
+const KEYS: AssetKey[] = ["equity", "bond", "cash", "real_estate"];
+const NOW_Y = new Date().getFullYear();
+const eur0 = (v: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
+
+function F({ t, tip, children }: { t: string; tip?: string; children: React.ReactNode }) {
+  return <label className="block"><span className="text-xs text-muted">{t}{tip && <InfoTip text={tip} />}</span><span className="block mt-1">{children}</span></label>;
+}
+
+export default function MonteCarloClient() {
+  const s = useWealthSnapshot();
+  const run = useMonteCarlo();
+  const confirmDialog = useConfirm();
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalsReady, setGoalsReady] = useState(false);
+  const [p, setP] = useState<ScenarioParams | null>(null);
+  const [out, setOut] = useState<McOutput | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [view, setView] = useState<"real" | "nominal">("real");
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [compare, setCompare] = useState<string[]>([]);
+  const [cmp, setCmp] = useState<{ name: string; params: ScenarioParams; out: McOutput }[] | null>(null);
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    fetch("/api/goals").then((r) => (r.ok ? r.json() : [])).then(setGoals).catch(() => {}).finally(() => setGoalsReady(true));
+    fetch("/api/scenarios").then((r) => (r.ok ? r.json() : [])).then(setSaved).catch(() => {});
+  }, []);
+
+  // Point de départ et allocation par défaut tirés des calculs partagés de la plateforme
+  const defaults = useMemo<ScenarioParams | null>(() => {
+    if (s.loading) return null;
+    const v: Record<AssetKey, number> = { equity: 0, bond: 0, cash: Math.max(s.liquidBalance ?? 0, 0), real_estate: Math.max(s.privateInvestedValue, 0) };
+    for (const it of s.portfolio.items) {
+      const val = it.valueEur ?? it.costEur ?? 0;
+      const cls = s.instruments.find((i: any) => i.id === it.key)?.assetClass;
+      if (cls === "bond") v.bond += val; else if (cls === "cash") v.cash += val; else if (cls === "real_estate") v.real_estate += val;
+      else if (cls === "mixed") { v.equity += val / 2; v.bond += val / 2; } else v.equity += val;
+    }
+    const total = KEYS.reduce((a, k) => a + v[k], 0);
+    const alloc = Object.fromEntries(KEYS.map((k) => [k, total > 0 ? Math.round((v[k] / total) * 100) : k === "cash" ? 100 : 0])) as Record<AssetKey, number>;
+    const diff = 100 - KEYS.reduce((a, k) => a + alloc[k], 0);
+    const big = KEYS.reduce((a, k) => (alloc[k] > alloc[a] ? k : a), "cash" as AssetKey); alloc[big] += diff;
+    return {
+      startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(s.avgMonthlySavings), savingsGrowthPct: 0, years: 30,
+      allocation: alloc, assumptions: DEFAULT_ASSUMPTIONS, inflationPct: 2, annualCostPct: 0.3, events: [],
+      birthYear: null, retirementAge: 65, includePensionTax: true, runs: 5000, seed: 20261220, fixedSeed: true,
+    };
+  }, [s.loading, s.liquidBalance, s.privateInvestedValue, s.portfolio, s.instruments, s.totalWealth, s.avgMonthlySavings]);
+  useEffect(() => { if (defaults && !p) setP(defaults); }, [defaults, p]);
+
+  // Paramètres → entrée du moteur (objectifs, taxe anticipative issue du module fiscal)
+  function toInput(sp: ScenarioParams): { input: McInput; notes: string[] } {
+    const notes: string[] = [];
+    const startValue = sp.startBasis === "net_worth" ? s.totalWealth : sp.startBasis === "gross_assets" ? s.grossAssets : sp.startValue;
+    const mcGoals = goals.map((g) => ({ name: g.name, target: g.targetAmount, yearOffset: g.targetDate ? Math.max(new Date(g.targetDate).getFullYear() - NOW_Y, 0) : sp.years }));
+    let pensionTax: McInput["pensionTax"] = null;
+    if (sp.includePensionTax) {
+      const ids = new Set<string>(s.instruments.filter((i: any) => i.isPensionSavings).map((i: any) => i.id));
+      if (ids.size && sp.birthYear) {
+        const at = sp.birthYear + 60;
+        const rate = getParam(s.taxParams, "pension.advance_tax_rate", NOW_Y), fict = getParam(s.taxParams, "pension.fictive_return", NOW_Y);
+        if (at < NOW_Y) notes.push("Taxe anticipative : 60 ans déjà atteints, non simulée.");
+        else if (!rate.ok || !fict.ok) notes.push("Taxe anticipative non simulée : paramètre fiscal manquant pour l'année en cours.");
+        else {
+          const byYear = pensionContributionsByYear(s.transactions as any, ids);
+          const current = byYear[NOW_Y] ?? byYear[NOW_Y - 1] ?? 0;
+          const contribs = Object.entries(byYear).map(([y, a]) => ({ year: Number(y), amount: a }));
+          for (let y = NOW_Y + 1; y <= at; y++) contribs.push({ year: y, amount: current });
+          const t = pensionAdvanceTax(contribs, at, rate.value, fict.value);
+          pensionTax = { yearOffset: at - NOW_Y, amount: t.tax };
+          notes.push(`Taxe anticipative de ${rate.value} % en ${at} sur une base de ${eur0(t.base)} (versements au rythme actuel de ${eur0(current)}/an capitalisés à ${fict.value} %) : ${eur0(t.tax)}.`);
+        }
+      } else if (ids.size) notes.push("Indiquez votre année de naissance pour simuler la taxe anticipative sur l'épargne-pension.");
+    }
+    return { input: { startValue, monthlySavings: sp.monthlySavings, savingsGrowthPct: sp.savingsGrowthPct, years: sp.years, allocation: sp.allocation, assumptions: sp.assumptions,
+      inflationPct: sp.inflationPct, annualCostPct: sp.annualCostPct, events: sp.events, goals: mcGoals, pensionTax, runs: sp.runs,
+      seed: sp.fixedSeed ? sp.seed : Math.floor(Math.random() * 2 ** 31) }, notes };
+  }
+
+  async function simulate(sp = p) {
+    if (!sp) return;
+    setBusy(true); setErr(null);
+    try { setOut(await run(toInput(sp).input)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+  // première simulation une fois les objectifs chargés (sinon leurs probabilités manqueraient)
+  useEffect(() => { if (p && goalsReady && !out && !busy) simulate(p); }, [p, goalsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function saveScenario() {
+    if (!p || !name.trim()) return;
+    const r = await fetch("/api/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim(), params: p }) });
+    if (!r.ok) { setErr((await r.json().catch(() => null))?.error ?? "Enregistrement impossible"); return; }
+    setName(""); setSaved([await r.json(), ...saved]);
+  }
+  async function removeScenario(id: string) {
+    if (!(await confirmDialog({ title: "Supprimer ce scénario ?", confirmLabel: "Supprimer", danger: true }))) return;
+    await fetch(`/api/scenarios/${id}`, { method: "DELETE" }); setSaved(saved.filter((x) => x.id !== id)); setCompare(compare.filter((x) => x !== id));
+  }
+  async function runCompare() {
+    setBusy(true); setErr(null);
+    try {
+      const list = saved.filter((x) => compare.includes(x.id));
+      const res = [];
+      for (const sc of list) res.push({ name: sc.name, params: sc.params, out: await run(toInput({ ...sc.params, fixedSeed: true }).input) });
+      setCmp(res);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  if (s.loading || !p) return <PageSkeleton />;
+  if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
+  const { notes } = toInput(p);
+  const allocSum = KEYS.reduce((a, k) => a + p.allocation[k], 0);
+  const series = out ? out.years.map((y) => {
+    const d = view === "real" ? out.real : out.nominal;
+    return { label: String(NOW_Y + y), band: [Math.round(d.p10[y]), Math.round(d.p90[y])], P50: Math.round(d.p50[y]), Déterministe: Math.round((view === "real" ? out.deterministic.real : out.deterministic.nominal)[y]) };
+  }) : [];
+  const last = out ? (view === "real" ? out.real : out.nominal) : null;
+  const input = "w-full min-w-0 text-sm border border-gray-300 rounded-lg px-2.5 py-1.5 bg-surface tabular-nums";
+  const set = (patch: Partial<ScenarioParams>) => setP({ ...p, ...patch });
+
+  return (
+    <div className="space-y-10">
+      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-8 items-start">
+        {/* -------- Hypothèses -------- */}
+        <form className="card p-5 space-y-5 min-w-0" onSubmit={(e) => { e.preventDefault(); simulate(); }} aria-label="Hypothèses de la simulation">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2"><F t="Point de départ">
+              <select className={input} value={p.startBasis} onChange={(e) => set({ startBasis: e.target.value as any })}>
+                <option value="net_worth">Patrimoine net ({eur0(s.totalWealth)})</option>
+                <option value="gross_assets">Actifs hors dettes ({eur0(s.grossAssets)})</option>
+                <option value="custom">Montant libre</option>
+              </select></F></div>
+            {p.startBasis === "custom" && <div className="col-span-2"><F t="Montant de départ"><input type="number" className={input} value={p.startValue} onChange={(e) => set({ startValue: Number(e.target.value) || 0 })} /></F></div>}
+            <F t="Épargne / mois" tip="Par défaut : votre épargne mensuelle moyenne (mois avec soldes). Négatif = prélèvements."><input type="number" className={input} value={p.monthlySavings} onChange={(e) => set({ monthlySavings: Number(e.target.value) || 0 })} /></F>
+            <F t="Hausse annuelle %"><input type="number" step="0.5" className={input} value={p.savingsGrowthPct} onChange={(e) => set({ savingsGrowthPct: Number(e.target.value) || 0 })} /></F>
+            <F t="Horizon (ans)"><input type="number" min="1" max="70" className={input} value={p.years} onChange={(e) => set({ years: Math.max(1, Math.min(70, Number(e.target.value) || 1)) })} /></F>
+            <F t="Inflation % / an"><input type="number" step="0.1" className={input} value={p.inflationPct} onChange={(e) => set({ inflationPct: Number(e.target.value) || 0 })} /></F>
+            <F t="Frais courants % / an" tip="Frais des fonds et de gestion, retirés chaque année de la valeur."><input type="number" step="0.05" min="0" className={input} value={p.annualCostPct} onChange={(e) => set({ annualCostPct: Math.max(0, Number(e.target.value) || 0) })} /></F>
+            <F t="Année de naissance"><input type="number" className={input} value={p.birthYear ?? ""} placeholder="ex. 1990" onChange={(e) => set({ birthYear: e.target.value ? Number(e.target.value) : null })} /></F>
+          </div>
+
+          <fieldset>
+            <legend className="text-xs text-muted mb-2">Allocation et hypothèses par classe <InfoTip text="Valeurs par défaut illustratives (rendement nominal annuel moyen, volatilité annuelle), à adapter. Allocation par défaut : votre répartition actuelle." /></legend>
+            <div className="grid grid-cols-[minmax(0,1fr)_56px_56px_56px] gap-1.5 items-center text-xs">
+              <span /><span className="text-muted text-right">Poids %</span><span className="text-muted text-right">Rend. %</span><span className="text-muted text-right">Vol. %</span>
+              {KEYS.map((k) => (
+                <div key={k} className="contents">
+                  <span className="text-sm">{ASSET_LABEL[k]}</span>
+                  <input aria-label={`Poids ${ASSET_LABEL[k]}`} type="number" min="0" max="100" className={`${input} text-right px-1.5`} value={p.allocation[k]} onChange={(e) => set({ allocation: { ...p.allocation, [k]: Number(e.target.value) || 0 } })} />
+                  <input aria-label={`Rendement ${ASSET_LABEL[k]}`} type="number" step="0.5" className={`${input} text-right px-1.5`} value={p.assumptions[k].expectedReturnPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], expectedReturnPct: Number(e.target.value) || 0 } } })} />
+                  <input aria-label={`Volatilité ${ASSET_LABEL[k]}`} type="number" step="0.5" min="0" className={`${input} text-right px-1.5`} value={p.assumptions[k].volatilityPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], volatilityPct: Math.max(0, Number(e.target.value) || 0) } } })} />
+                </div>
+              ))}
+            </div>
+            {Math.abs(allocSum - 100) > 0.01 && <p className="text-xs text-negative mt-2" role="alert">L'allocation totalise {allocSum} % : elle doit faire 100 %.</p>}
+          </fieldset>
+
+          <fieldset>
+            <legend className="text-xs text-muted mb-2">Événements ponctuels (en euros d'aujourd'hui)</legend>
+            <ul className="space-y-2">
+              {p.events.map((ev, i) => (
+                <li key={i} className="grid grid-cols-[minmax(0,1fr)_48px_80px_auto] gap-1.5 items-center">
+                  <input aria-label="Libellé" className={input} value={ev.label} onChange={(e) => set({ events: p.events.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                  <input aria-label="Dans combien d'années" type="number" min="0" className={`${input} px-1.5`} value={ev.yearOffset} onChange={(e) => set({ events: p.events.map((x, j) => (j === i ? { ...x, yearOffset: Number(e.target.value) || 0 } : x)) })} />
+                  <input aria-label="Montant" type="number" className={`${input} px-1.5`} value={ev.amount} onChange={(e) => set({ events: p.events.map((x, j) => (j === i ? { ...x, amount: Number(e.target.value) || 0 } : x)) })} />
+                  <button type="button" aria-label="Retirer l'événement" className="text-muted hover:text-ink px-1" onClick={() => set({ events: p.events.filter((_, j) => j !== i) })}>×</button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {[["Achat immobilier (apport)", 5, -60000], ["Études", 10, -20000], ["Héritage", 15, 50000], ["Pause carrière", 8, -15000]].map(([l, y, a]) => (
+                <button key={l as string} type="button" className="text-xs border border-gray-300 rounded-full px-2.5 py-1 hover:bg-gray-50" onClick={() => set({ events: [...p.events, { label: l as string, yearOffset: y as number, amount: a as number }] })}>+ {l as string}</button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="grid grid-cols-2 gap-3 items-end">
+            <F t="Simulations"><input type="number" min="100" max="50000" step="1000" className={input} value={p.runs} onChange={(e) => set({ runs: Math.max(100, Math.min(50000, Number(e.target.value) || 100)) })} /></F>
+            <label className="flex items-center gap-2 text-sm pb-1.5"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={p.fixedSeed} onChange={(e) => set({ fixedSeed: e.target.checked })} />Graine fixe</label>
+            <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={p.includePensionTax} onChange={(e) => set({ includePensionTax: e.target.checked })} />Inclure la taxe anticipative (épargne-pension)</label>
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" variant="primary" disabled={busy || Math.abs(allocSum - 100) > 0.01}>{busy ? "Calcul…" : "Lancer la simulation"}</Button>
+            <Button variant="ghost" onClick={() => { if (defaults) { setP(defaults); simulate(defaults); } }}>Réinitialiser</Button>
+          </div>
+        </form>
+
+        {/* -------- Résultat -------- */}
+        <div className="space-y-6 min-w-0">
+          {err && <ErrorState message={err} />}
+          {out && last && (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-sm text-muted">Valeur médiane dans {p.years} ans ({view === "real" ? "en euros d'aujourd'hui" : "en euros courants"})</p>
+                  <p className="text-3xl sm:text-kpi tabular-nums"><Money value={last.p50[p.years]} digits={0} /></p>
+                  <p className="text-xs text-muted tabular-nums">1 chance sur 10 sous <Money value={last.p10[p.years]} digits={0} /> · 1 sur 10 au-dessus de <Money value={last.p90[p.years]} digits={0} /></p>
+                </div>
+                <div role="radiogroup" aria-label="Unité" className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface text-sm">
+                  {(["real", "nominal"] as const).map((v) => <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`px-3 py-1.5 rounded-md ${view === v ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{v === "real" ? "Euros d'aujourd'hui" : "Euros courants"}</button>)}
+                </div>
+              </div>
+              <div className="card p-4">
+                <ResponsiveContainer width="100%" height={300}>
+                  <ComposedChart data={series}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#efede8" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: SLATE }} tickLine={false} minTickGap={24} />
+                    <YAxis tick={{ fontSize: 11, fill: SLATE }} tickFormatter={axisEuro} width={60} tickLine={false} axisLine={false} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any, n: string) => (Array.isArray(v) ? [`${eur0(v[0])} – ${eur0(v[1])}`, "P10 – P90"] : [eur0(v), n])} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Area dataKey="band" name="Fourchette P10–P90" stroke="none" fill={GOLD} fillOpacity={0.18} isAnimationActive={false} />
+                    <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} />
+                    <Line dataKey="Déterministe" name="Sans volatilité" stroke={SLATE} strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="card p-5">
+                  <h3 className="text-sm font-semibold mb-3">Probabilité d'atteindre vos objectifs<InfoTip text="Part des simulations où le patrimoine atteint la cible à l'échéance. Cibles considérées en euros d'aujourd'hui." /></h3>
+                  {out.goals.length === 0 ? <p className="text-sm text-muted">Aucun objectif défini (Projeter → Objectifs).</p> : (
+                    <ul className="space-y-3">
+                      {out.goals.map((g) => (
+                        <li key={g.name}>
+                          <div className="flex justify-between text-sm"><span>{g.name} <span className="text-muted text-xs">{eur0(g.target)} en {NOW_Y + g.yearOffset}</span></span><span className="font-semibold tabular-nums">{Math.round(g.probability * 100)} %</span></div>
+                          <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1" aria-hidden="true"><div className="h-full bg-ink" style={{ width: `${g.probability * 100}%` }} /></div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {out.depletionProbability > 0 && <p className="text-xs text-warning mt-3">Dans {Math.round(out.depletionProbability * 100)} % des simulations, le patrimoine tombe à zéro à un moment.</p>}
+                </div>
+                <div className="card p-5 text-xs text-muted space-y-1.5">
+                  <h3 className="text-sm font-semibold text-ink mb-2">Hypothèses utilisées</h3>
+                  <p>Départ {eur0(toInput(p).input.startValue)} · épargne {eur0(p.monthlySavings)}/mois{p.savingsGrowthPct ? ` (+${p.savingsGrowthPct} %/an)` : ""} · horizon {p.years} ans</p>
+                  <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${p.allocation[k]} % (${p.assumptions[k].expectedReturnPct} % ± ${p.assumptions[k].volatilityPct} %)`).join(" · ")}</p>
+                  <p>Inflation {p.inflationPct} % · frais {p.annualCostPct} %/an · rééquilibrage mensuel · {out.runs.toLocaleString("fr-FR")} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
+                  {p.events.length > 0 && <p>Événements : {p.events.map((e) => `${e.label} ${e.amount > 0 ? "+" : ""}${eur0(e.amount)} dans ${e.yearOffset} ans`).join(" ; ")}</p>}
+                  {notes.map((n) => <p key={n}>{n}</p>)}
+                  <p className="pt-2 border-t border-line">Simulation fondée sur des hypothèses : ni une prévision ni un conseil financier. Les rendements passés ou supposés ne garantissent rien.</p>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* -------- Scénarios -------- */}
+      <section aria-labelledby="h-sc">
+        <h2 id="h-sc" className="text-base font-semibold mb-3">Scénarios</h2>
+        <div className="card p-5 space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <input aria-label="Nom du scénario" className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 flex-1 min-w-[180px]" placeholder="Nom (ex. Prudent, Achat maison 2030)" value={name} onChange={(e) => setName(e.target.value)} />
+            <Button variant="secondary" onClick={saveScenario} disabled={!name.trim()}>Enregistrer les hypothèses actuelles</Button>
+          </div>
+          {saved.length > 0 && (
+            <ul className="divide-y divide-line text-sm">
+              {saved.map((sc) => (
+                <li key={sc.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <label className="flex items-center gap-2"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={compare.includes(sc.id)} onChange={(e) => setCompare(e.target.checked ? [...compare, sc.id].slice(-3) : compare.filter((x) => x !== sc.id))} />{sc.name}</label>
+                  <span className="flex gap-1">
+                    <Button variant="ghost" onClick={() => { setP(sc.params); simulate(sc.params); }}>Charger</Button>
+                    <Button variant="ghost" onClick={() => removeScenario(sc.id)}>Supprimer</Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button variant="primary" disabled={compare.length < 2 || busy} onClick={runCompare}>Comparer {compare.length >= 2 ? `(${compare.length})` : "2 à 3 scénarios"}</Button>
+          {cmp && (
+            <div className="overflow-x-auto -mx-5 px-5">
+              <table className="w-full text-sm min-w-[480px]">
+                <thead><tr className="text-xs text-muted"><th className="text-left font-normal py-2">En euros d'aujourd'hui</th>{cmp.map((c) => <th key={c.name} className="text-right font-normal py-2">{c.name}</th>)}</tr></thead>
+                <tbody className="tabular-nums">
+                  {[["Épargne / mois", (c: any) => eur0(c.params.monthlySavings)], ["Horizon", (c: any) => `${c.params.years} ans`],
+                    ["Actions / Oblig. / Liq. / Immo.", (c: any) => KEYS.map((k) => c.params.allocation[k]).join(" / ")],
+                    ["P10 à l'horizon", (c: any) => eur0(c.out.real.p10[c.params.years])], ["Médiane à l'horizon", (c: any) => eur0(c.out.real.p50[c.params.years])], ["P90 à l'horizon", (c: any) => eur0(c.out.real.p90[c.params.years])],
+                    ...cmp[0].out.goals.map((g, gi) => [`Objectif « ${g.name} »`, (c: any) => `${Math.round((c.out.goals[gi]?.probability ?? 0) * 100)} %`] as const),
+                  ].map(([l, f]) => (
+                    <tr key={l as string} className="border-t border-line"><td className="py-2 text-muted">{l as string}</td>{cmp.map((c) => <td key={c.name} className="py-2 text-right">{(f as any)(c)}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="text-xs text-muted mt-2">Scénarios recalculés avec leur graine fixe : les différences viennent uniquement des hypothèses.</p>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
