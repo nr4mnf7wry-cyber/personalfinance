@@ -12,6 +12,7 @@ const schema = z.object({
   isAdjustment: z.boolean().optional(),
   parentGroup: z.string().nullable().optional(),
   order: z.number().optional(),
+  monthlyBudget: z.number().min(0).nullable().optional(),
 });
 
 // PATCH /api/categories/:id -> renommer / changer de groupe / date d'expiration / flags
@@ -43,6 +44,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         ...(d.isAdjustment !== undefined ? { isAdjustment: d.isAdjustment } : {}),
         ...(d.parentGroup !== undefined ? { parentGroup: d.parentGroup?.trim() || null } : {}),
         ...(d.order !== undefined ? { order: d.order } : {}),
+        ...(d.monthlyBudget !== undefined ? { monthlyBudget: d.monthlyBudget } : {}),
       },
     });
 

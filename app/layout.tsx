@@ -11,6 +11,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="fr">
       <body>
+        <a href="#main" className="skip-link">Aller au contenu</a>
         <Providers>{children}</Providers>
       </body>
     </html>

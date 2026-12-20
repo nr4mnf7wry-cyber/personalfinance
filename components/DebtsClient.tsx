@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, Fragment } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import { Money } from "@/components/BlurToggle";
 import { computeLoanState, DEBT_TYPE_LABELS } from "@/lib/loan";
 
@@ -113,7 +114,7 @@ export default function DebtsClient() {
     { remaining: 0, monthly: 0 }
   );
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-8">

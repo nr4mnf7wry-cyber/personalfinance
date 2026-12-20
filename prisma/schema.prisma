@@ -94,6 +94,9 @@ model Category {
   // mensualité connue doit apparaître pré-remplie dès la première saisie.
   defaultAmount Float?
 
+  // Budget mensuel prévu pour cette catégorie (page Budget) — optionnel
+  monthlyBudget Float?
+
   // Catégorie spéciale "Investissement" : son montant génère/complète une Transaction
   isInvestment Boolean @default(false)
   // Catégorie spéciale "ajustement" : son montant est calculé automatiquement

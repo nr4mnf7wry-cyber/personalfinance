@@ -7,6 +7,7 @@ import { CATEGORICAL_PALETTE } from "@/lib/theme";
 import { computeMonthTotals, Entry, Balance } from "@/lib/aggregate";
 import { GROUP_LABELS, MONTH_LABELS } from "@/lib/categories";
 import MonthYearPicker from "@/components/MonthYearPicker";
+import { PageSkeleton } from "@/components/ui/States";
 
 type Account = {
   id: string;
@@ -209,7 +210,7 @@ export default function AccountsClient() {
   });
   const soldeFinal = running;
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-10">

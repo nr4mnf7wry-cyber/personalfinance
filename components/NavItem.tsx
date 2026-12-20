@@ -37,7 +37,7 @@ export default function NavItem({ item }: { item: NavItem }) {
 
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className={linkClass}>
+      <button onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }} aria-expanded={open} aria-haspopup="true" className={linkClass}>
         {item.label}
         <span className={clsx("text-xs transition-transform", open && "rotate-180")}>▾</span>
       </button>

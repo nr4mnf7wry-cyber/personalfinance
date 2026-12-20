@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { Money } from "@/components/BlurToggle";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
@@ -60,7 +61,7 @@ export default function DashboardSimulator() {
   const finalPrudent = scenarios.prudent[scenarios.prudent.length - 1]?.value ?? 0;
   const finalOptimiste = scenarios.optimiste[scenarios.optimiste.length - 1]?.value ?? 0;
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-8">

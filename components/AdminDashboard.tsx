@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { GOLD, SLATE } from "@/lib/theme";
 
@@ -57,7 +58,7 @@ export default function AdminDashboard() {
       .catch((e) => { setError(e.message); setLoading(false); });
   }, []);
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
   if (error) return <p className="text-red-600">{error}</p>;
   if (!stats) return null;
 

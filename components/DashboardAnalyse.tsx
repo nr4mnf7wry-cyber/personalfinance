@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -262,7 +263,7 @@ export default function DashboardAnalyse() {
     return computeIncomeAllocation(periodMonthTotals, periodTransactions, rates);
   }, [periodMonthTotals, selYear, selMonth, isWholeYear, transactions, rates]);
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
   if (entries.length === 0) {
     return <p className="text-gray-500">Aucune donnée pour le moment. Commence par une <Link href="/input" className="text-accent">saisie mensuelle</Link>.</p>;
   }

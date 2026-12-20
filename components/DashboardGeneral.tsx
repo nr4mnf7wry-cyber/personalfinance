@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import { ResponsiveContainer, AreaChart, Area, YAxis } from "recharts";
 import Link from "next/link";
 import StatTile from "@/components/StatTile";
@@ -57,7 +58,7 @@ export default function DashboardGeneral() {
   const mainGoal = goals[0];
   const goalProgress = mainGoal && mainGoal.targetAmount > 0 ? Math.min((grossAssets / mainGoal.targetAmount) * 100, 100) : 0;
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
   if (entries.length === 0) {
     return (
       <p className="text-gray-500">

@@ -31,7 +31,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
+    <main id="main" className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
       <form onSubmit={handleSubmit} className="card w-full max-w-sm p-8 space-y-4">
         <h1 className="text-xl font-semibold">Connexion</h1>
         {error && <p className="text-sm text-red-600">{error}</p>}

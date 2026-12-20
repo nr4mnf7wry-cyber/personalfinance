@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import HistoryTable from "@/components/HistoryTable";
 import { Group } from "@/lib/categories";
+import { downloadCsv } from "@/lib/csv";
 
 export default function InputHistorique() {
   const [categories, setCategories] = useState<any[]>([]);
@@ -79,9 +81,23 @@ export default function InputHistorique() {
     refetchCategories();
   }
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
+
+  function exportAll() {
+    downloadCsv("saisies-completes.csv", [
+      ["Année", "Mois", "Groupe", "Catégorie", "Montant"],
+      ...allEntries.map((e) => [e.year, e.month, e.group, e.category, e.amount]),
+    ]);
+  }
 
   return (
+    <div className="space-y-3">
+    <div className="flex justify-end">
+      <button onClick={exportAll} disabled={allEntries.length === 0}
+        className="text-sm px-3 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-40">
+        Exporter tout en CSV
+      </button>
+    </div>
     <HistoryTable
       entries={allEntries}
       categories={categories}
@@ -91,5 +107,6 @@ export default function InputHistorique() {
       onReorder={handleReorder}
       onDeleteAll={handleDeleteAllHistory}
     />
+    </div>
   );
 }

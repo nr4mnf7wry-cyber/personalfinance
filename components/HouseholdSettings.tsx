@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 
 type Member = { id: string; name: string | null; email: string };
 type Invite = { id: string; code: string; createdAt: string };
@@ -74,7 +75,7 @@ export default function HouseholdSettings() {
     });
   }
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-8 max-w-2xl">

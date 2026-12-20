@@ -11,6 +11,7 @@ import { BlurToggleButton } from "@/components/BlurToggle";
 const viewLinks: NavItemType[] = [
   { href: "/dashboard", label: "Vue d'ensemble" },
   { href: "/explorer", label: "Explorer" },
+  { href: "/budget", label: "Budget" },
   {
     href: "/patrimoine", label: "Patrimoine",
     subtabs: [
@@ -39,14 +40,14 @@ export default function Nav() {
   }, []);
 
   return (
-    <nav className="bg-white shadow-[0_1px_3px_rgba(18,35,63,0.06)] relative z-10">
+    <nav aria-label="Navigation principale" className="bg-white shadow-[0_1px_3px_rgba(18,35,63,0.06)] relative z-10">
       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <span className="font-semibold flex items-center gap-2 tracking-tight">
+          <span className="font-semibold hidden md:flex items-center gap-2 tracking-tight">
             <span className="w-2 h-2 rounded-full bg-accent inline-block" />
             Budget & Patrimoine
           </span>
-          <div className="flex gap-5">
+          <div className="flex gap-3 sm:gap-5">
             {viewLinks.map((item) => <NavItem key={item.href} item={item} />)}
           </div>
         </div>

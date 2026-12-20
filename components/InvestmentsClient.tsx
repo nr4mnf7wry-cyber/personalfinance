@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { PageSkeleton } from "@/components/ui/States";
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   PieChart, Pie, Cell, Legend,
@@ -201,7 +202,7 @@ export default function InvestmentsClient() {
 
   const heldPositions = positions.filter((p) => p.quantity > 0.0001);
 
-  if (loading) return <p className="text-gray-500">Chargement...</p>;
+  if (loading) return <PageSkeleton />;
 
   return (
     <div className="space-y-10">

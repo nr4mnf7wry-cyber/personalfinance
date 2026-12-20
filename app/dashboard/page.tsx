@@ -6,7 +6,7 @@ export default function DashboardPage() {
   return (
     <BlurProvider>
       <Nav />
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
         <DashboardGeneral />
       </main>
     </BlurProvider>
