@@ -56,6 +56,7 @@ const SETTINGS: Section = {
     { href: "/parametres/categories", label: "Catégories" },
     { href: "/parametres/foyer", label: "Foyer" },
     { href: "/parametres/export", label: "Export" },
+    { href: "/parametres/fiscalite", label: "Paramètres fiscaux" },
   ],
 };
 
@@ -203,6 +204,7 @@ function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
           <Link role="menuitem" href="/parametres/categories" className={item} onClick={() => setOpen(false)}>Catégories</Link>
           <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>Foyer</Link>
           <Link role="menuitem" href="/parametres/export" className={item} onClick={() => setOpen(false)}>Export</Link>
+          <Link role="menuitem" href="/parametres/fiscalite" className={item} onClick={() => setOpen(false)}>Paramètres fiscaux</Link>
           {isAdmin && <Link role="menuitem" href="/admin" className={item} onClick={() => setOpen(false)}>Admin</Link>}
           <div className="my-1 border-t border-[var(--border)]" />
           <button role="menuitem" className={item} onClick={() => signOut({ callbackUrl: "/login" })}>Déconnexion</button>

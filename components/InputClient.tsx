@@ -146,7 +146,9 @@ export default function InputClient() {
           const rates = toRates(rateInfos);
 
           const listedTx = transactions.filter((t) => { const d = new Date(t.date); return d.getFullYear() === year && d.getMonth() + 1 === month; });
-          const listed = listedTx.reduce((s, t) => s + (t.type === "vente" ? -t.amount : t.amount) * rateOf(rates, t.currency), 0);
+          // sortie réelle du compte : achat = montant + frais + taxes ; vente = montant − frais − taxes
+          const cash = (t: any) => (t.type === "vente" ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0)) : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * rateOf(rates, t.currency);
+          const listed = listedTx.reduce((s, t) => s + cash(t), 0);
 
           // Création d'un nouvel investissement non coté = argent qui sort du compte (+)
           const newPI = privateInvestments.filter((p) => { const d = new Date(p.startDate); return d.getFullYear() === year && d.getMonth() + 1 === month; });
@@ -160,7 +162,7 @@ export default function InputClient() {
           setInvestedDetail([
             ...listedTx.map((t) => ({
               label: `${t.type === "vente" ? "Vente" : "Achat"} ${t.ticker} (${new Date(t.date).toLocaleDateString("fr-FR")})`,
-              amount: (t.type === "vente" ? -t.amount : t.amount) * rateOf(rates, t.currency),
+              amount: cash(t),
             })),
             ...newPI.map((p) => ({ label: `Nouvel investissement "${p.name}" (${new Date(p.startDate).toLocaleDateString("fr-FR")})`, amount: p.amountInvested * rateOf(rates, p.currency) })),
             ...closedPI.map((p) => ({ label: `Clôture "${p.name}" (${new Date(p.closedAt).toLocaleDateString("fr-FR")})`, amount: -(p.closedAmount ?? 0) * rateOf(rates, p.currency) })),
@@ -560,7 +562,7 @@ export default function InputClient() {
                 ))}
                 <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>= Solde de fin attendu</dt><dd className="tabular-nums"><Money value={subtotal} /></dd></div>
                 {investedThisMonth !== 0 && (
-                  <div className="flex justify-between text-muted"><dt>− Investi ce mois-ci (bourse + non coté)</dt><dd className="tabular-nums"><Money value={-investedThisMonth} /></dd></div>
+                  <div className="flex justify-between text-muted"><dt>− Investi ce mois-ci (bourse frais et taxes inclus, non coté)</dt><dd className="tabular-nums"><Money value={-investedThisMonth} /></dd></div>
                 )}
                 <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>= Solde de fin attendu, net des investissements</dt><dd className="tabular-nums"><Money value={expectedEndBalance} /></dd></div>
                 <div className="flex justify-between text-muted"><dt>Solde de fin saisi</dt><dd className="tabular-nums"><Money value={Number(endBalance)} /></dd></div>

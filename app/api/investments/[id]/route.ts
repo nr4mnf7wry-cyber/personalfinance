@@ -13,6 +13,9 @@ const schema = z.object({
   unitPrice: z.number().optional(),
   currency: z.string().optional(),
   sector: z.string().optional(),
+  fees: z.number().min(0).optional(),
+  tob: z.number().min(0).optional(),
+  otherTaxes: z.number().min(0).optional(),
 });
 
 // PATCH /api/investments/:id -> modifier une transaction (achat ou vente)
@@ -46,6 +49,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       ...(d.unitPrice !== undefined ? { unitPrice: d.unitPrice } : {}),
       ...(d.currency !== undefined ? { currency: d.currency.toUpperCase() } : {}),
       ...(d.sector !== undefined ? { sector: d.sector } : {}),
+      ...(d.fees !== undefined ? { fees: d.fees } : {}),
+      ...(d.tob !== undefined ? { tob: d.tob } : {}),
+      ...(d.otherTaxes !== undefined ? { otherTaxes: d.otherTaxes } : {}),
       amount: quantity * unitPrice,
     },
   });

@@ -32,7 +32,7 @@ export default function PatrimoineEnsemble() {
     );
   }
 
-  const gain = s.listedMarketValue - s.listedInvestedCapital;
+  const gain = s.marketValueInfo.pricedTotal - s.listedInvestedCapital;
   const mv = s.marketValueInfo;
   const assets = (s.liquidBalance ?? 0) + s.listedPortfolioValue + s.privateInvestedValue;
   const parts = [
@@ -93,8 +93,8 @@ export default function PatrimoineEnsemble() {
             </div>
             <div>
               <dt className="text-xs text-muted">Valeur de marché</dt>
-              <dd className="text-lg font-semibold tabular-nums">{s.pricesReady ? <Money value={s.listedMarketValue} /> : <span className="text-gray-400">chargement…</span>}</dd>
-              <p className="text-xs text-muted">Quantité × dernier cours</p>
+              <dd className="text-lg font-semibold tabular-nums">{s.pricesReady ? <Money value={mv.pricedTotal} /> : <span className="text-gray-400">chargement…</span>}</dd>
+              <p className="text-xs text-muted">{mv.complete ? "Quantité × dernier prix (cours, VNI, relevé)" : "Positions avec un prix valide uniquement"}</p>
             </div>
           </dl>
           {s.pricesReady && s.positions.length > 0 && !mv.complete && (
@@ -108,7 +108,12 @@ export default function PatrimoineEnsemble() {
           )}
           {s.pricesReady && mv.unpriced.length > 0 && (
             <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-3">
-              Cours indisponible pour {mv.unpriced.join(", ")} : valorisé{mv.unpriced.length > 1 ? "s" : ""} au prix d'achat dans la valeur de marché.
+              Prix indisponible pour {mv.unpriced.join(", ")} : exclu{mv.unpriced.length > 1 ? "s" : ""} de la valeur de marché{s.valuationBasis === "market" ? " et compté au prix d'achat dans le patrimoine net" : ""}.
+            </p>
+          )}
+          {s.pricesReady && mv.stale.length > 0 && (
+            <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-3">
+              Prix périmé pour {mv.stale.join(", ")} — voir la date du prix dans Investissements.
             </p>
           )}
           {mv.excluded.length > 0 && (

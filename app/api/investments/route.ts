@@ -29,6 +29,11 @@ const schema = z.object({
   unitPrice: z.number(),
   currency: z.string().optional(),
   sector: z.string().optional(),
+  instrumentId: z.string().optional(),
+  // coûts en devise de la transaction ; TOB distincte des frais de courtage
+  fees: z.number().min(0).optional(),
+  tob: z.number().min(0).optional(),
+  otherTaxes: z.number().min(0).optional(),
 });
 
 // Ajout manuel d'une transaction (complément à celles générées depuis /input)
@@ -42,16 +47,37 @@ export async function POST(req: Request) {
   }
   const d = parsed.data;
 
+  const userId = (session.user as any).id;
+  const ticker = d.ticker.toUpperCase();
+  const currency = d.currency?.toUpperCase() || "EUR";
+  // Rattache la transaction à son instrument (créé si nécessaire, type « à classer »)
+  let instrumentId = d.instrumentId;
+  if (instrumentId) {
+    const inst = await prisma.instrument.findUnique({ where: { id: instrumentId } });
+    if (!inst || inst.userId !== userId) return NextResponse.json({ error: "Instrument introuvable" }, { status: 404 });
+  } else {
+    const inst = await prisma.instrument.upsert({
+      where: { userId_ticker: { userId, ticker } },
+      update: {},
+      create: { userId, ticker, name: d.label || ticker, currency, type: "unclassified", priceSource: "market", priceFrequency: "live" },
+    });
+    instrumentId = inst.id;
+  }
+
   const tx = await prisma.transaction.create({
     data: {
-      userId: (session.user as any).id,
+      userId,
+      instrumentId,
+      fees: d.fees ?? 0,
+      tob: d.tob ?? 0,
+      otherTaxes: d.otherTaxes ?? 0,
       date: new Date(d.date),
-      ticker: d.ticker.toUpperCase(),
+      ticker,
       label: d.label,
       type: d.type ?? "achat",
       quantity: d.quantity,
       unitPrice: d.unitPrice,
-      currency: d.currency?.toUpperCase() || "EUR",
+      currency,
       amount: d.quantity * d.unitPrice,
       sector: d.sector,
     },

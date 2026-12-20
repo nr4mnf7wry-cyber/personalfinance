@@ -8,6 +8,12 @@ import { z } from "zod";
 const schema = z.object({
   dashboard: z.array(z.object({ id: z.string().max(40), visible: z.boolean() })).max(30).optional(),
   onboardingDismissed: z.boolean().optional(),
+  // Investissements : allocation cible (% par classe d'actifs), seuil de concentration (%),
+  // seuils de fraîcheur des prix (jours), régime d'épargne-pension choisi par année
+  targetAllocation: z.record(z.string().max(30), z.number().min(0).max(100)).optional(),
+  concentrationThreshold: z.number().min(1).max(100).optional(),
+  staleDays: z.object({ live: z.number().int().min(1).max(60), daily: z.number().int().min(1).max(60), manual: z.number().int().min(1).max(400) }).optional(),
+  pensionRegime: z.record(z.string().regex(/^\d{4}$/), z.enum(["30", "25"])).optional(),
 }).strict();
 
 export async function GET() {
