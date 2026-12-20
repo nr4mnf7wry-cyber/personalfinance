@@ -16,6 +16,8 @@ const schema = z.object({
   fees: z.number().min(0).optional(),
   tob: z.number().min(0).optional(),
   otherTaxes: z.number().min(0).optional(),
+  reyndersTax: z.number().min(0).optional(),
+  cgtWithheld: z.number().min(0).optional(),
 });
 
 // PATCH /api/investments/:id -> modifier une transaction (achat ou vente)
@@ -52,6 +54,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       ...(d.fees !== undefined ? { fees: d.fees } : {}),
       ...(d.tob !== undefined ? { tob: d.tob } : {}),
       ...(d.otherTaxes !== undefined ? { otherTaxes: d.otherTaxes } : {}),
+      ...(d.reyndersTax !== undefined ? { reyndersTax: d.reyndersTax } : {}),
+      ...(d.cgtWithheld !== undefined ? { cgtWithheld: d.cgtWithheld } : {}),
       amount: quantity * unitPrice,
     },
   });

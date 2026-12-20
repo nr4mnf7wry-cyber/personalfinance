@@ -16,6 +16,8 @@ const schema = z.object({
   region: z.string().max(40).nullable().optional(),
   sector: z.string().max(40).nullable().optional(),
   isPensionSavings: z.boolean().optional(),
+  tobClass: z.enum(["low", "mid", "high", "none"]).nullable().optional(),
+  reyndersApplicable: z.boolean().optional(),
 }).strict();
 
 async function own(id: string, userId: string) {

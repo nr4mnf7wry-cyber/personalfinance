@@ -34,6 +34,8 @@ const schema = z.object({
   fees: z.number().min(0).optional(),
   tob: z.number().min(0).optional(),
   otherTaxes: z.number().min(0).optional(),
+  reyndersTax: z.number().min(0).optional(),
+  cgtWithheld: z.number().min(0).optional(),
 });
 
 // Ajout manuel d'une transaction (complément à celles générées depuis /input)
@@ -71,6 +73,8 @@ export async function POST(req: Request) {
       fees: d.fees ?? 0,
       tob: d.tob ?? 0,
       otherTaxes: d.otherTaxes ?? 0,
+      reyndersTax: d.reyndersTax ?? 0,
+      cgtWithheld: d.cgtWithheld ?? 0,
       date: new Date(d.date),
       ticker,
       label: d.label,
