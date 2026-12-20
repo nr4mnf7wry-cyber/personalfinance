@@ -4,21 +4,22 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma db push --accept-data-loss && next build",
+    "build": "prisma generate && node scripts/db-deploy.mjs && next build",
     "start": "next start",
     "postinstall": "prisma generate",
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:migrate": "node scripts/db-deploy.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/client": "^5.20.0",
-    "next": "14.2.15",
+    "next": "14.2.35",
     "next-auth": "^4.24.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "bcryptjs": "^2.4.3",
     "recharts": "^2.12.7",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "date-fns": "^3.6.0",
     "zod": "^3.23.8",
     "clsx": "^2.1.1"
@@ -32,6 +33,7 @@
     "@types/bcryptjs": "^2.4.6",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.40",
-    "tailwindcss": "^3.4.7"
+    "tailwindcss": "^3.4.7",
+    "vitest": "^2.1.9"
   }
 }

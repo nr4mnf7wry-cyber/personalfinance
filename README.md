@@ -76,3 +76,15 @@ prisma/schema.prisma
 - Édition/suppression fine d'une transaction d'investissement depuis l'UI (l'API le permet déjà via Prisma, il manque juste les boutons).
 - Regroupement des sous-catégories dans le formulaire détaillé (le modèle Prisma les supporte déjà via `subCategory`).
 - Tests (Vitest/Playwright) et validation serveur plus poussée avec `zod` sur toutes les routes.
+
+## Base de données : migrations
+
+Le build Vercel lance `node scripts/db-deploy.mjs` (et non plus `prisma db push --accept-data-loss`) :
+
+- les changements de schéma passent par des fichiers SQL dans `prisma/migrations/<date>_<nom>/migration.sql` ;
+- au premier déploiement, la base existante est automatiquement « baselinée » (aucune donnée effacée ; si un alignement devait supprimer des données, le build s'arrête) ;
+- une migration destructive doit donc être écrite explicitement — rien n'est plus jamais supprimé en silence.
+
+## Tests
+
+`npm test` exécute les tests des calculs (budget, récurrents, épargne, ratios, prêts, taux de change, export CSV).
