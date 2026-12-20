@@ -1,22 +1,19 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const rows = await prisma.insightState.findMany({ where: { userId: (session.user as any).id } }).catch(() => []);
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const rows = await prisma.insightState.findMany({ where: { userId: auth.userId } }).catch(() => []);
   return NextResponse.json(rows.map((r: any) => ({ ruleKey: r.ruleKey, subjectKey: r.subjectKey, status: r.status, snoozedUntil: r.snoozedUntil ? r.snoozedUntil.toISOString() : null })));
 }
 
 const schema = z.object({ ruleKey: z.string().max(40), subjectKey: z.string().max(300), action: z.enum(["dismiss", "snooze", "reset"]), days: z.number().int().min(1).max(90).optional() });
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   const { ruleKey, subjectKey, action, days } = p.data;

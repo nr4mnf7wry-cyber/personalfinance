@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import SimulatorTabs from "@/components/SimulatorTabs";
+import AppShell from "@/components/layout/AppShell";
+import SimulatorTabs from "@/components/planning/SimulatorTabs";
+import { msg } from "@/lib/i18n/app";
 
 export default function ProjeterSimulateurPage() {
   return (
-    <AppShell title="Simulateur" subtitle="Projection simple ou probabiliste de vos actifs">
+    <AppShell title={msg("app.projeter_simulateur.simulateur")}>
       <SimulatorTabs />
     </AppShell>
   );

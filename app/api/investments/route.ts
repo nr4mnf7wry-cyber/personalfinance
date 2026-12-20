@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { lotFields, lotData, lotProblem } from "@/lib/lotSchema";
-import { EMPLOYER_ACQ } from "@/lib/lots";
+import { EMPLOYER_ACQ } from "@/lib/finance/lots";
+import { prisma } from "@/lib/prisma";
+import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
     const transactions = await prisma.transaction.findMany({
-      where: { userId: (session.user as any).id },
+      where: { userId: auth.userId },
       orderBy: { date: "desc" },
     });
     return NextResponse.json(transactions);
@@ -43,8 +41,7 @@ const schema = z.object({
 
 // Ajout manuel d'une transaction (complément à celles générées depuis /input)
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {
@@ -54,7 +51,7 @@ export async function POST(req: Request) {
   const problem = lotProblem(d);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
-  const userId = (session.user as any).id;
+  const { userId } = auth;
   const ticker = d.ticker.toUpperCase();
   const currency = d.currency?.toUpperCase() || "EUR";
   // Rattache la transaction à son instrument (créé si nécessaire, type « à classer »)

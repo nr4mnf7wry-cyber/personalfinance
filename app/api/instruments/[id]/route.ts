@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
   name: z.string().min(1).max(120).optional(),
@@ -29,9 +28,8 @@ async function own(id: string, userId: string) {
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  if (!(await own(params.id, (session.user as any).id))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data;

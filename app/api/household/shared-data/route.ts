@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/household/shared-data
 // Renvoie, pour chaque AUTRE membre du foyer, uniquement les modules qu'il/elle a
 // explicitement rendus visibles (rien par défaut). Les données restent attribuées
 // nommément à leur propriétaire — jamais fusionnées silencieusement avec les tiennes.
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const me = await prisma.user.findUnique({ where: { id: userId } });
   if (!me?.householdId) {

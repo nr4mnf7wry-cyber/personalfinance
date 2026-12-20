@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import PatrimoineEnsemble from "@/components/PatrimoineEnsemble";
+import AppShell from "@/components/layout/AppShell";
+import PatrimoineEnsemble from "@/components/wealth/PatrimoineEnsemble";
 
 export default function PatrimoinePage() {
   return (

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
-import { taxUser, NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
-import { scenarioSchema } from "@/lib/taxScenarios";
+import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
+import { scenarioSchema } from "@/lib/tax/scenarios";
 
 export async function GET(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json([]);
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
 
 const body = z.object({ incomeYear: z.number().int(), name: z.string().trim().min(1).max(60), scenario: scenarioSchema });
 export async function POST(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const p = body.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });

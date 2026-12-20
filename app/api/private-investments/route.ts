@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/private-investments -> liste avec leur historique de valorisation
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
     const investments = await prisma.privateInvestment.findMany({
-      where: { userId: (session.user as any).id },
+      where: { userId: auth.userId },
       include: { valuations: { orderBy: { date: "asc" } } },
       orderBy: { createdAt: "desc" },
     });
@@ -34,9 +32,8 @@ const schema = z.object({
 // POST /api/private-investments -> créer un investissement non coté
 // (crée automatiquement une première valorisation = montant investi, à date de début)
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

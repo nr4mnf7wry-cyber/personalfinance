@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/balances?year=2025            -> tous les soldes de l'année
 // GET /api/balances?year=2025&month=6    -> le solde de ce mois précis
 export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const { searchParams } = new URL(req.url);
   const year = searchParams.get("year");
@@ -39,9 +37,8 @@ const schema = z.object({
 
 // POST /api/balances -> upsert du solde début/fin pour un mois
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

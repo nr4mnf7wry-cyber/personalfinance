@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const list = await prisma.dividend.findMany({ where: { userId: (session.user as any).id }, orderBy: { date: "desc" } }).catch(() => []);
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const list = await prisma.dividend.findMany({ where: { userId: auth.userId }, orderBy: { date: "desc" } }).catch(() => []);
   return NextResponse.json(list);
 }
 
@@ -21,9 +19,8 @@ const schema = z.object({
 }).refine((d) => d.withholdingTax <= d.gross, { message: "Le précompte ne peut pas dépasser le montant brut." });
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data;

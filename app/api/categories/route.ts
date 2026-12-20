@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
     const categories = await prisma.category.findMany({
-      where: { userId: (session.user as any).id },
+      where: { userId: auth.userId },
       orderBy: [{ group: "asc" }, { order: "asc" }, { name: "asc" }],
     });
     return NextResponse.json(categories);
@@ -31,9 +29,8 @@ const schema = z.object({
 
 // POST /api/categories -> créer une nouvelle catégorie pour l'utilisateur
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

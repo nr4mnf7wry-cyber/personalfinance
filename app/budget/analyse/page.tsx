@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import AnalyseClient from "@/components/AnalyseClient";
+import AnalyseClient from "@/components/budget/AnalyseClient";
+import AppShell from "@/components/layout/AppShell";
 
 export default function AnalysePage() {
   return (

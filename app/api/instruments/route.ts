@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 const INSTRUMENT_TYPES = ["share", "etf", "fund", "pension_fund", "pension_insurance", "bond", "cash", "unclassified"] as const;
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const list = await prisma.instrument.findMany({ where: { userId: (session.user as any).id }, orderBy: { name: "asc" } }).catch(() => []);
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const list = await prisma.instrument.findMany({ where: { userId: auth.userId }, orderBy: { name: "asc" } }).catch(() => []);
   return NextResponse.json(list);
 }
 
@@ -30,13 +28,12 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data;
   try {
-    const created = await prisma.instrument.create({ data: { ...d, userId: (session.user as any).id, ticker: d.ticker?.toUpperCase() || null, currency: d.currency.toUpperCase() } });
+    const created = await prisma.instrument.create({ data: { ...d, userId: auth.userId, ticker: d.ticker?.toUpperCase() || null, currency: d.currency.toUpperCase() } });
     return NextResponse.json(created, { status: 201 });
   } catch (e: any) {
     if (e?.code === "P2002") return NextResponse.json({ error: "Un instrument avec ce ticker ou cet ISIN existe déjà." }, { status: 409 });

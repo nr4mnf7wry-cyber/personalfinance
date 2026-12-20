@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
     const goals = await prisma.goal.findMany({
-      where: { userId: (session.user as any).id },
+      where: { userId: auth.userId },
       orderBy: { createdAt: "asc" },
     });
     return NextResponse.json(goals);
@@ -27,8 +25,7 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {
@@ -38,7 +35,7 @@ export async function POST(req: Request) {
 
   const goal = await prisma.goal.create({
     data: {
-      userId: (session.user as any).id,
+      userId: auth.userId,
       name: d.name,
       targetAmount: d.targetAmount,
       targetDate: d.targetDate ? new Date(d.targetDate) : null,

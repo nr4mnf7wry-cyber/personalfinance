@@ -1,9 +1,11 @@
 "use client";
-
-import { useState } from "react";
-import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
+import { useState } from "react";
+import { fieldBase } from "@/components/ui/Field";
+import { msg } from "@/lib/i18n/app";
+
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,28 +37,28 @@ export default function LoginPage() {
   return (
     <main id="main" className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
       <form onSubmit={handleSubmit} className="card w-full max-w-sm p-8 space-y-4">
-        <h1 className="text-xl font-semibold">Connexion</h1>
+        <h1 className="text-xl font-semibold">{msg("app.login.connexion")}</h1>
         {error && <p role="alert" className="text-sm text-negative">{error}</p>}
         <div className="space-y-1">
-          <label htmlFor="f1" className="text-sm text-gray-600">Email</label>
+          <label htmlFor="f1" className="text-sm text-gray-600">{msg("app.register.email")}</label>
           <input
             id="f1"
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2"
+            className={`${fieldBase} w-full px-3 py-2`}
           />
         </div>
         <div className="space-y-1">
-          <label htmlFor="f2" className="text-sm text-gray-600">Mot de passe</label>
+          <label htmlFor="f2" className="text-sm text-gray-600">{msg("app.login.mot_de_passe")}</label>
           <input
             id="f2"
             type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2"
+            className={`${fieldBase} w-full px-3 py-2`}
           />
         </div>
         <button
@@ -66,7 +68,7 @@ export default function LoginPage() {
           {loading ? "Connexion..." : "Se connecter"}
         </button>
         <p className="text-sm text-gray-600 text-center">
-          Pas de compte ? <Link href="/register" className="text-accent-strong">Créer un compte</Link>
+          Pas de compte ? <Link href="/register" className="text-accent-strong">{msg("app.register.creer_un_compte")}</Link>
         </p>
       </form>
     </main>

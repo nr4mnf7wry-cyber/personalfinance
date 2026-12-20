@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { rateOf, resolveRate, toRates, currenciesOf } from "@/lib/rates";
 import { toCsv } from "@/lib/csv";
+import { rateOf, resolveRate, toRates, currenciesOf } from "@/lib/fx/rates";
 import { axisEuro } from "@/lib/theme";
 
 describe("taux de change — jamais de 1 silencieux", () => {

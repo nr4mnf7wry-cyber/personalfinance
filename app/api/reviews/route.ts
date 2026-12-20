@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const list = await prisma.monthlyReview.findMany({ where: { userId: (session.user as any).id }, orderBy: [{ year: "desc" }, { month: "desc" }] }).catch(() => []);
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const list = await prisma.monthlyReview.findMany({ where: { userId: auth.userId }, orderBy: [{ year: "desc" }, { month: "desc" }] }).catch(() => []);
   return NextResponse.json(list);
 }
 
@@ -20,9 +18,8 @@ const schema = z.object({
 
 // Archive une revue ; une revue existante n'est remplacée que sur demande explicite (version + 1)
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Revue invalide" }, { status: 400 });
   const { year, month, content, replace } = p.data;

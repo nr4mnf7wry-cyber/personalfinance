@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import BudgetClient from "@/components/BudgetClient";
+import BudgetClient from "@/components/budget/BudgetClient";
+import AppShell from "@/components/layout/AppShell";
 
 export default function BudgetPage() {
   return (

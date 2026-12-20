@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 import { fetchPrices } from "@/lib/server/priceProviders";
 
 // POST /api/prices/refresh -> met à jour les prix de tous les instruments de l'utilisateur,
 // enregistre l'historique, puis renvoie l'historique complet par instrument.
 // Historique complété depuis la première transaction (nécessaire au TWR) quand il manque.
 export async function POST() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
-  const email = session.user.email;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
+  const email = auth.email;
 
   const instruments = await prisma.instrument.findMany({
     where: { userId },

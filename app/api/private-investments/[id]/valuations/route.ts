@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
   date: z.string().optional(), // par défaut : maintenant
@@ -12,9 +11,8 @@ const schema = z.object({
 
 // POST /api/private-investments/:id/valuations -> ajoute un point de réévaluation
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const investment = await prisma.privateInvestment.findUnique({ where: { id: params.id } });
   if (!investment || investment.userId !== userId) {

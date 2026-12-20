@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { computeMonthTotals } from "@/lib/aggregate";
-import { computeIncomeAllocation } from "@/lib/ratios";
-import { computeLoanState } from "@/lib/loan";
+import { computeMonthTotals } from "@/lib/finance/aggregate";
+import { computeLoanState } from "@/lib/finance/loan";
+import { computeIncomeAllocation } from "@/lib/finance/ratios";
 
 const E = (y: number, m: number, group: any, category: string, amount: number) => ({ year: y, month: m, group, category, amount });
 

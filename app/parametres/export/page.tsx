@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import DataExport from "@/components/DataExport";
+import AppShell from "@/components/layout/AppShell";
+import DataExport from "@/components/settings/DataExport";
+import { msg } from "@/lib/i18n/app";
 
 export default function ExportPage() {
   return (
-    <AppShell title="Export" subtitle="Vos données, dans un format ouvert">
+    <AppShell title={msg("app.nav.export")}>
       <DataExport />
     </AppShell>
   );

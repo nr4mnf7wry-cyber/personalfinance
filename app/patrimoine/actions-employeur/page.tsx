@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import EmployerEquityPage from "@/components/EmployerEquityPage";
+import AppShell from "@/components/layout/AppShell";
+import EmployerEquityPage from "@/components/wealth/EmployerEquityPage";
 
 export default function ActionsEmployeurPage() {
   return <AppShell><EmployerEquityPage /></AppShell>;

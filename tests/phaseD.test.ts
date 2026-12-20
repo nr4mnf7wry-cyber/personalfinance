@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runMonteCarlo, mulberry32, pensionAdvanceTax, McInput, DEFAULT_ASSUMPTIONS } from "@/lib/montecarlo";
+import { runMonteCarlo, mulberry32, pensionAdvanceTax, McInput, DEFAULT_ASSUMPTIONS } from "@/lib/finance/montecarlo";
 
 const base: McInput = {
   startValue: 10000, monthlySavings: 500, savingsGrowthPct: 0, years: 20,

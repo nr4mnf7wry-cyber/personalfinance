@@ -1,10 +1,11 @@
+import { msg } from "@/lib/i18n/app";
 import "./globals.css";
-import type { Metadata } from "next";
-import Providers from "./providers";
 import { cssVariables } from "@/lib/tokens";
+import Providers from "./providers";
+import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Budget & Patrimoine",
+  title: msg("app.nav.budget_patrimoine"),
   description: "Suivi mensuel des finances personnelles et des investissements",
 };
 
@@ -16,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <style dangerouslySetInnerHTML={{ __html: cssVariables() }} />
       </head>
       <body>
-        <a href="#main" className="skip-link">Aller au contenu</a>
+        <a href="#main" className="skip-link">{msg("app.layout.tsx.aller_au_contenu")}</a>
         <Providers>{children}</Providers>
       </body>
     </html>

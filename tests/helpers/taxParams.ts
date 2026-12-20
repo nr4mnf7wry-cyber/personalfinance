@@ -1,7 +1,7 @@
 // Charge les paramètres fiscaux depuis les scripts SQL (source unique) pour les tests.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { TaxParam } from "@/lib/tax";
+import type { TaxParam } from "@/lib/tax/params";
 
 function parseTuple(t: string): (string | number | null)[] {
   const out: (string | number | null)[] = []; let i = 0;

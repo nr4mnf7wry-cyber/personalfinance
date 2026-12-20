@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/exchange-rate?from=USD&to=EUR
 // Utilise Frankfurter (https://frankfurter.dev) : gratuit, sans clé API, taux de
 // change quotidiens de la Banque Centrale Européenne. Mis à jour un jour ouvré sur deux.
 export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from")?.toUpperCase();

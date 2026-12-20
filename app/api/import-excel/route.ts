@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import * as XLSX from "xlsx";
+import { requireUser } from "@/lib/server/api";
 
 type Group = "revenus" | "fixes" | "variables" | "epargne";
 
@@ -70,8 +69,7 @@ function normalize(s: any) {
 }
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const form = await req.formData();
   const file = form.get("file") as File | null;

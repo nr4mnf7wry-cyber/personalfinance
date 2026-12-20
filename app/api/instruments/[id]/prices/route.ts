@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // Saisie manuelle d'une VNI ou de la valeur d'un relevé (assurance épargne-pension)
 const schema = z.object({
@@ -13,10 +12,9 @@ const schema = z.object({
 });
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const inst = await prisma.instrument.findUnique({ where: { id: params.id } });
-  if (!inst || inst.userId !== (session.user as any).id) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  if (!inst || inst.userId !== auth.userId) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data;
@@ -31,10 +29,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 }
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const inst = await prisma.instrument.findUnique({ where: { id: params.id } });
-  if (!inst || inst.userId !== (session.user as any).id) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  if (!inst || inst.userId !== auth.userId) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date");
   if (!date) return NextResponse.json({ error: "date requise" }, { status: 400 });

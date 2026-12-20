@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // Préférences d'interface de l'utilisateur (aucune donnée financière).
 const schema = z.object({
@@ -31,10 +30,9 @@ const schema = z.object({
 }).strict();
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
-    const u = await prisma.user.findUnique({ where: { id: (session.user as any).id }, select: { preferences: true } });
+    const u = await prisma.user.findUnique({ where: { id: auth.userId }, select: { preferences: true } });
     return NextResponse.json(u?.preferences ?? {});
   } catch {
     return NextResponse.json({});
@@ -42,11 +40,10 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Préférences invalides" }, { status: 400 });
-  const id = (session.user as any).id;
+  const id = auth.userId;
   try {
     const u = await prisma.user.findUnique({ where: { id }, select: { preferences: true } });
     const merged = { ...((u?.preferences as object) ?? {}), ...parsed.data };

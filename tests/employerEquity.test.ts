@@ -1,11 +1,11 @@
-import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
-import { holdings, investedCapital } from "@/lib/metrics";
-import { buildLots, lotParts } from "@/lib/lots";
-import { computeMonthTotals } from "@/lib/aggregate";
-import { computePerformance } from "@/lib/portfolioPerformance";
-import { employerEquitySummary, capitalSplit } from "@/lib/employerEquity";
-import { capitalGains, employerEquityTax } from "@/lib/belgianTax";
+import { describe, it, expect } from "vitest";
+import { computeMonthTotals } from "@/lib/finance/aggregate";
+import { employerEquitySummary, capitalSplit } from "@/lib/finance/employerEquity";
+import { buildLots, lotParts } from "@/lib/finance/lots";
+import { holdings, investedCapital } from "@/lib/finance/metrics";
+import { computePerformance } from "@/lib/finance/portfolioPerformance";
+import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
 
 const P = (date: string, price: number) => ({ date, price, currency: "EUR", source: "market" });
 const inst = [{ id: "ACME", type: "share", currency: "EUR", priceFrequency: "live", name: "Acme", isEmployer: true }];

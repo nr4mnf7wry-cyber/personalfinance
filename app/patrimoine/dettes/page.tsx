@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import DebtsClient from "@/components/DebtsClient";
+import AppShell from "@/components/layout/AppShell";
+import DebtsClient from "@/components/wealth/DebtsClient";
 
 export default function PatrimoineDettesPage() {
   return (

@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import DashboardGeneral from "@/components/DashboardGeneral";
+import DashboardGeneral from "@/components/dashboard/DashboardGeneral";
+import AppShell from "@/components/layout/AppShell";
 
 export default function DashboardPage() {
   return (

@@ -3,11 +3,11 @@
 // 25/40/45/50 %, quotité 11 550 €, forfait 30 % max 6 070 €). Ils ne sont PAS comparés à Tax-Calc
 // (protégé par une vérification anti-robot) : voir docs/fiscalite-validation.md.
 import { describe, test, expect } from "vitest";
+import { computeTax, emptyAppData, scale, diffResults, summarize } from "@/lib/tax/engine";
+import { findOpportunities, rankOpportunities } from "@/lib/tax/opportunities";
+import { emptyProfile, emptyPerson, completeness, isJoint, profileSchema, type TaxProfile } from "@/lib/tax/profile";
+import { applyScenario } from "@/lib/tax/scenarios";
 import { loadTaxParams } from "./helpers/taxParams";
-import { computeTax, emptyAppData, scale, diffResults, summarize } from "@/lib/taxEngine";
-import { emptyProfile, emptyPerson, completeness, isJoint, profileSchema, type TaxProfile } from "@/lib/taxProfile";
-import { findOpportunities, rankOpportunities } from "@/lib/taxOpportunities";
-import { applyScenario } from "@/lib/taxScenarios";
 
 const params = loadTaxParams();
 const Y = 2026;

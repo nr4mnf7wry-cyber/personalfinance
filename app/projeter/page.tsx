@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import ProjeterObjectifs from "@/components/ProjeterObjectifs";
+import AppShell from "@/components/layout/AppShell";
+import ProjeterObjectifs from "@/components/planning/ProjeterObjectifs";
+import { msg } from "@/lib/i18n/app";
 
 export default function ProjeterPage() {
   return (
-    <AppShell title="Objectifs" subtitle="Progression de vos actifs vers vos objectifs">
+    <AppShell title={msg("app.goalsSection.objectifs")}>
         <ProjeterObjectifs />
       </AppShell>
   );

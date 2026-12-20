@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
-import { taxUser, NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
-import { profileSchema } from "@/lib/taxProfile";
+import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
+import { profileSchema } from "@/lib/tax/profile";
 
 // Profil fiscal (document chiffré). GET ?annee=2026 → { profile | null, updatedAt, encryption }
 export async function GET(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json({ profile: null, updatedAt: null, encryption: false });
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const body = await req.json().catch(() => null);
   const year = yearOf(String(body?.incomeYear ?? ""));
@@ -30,7 +31,7 @@ export async function PUT(req: Request) {
 
 // Suppression du profil de l'année (données fiscales effaçables à tout moment)
 export async function DELETE(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   await prisma.taxProfile.deleteMany({ where: { userId: u.userId, incomeYear: year } });

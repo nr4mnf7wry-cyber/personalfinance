@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeBudgetRows, budgetTotals, detectRecurring, suggestBudget, median, budgetStatus } from "@/lib/budget";
+import { computeBudgetRows, budgetTotals, detectRecurring, suggestBudget, median, budgetStatus } from "@/lib/budget/budget";
 
 const E = (y: number, m: number, group: any, category: string, amount: number) => ({ year: y, month: m, group, category, amount });
 const cats = [

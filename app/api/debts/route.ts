@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { computeLoanEndDate } from "@/lib/loan";
 import { z } from "zod";
+import { computeLoanEndDate } from "@/lib/finance/loan";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
     const debts = await prisma.debt.findMany({
-      where: { userId: (session.user as any).id },
+      where: { userId: auth.userId },
       include: { prepayments: { orderBy: { date: "desc" } } },
       orderBy: { createdAt: "desc" },
     });
@@ -36,9 +34,8 @@ const schema = z.object({
 // POST /api/debts -> crée la dette + une catégorie "fixes" liée (active jusqu'à la
 // fin théorique du remboursement), pour que la mensualité apparaisse dans /input
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

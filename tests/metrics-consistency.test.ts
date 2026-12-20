@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { holdings, investedCapital, marketValue, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/metrics";
-import { computeMonthTotals, savingsSummary, yearTotals, ytdCumulative } from "@/lib/aggregate";
-import { computeRatios } from "@/lib/ratios";
-import { computeWealthEvolution } from "@/lib/wealth";
+import { computeMonthTotals, savingsSummary, yearTotals, ytdCumulative } from "@/lib/finance/aggregate";
+import { holdings, investedCapital, marketValue, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/finance/metrics";
+import { computeRatios } from "@/lib/finance/ratios";
+import { computeWealthEvolution } from "@/lib/finance/wealth";
 import { isLocked, MAX_FAILURES } from "@/lib/loginLimit";
 
 const tx = [

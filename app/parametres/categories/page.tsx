@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import CategoriesManager from "@/components/CategoriesManager";
+import CategoriesManager from "@/components/budget/CategoriesManager";
+import AppShell from "@/components/layout/AppShell";
+import { msg } from "@/lib/i18n/app";
 
 export default function CategoriesPage() {
   return (
-    <AppShell title="Catégories" subtitle="Renommer, regrouper ou arrêter vos catégories — l'historique est conservé">
+    <AppShell title={msg("app.nav.categories")}>
       <CategoriesManager />
     </AppShell>
   );

@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { computeLoanEndDate } from "@/lib/loan";
 import { z } from "zod";
+import { computeLoanEndDate } from "@/lib/finance/loan";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
   name: z.string().min(1).optional(),
@@ -19,9 +18,8 @@ const schema = z.object({
 // PATCH /api/debts/:id -> modifie la dette et resynchronise la catégorie liée
 // (nom + date de fin) si le nom, la date de début ou la durée changent
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const existing = await prisma.debt.findUnique({ where: { id: params.id } });
   if (!existing || existing.userId !== userId) {
@@ -69,9 +67,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
 // DELETE /api/debts/:id -> supprime la dette et sa catégorie liée (garde l'historique déjà saisi)
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const existing = await prisma.debt.findUnique({ where: { id: params.id } });
   if (!existing || existing.userId !== userId) {

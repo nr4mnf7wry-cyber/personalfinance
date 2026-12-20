@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/stock-price?ticker=AAPL                    -> cours en direct
 // GET /api/stock-price?ticker=AAPL&date=2026-07-31     -> cours de clôture au (ou juste avant) cette date
@@ -10,8 +9,7 @@ import { authOptions } from "@/lib/auth";
 // récupère les clôtures quotidiennes sur une fenêtre autour de la date demandée, et on
 // prend la dernière clôture connue à cette date ou avant (gère les week-ends/jours fériés).
 export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(req.url);
   const ticker = searchParams.get("ticker");

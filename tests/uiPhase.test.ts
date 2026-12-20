@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { fillMonthGaps } from "@/lib/series";
-import { formatEur, formatPct, formatEurSigned, axisEuro } from "@/lib/format";
 import { parseAmount } from "@/components/ui/CurrencyInput";
-import { privateValueAt, liquidBalanceOfMonth } from "@/lib/metrics";
+import { suggestCategoryName, cleanupSuggestions, displayCategory } from "@/lib/budget/categoryNames";
+import { spendingBreakdown } from "@/lib/finance/aggregate";
+import { amortizationSchedule, simulatePrepayment } from "@/lib/finance/loan";
+import { privateValueAt, liquidBalanceOfMonth } from "@/lib/finance/metrics";
+import { computeRatios } from "@/lib/finance/ratios";
+import { fillMonthGaps } from "@/lib/finance/series";
+import { formatEur, formatPct, formatEurSigned, axisEuro } from "@/lib/format";
 import { light, dark, viz } from "@/lib/tokens";
 
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -62,10 +66,6 @@ describe("jetons de design : contraste WCAG AA", () => {
   });
 });
 
-import { amortizationSchedule, simulatePrepayment } from "@/lib/loan";
-import { computeRatios } from "@/lib/ratios";
-import { spendingBreakdown } from "@/lib/aggregate";
-import { suggestCategoryName, cleanupSuggestions, displayCategory } from "@/lib/categoryNames";
 
 describe("dettes : échéancier et remboursement anticipé", () => {
   it("prêt à 0 % : intérêts nuls, fin au bout du capital / mensualité", () => {

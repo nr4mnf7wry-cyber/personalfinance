@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import InputClient from "@/components/InputClient";
+import InputClient from "@/components/budget/InputClient";
+import AppShell from "@/components/layout/AppShell";
 
 export default function InputPage() {
   return (

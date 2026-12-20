@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { evaluateInsights, applyStates, InsightContext } from "@/lib/insightsEngine";
-import { buildMonthlyReview, isMonthComplete } from "@/lib/monthlyReview";
-import { computeMonthTotals } from "@/lib/aggregate";
-import { encrypt, decrypt, encryptionAvailable } from "@/lib/server/crypto";
 import { randomBytes } from "node:crypto";
+import { describe, it, expect } from "vitest";
+import { computeMonthTotals } from "@/lib/finance/aggregate";
+import { assetValue, ownedShare, beneficiaryIssues, estateTotals, EstateAsset } from "@/lib/finance/estate";
+import { evaluateInsights, applyStates, InsightContext } from "@/lib/finance/insightsEngine";
+import { buildMonthlyReview, isMonthComplete } from "@/lib/finance/monthlyReview";
+import { encrypt, decrypt, encryptionAvailable } from "@/lib/server/crypto";
 
 const now = new Date(2026, 11, 20);
 const base: InsightContext = {
@@ -90,7 +91,6 @@ describe("chiffrement des champs sensibles", () => {
   });
 });
 
-import { assetValue, ownedShare, beneficiaryIssues, estateTotals, EstateAsset } from "@/lib/estate";
 describe("succession : valeurs et quote-parts", () => {
   const A = (x: Partial<EstateAsset>): EstateAsset => ({ id: "a", kind: "bank_account", label: "x", institution: null, linkedType: null, linkedId: null, valueEstimate: 1000, ownershipType: "full", ownershipPct: 100, coOwners: null, contact: null, documentLocation: null, notes: null, beneficiaries: [], ...x });
   const linked = { instruments: { i1: 5000, i2: null }, privates: { p1: 2000 }, debts: { d1: 80000 } };

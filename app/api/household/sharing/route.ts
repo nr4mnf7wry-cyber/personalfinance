@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 import { SHARING_MODULES } from "@/lib/sharing";
 
 // GET /api/household/sharing -> mes paramètres de partage, avec valeur par défaut
 // (false = privé) pour les modules que je n'ai pas encore configurés explicitement
 export async function GET() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const settings = await prisma.sharingSetting.findMany({ where: { userId } });
   const map = new Map(settings.map((s) => [s.module, s.visible]));
@@ -27,9 +25,8 @@ const schema = z.object({
 // PATCH /api/household/sharing -> change la visibilité d'UN module pour l'utilisateur courant
 // (toujours soi-même : impossible de modifier le paramètre d'un autre membre)
 export async function PATCH(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

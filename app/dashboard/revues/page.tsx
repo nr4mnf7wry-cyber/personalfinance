@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
-import ReviewsClient from "@/components/ReviewsClient";
+import ReviewsClient from "@/components/dashboard/ReviewsClient";
+import AppShell from "@/components/layout/AppShell";
 
 export default function RevuesPage() {
   return (<AppShell><ReviewsClient /></AppShell>);

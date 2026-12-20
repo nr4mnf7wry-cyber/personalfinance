@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { tobExpected, regulatedSavings, dividendExemption, capitalGains } from "@/lib/belgianTax";
-import type { TaxParam } from "@/lib/tax";
+import { tobExpected, regulatedSavings, dividendExemption, capitalGains } from "@/lib/tax/investments";
+import type { TaxParam } from "@/lib/tax/params";
 
 const P = (key: string, value: number | null, incomeYear = 2026, status = "checked"): TaxParam =>
   ({ key, incomeYear, region: "", value, unit: "eur", label: key, sourceLabel: "Wikifin", sourceUrl: "x", checkedAt: "2026-12-20", status, note: null });

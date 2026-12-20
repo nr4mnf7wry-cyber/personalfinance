@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/components/layout/AppShell";
 import TaxSheet from "@/components/tax/TaxSheet";
 import { PageSkeleton } from "@/components/ui/States";
 

@@ -16,7 +16,6 @@ body {
 .blur-numbers .money {
   filter: blur(6px);
   user-select: none;
-  transition: filter 0.15s ease;
 }
 .blur-numbers .money:hover {
   filter: blur(2px);
@@ -26,7 +25,6 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(18, 35, 63, 0.03);
 }
 
 /* Masque les flèches natives du navigateur sur les champs de montant — esthétique
@@ -57,7 +55,7 @@ body {
 }
 .skip-link:focus { left: 8px; }
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
 }
 
 .no-scrollbar { scrollbar-width: none; }
@@ -68,3 +66,93 @@ body {
 /* Confidentialité : sur les axes en euros, les graduations sont masquées (la forme reste visible) */
 .blur-numbers .money-axis .recharts-cartesian-axis-tick-value { visibility: hidden; }
 .blur-numbers .recharts-label-list .money-label { visibility: hidden; }
+
+/* ───────── Mouvement (jetons : lib/tokens.ts → --motion-*, --ease-*) ─────────
+   Uniquement transform et opacity ; « Réduire les animations » (réglage ou système) coupe tout. */
+html { scroll-behavior: smooth; scroll-padding-top: 7.5rem; font-optical-sizing: auto; }
+.card { box-shadow: var(--elev-1); }
+.text-display, .kpi-value { letter-spacing: -0.025em; }
+
+/* Bouton pressé */
+button, a { -webkit-tap-highlight-color: transparent; }
+.press, button:not(:disabled), a.button { transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), opacity var(--motion-fast); }
+button:not(:disabled):active, .press:active { transform: scale(var(--press-scale)); }
+
+/* Lignes et cartes cliquables : teinte + léger soulèvement au survol (bureau) */
+@media (hover: hover) {
+  .lift { transition: transform var(--motion-base) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard); }
+  .lift:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+}
+
+/* Apparition au défilement : une seule fois par section (Reveal / useReveal) */
+.reveal { opacity: 0; transform: translateY(var(--reveal-distance)); }
+.reveal.is-visible { opacity: 1; transform: none; transition: opacity var(--motion-reveal) var(--ease-standard), transform var(--motion-reveal) var(--ease-standard); transition-delay: calc(var(--i, 0) * var(--stagger)); }
+
+/* Graphiques : tracé de gauche à droite à la première apparition (cache qui se retire, transform seul) */
+.chart-draw { position: relative; }
+.chart-draw .chart-cover { position: absolute; inset: 0 0 24px 56px; background: var(--bg); transform-origin: right center; transform: scaleX(1); pointer-events: none; }
+.card .chart-draw .chart-cover, .chart-draw.on-surface .chart-cover { background: var(--surface); }
+.chart-draw.is-visible .chart-cover { transform: scaleX(0); transition: transform var(--motion-reveal) var(--ease-standard); }
+
+/* Entrées */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes slide-in-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes check-pop { 0% { opacity: 0; transform: scale(0.6); } 60% { opacity: 1; transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes flash { from { background-color: rgb(var(--c-cream)); } to { background-color: transparent; } }
+.fade-in { animation: fade-in var(--motion-slow) var(--ease-standard) both; }
+.dimmer { animation: fade-in var(--motion-base) var(--ease-standard) both; }
+.pop-in, .popover { animation: pop-in var(--motion-base) var(--ease-emphasized) both; }
+.drawer-panel { animation: slide-in-right var(--motion-slow) var(--ease-standard) both; }
+@media (max-width: 639px) { .drawer-panel { animation-name: slide-in-up; } }
+.check-pop { display: inline-block; animation: check-pop var(--motion-slow) var(--ease-emphasized) both; }
+.flash { animation: flash 1.2s var(--ease-standard); border-radius: 6px; }
+
+/* Onglets segmentés : indicateur qui glisse */
+.seg-indicator { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 6px; background: var(--surface); box-shadow: var(--elev-1); transition: transform var(--motion-base) var(--ease-standard), width var(--motion-base) var(--ease-standard); }
+
+/* Lignes dépliables : hauteur animée par la grille (pas de JavaScript) */
+.expand { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-base) var(--ease-standard); }
+.expand.open { grid-template-rows: 1fr; }
+.expand > * { overflow: hidden; }
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height var(--motion-base) var(--ease-standard), content-visibility var(--motion-base) allow-discrete; }
+  details[open]::details-content { height: auto; }
+}
+
+/* En-tête collant qui se condense */
+.app-header { position: sticky; top: 0; z-index: 40; }
+.glass-strong { background: rgb(var(--c-surface) / 0.96); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.glass { background: rgb(var(--c-surface) / 0.82); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+.condensed-title { opacity: 0; transform: translateY(6px); transition: opacity var(--motion-base) var(--ease-standard), transform var(--motion-base) var(--ease-standard); }
+html.is-condensed .condensed-title { opacity: 1; transform: none; }
+html.is-condensed .page-title { opacity: 0; transition: opacity var(--motion-base) var(--ease-standard); }
+.page-title { transition: opacity var(--motion-base) var(--ease-standard); }
+.bottom-bar { background: rgb(var(--c-surface) / 0.85); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+
+/* Profondeur légère : bloc de synthèse (une seule fois par page) */
+@supports (animation-timeline: scroll()) {
+  @keyframes recede { to { transform: scale(0.97); opacity: 0.85; } }
+  .depth { animation: recede linear both; animation-timeline: scroll(root); animation-range: 0 320px; transform-origin: top center; }
+}
+
+/* Transitions de page (View Transitions API) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--motion-base); animation-timing-function: var(--ease-standard); }
+.vt-kpi { view-transition-name: kpi-patrimoine; }
+
+/* Confidentialité : bascule douce flou ↔ net (le masquage reste réel) */
+.money { transition: filter var(--motion-base) var(--ease-standard); }
+
+/* Réduire les animations : système ou réglage de l'application */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; }
+  .chart-draw .chart-cover { display: none; }
+  .depth { animation: none; }
+}
+html.reduce-motion { scroll-behavior: auto; }
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation: none !important; transition: none !important; }
+html.reduce-motion .reveal { opacity: 1; transform: none; }
+html.reduce-motion .chart-draw .chart-cover { display: none; }

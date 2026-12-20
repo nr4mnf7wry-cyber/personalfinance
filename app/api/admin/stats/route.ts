@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
+import { authOptions } from "@/lib/auth";
+import { computeMonthTotals } from "@/lib/finance/aggregate";
+import { computeLoanState } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
-import { computeMonthTotals } from "@/lib/aggregate";
-import { computeLoanState } from "@/lib/loan";
 
 // Nombre minimum d'utilisateurs actifs avant d'afficher quoi que ce soit d'agrégé sur
 // les finances — en dessous, une moyenne ou un histogramme redevient trop proche d'un

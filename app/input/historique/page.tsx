@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import InputHistorique from "@/components/InputHistorique";
+import InputHistorique from "@/components/budget/InputHistorique";
+import AppShell from "@/components/layout/AppShell";
+import { msg } from "@/lib/i18n/app";
 
 export default function InputHistoriquePage() {
   return (
-    <AppShell title="Historique des saisies" subtitle="Tous les mois, catégorie par catégorie — modifiable">
+    <AppShell title={msg("app.input_historique.historique_des_saisies")}>
         <InputHistorique />
       </AppShell>
   );

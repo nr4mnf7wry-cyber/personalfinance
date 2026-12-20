@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { taxUser, yearOf } from "@/lib/server/taxAuth";
+import { requireUser } from "@/lib/server/api";
+import { yearOf } from "@/lib/server/taxAuth";
 
 // Statut choisi par l'utilisateur pour une opportunité (fait / ignoré). Aucun montant stocké.
 export async function GET(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   const rows = await prisma.taxOpportunityState.findMany({ where: { userId: u.userId, incomeYear: year } });
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
 }
 const body = z.object({ incomeYear: z.number().int(), key: z.string().max(40), status: z.enum(["done", "ignored"]).nullable() });
 export async function PUT(req: Request) {
-  const u = await taxUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser(); if (u instanceof NextResponse) return u;
   const p = body.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   const where = { userId_incomeYear_key: { userId: u.userId, incomeYear: p.data.incomeYear, key: p.data.key } };

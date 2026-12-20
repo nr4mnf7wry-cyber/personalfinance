@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { priceAt, isStale, valueHolding, portfolioAt, pensionContributionsByYear, DEFAULT_STALE_DAYS } from "@/lib/valuation";
-import { holdings } from "@/lib/metrics";
-import { xirr, twr, annualize, cumulativeFromAnnual } from "@/lib/performance";
-import { computePerformance, realizedResults } from "@/lib/portfolioPerformance";
-import { annualFundCosts, feeDrag } from "@/lib/costs";
-import { allocate, driftFromTarget, concentrations } from "@/lib/allocation";
-import { getParam, pensionSavingsStatus, bestPensionRegime, deadline, TaxParam } from "@/lib/tax";
+import { allocate, driftFromTarget, concentrations } from "@/lib/finance/allocation";
+import { annualFundCosts, feeDrag } from "@/lib/finance/costs";
+import { holdings } from "@/lib/finance/metrics";
+import { xirr, twr, annualize, cumulativeFromAnnual } from "@/lib/finance/performance";
+import { computePerformance, realizedResults } from "@/lib/finance/portfolioPerformance";
+import { priceAt, isStale, valueHolding, portfolioAt, pensionContributionsByYear, DEFAULT_STALE_DAYS } from "@/lib/finance/valuation";
+import { getParam, pensionSavingsStatus, bestPensionRegime, deadline, TaxParam } from "@/lib/tax/params";
 
 const now = new Date(2026, 11, 20);
 const P = (date: string, price: number, currency = "EUR", source = "eodhd") => ({ date, price, currency, source });

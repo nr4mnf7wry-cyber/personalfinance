@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
 export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(req.url);
   const year = searchParams.get("year");
@@ -17,7 +15,7 @@ export async function GET(req: Request) {
   try {
     const entries = await prisma.monthEntry.findMany({
       where: {
-        userId: (session.user as any).id,
+        userId: auth.userId,
         ...(year ? { year: Number(year) } : {}),
         ...(month ? { month: Number(month) } : {}),
       },
@@ -33,9 +31,8 @@ export async function GET(req: Request) {
 // DELETE /api/entries                              -> supprime TOUT l'historique de l'utilisateur
 // DELETE /api/entries?group=fixes&category=Loyer    -> supprime uniquement cette ligne (tous les mois)
 export async function DELETE(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const { searchParams } = new URL(req.url);
   const group = searchParams.get("group");
@@ -80,9 +77,8 @@ const bodySchema = z.object({
 
 // POST /api/entries  -> upsert de toutes les lignes d'un mois en une fois
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  const userId = (session.user as any).id;
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
 
   const parsed = bodySchema.safeParse(await req.json());
   if (!parsed.success) {

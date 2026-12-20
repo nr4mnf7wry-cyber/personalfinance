@@ -1,9 +1,10 @@
-import AppShell from "@/components/AppShell";
-import EstateClient from "@/components/EstateClient";
+import AppShell from "@/components/layout/AppShell";
+import EstateClient from "@/components/wealth/EstateClient";
+import { msg } from "@/lib/i18n/app";
 
 export default function SuccessionPage() {
   return (
-    <AppShell title="Succession" subtitle="Où se trouvent vos biens, qui en hérite et qui contacter — pour vos proches">
+    <AppShell title={msg("app.patrimoine_succession.succession")}>
       <EstateClient />
     </AppShell>
   );

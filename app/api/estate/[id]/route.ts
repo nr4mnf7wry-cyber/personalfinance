@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { estateAssetSchema } from "@/lib/estateSchema";
+import { estateAssetSchema } from "@/lib/schemas/estateSchema";
+import { requireUser } from "@/lib/server/api";
 import { encrypt, encryptionAvailable } from "@/lib/server/crypto";
 import { encryptFields, presentAsset } from "@/lib/server/estate";
 
@@ -12,9 +11,8 @@ async function own(id: string, userId: string) {
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  if (!(await own(params.id, (session.user as any).id))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   if (!encryptionAvailable()) return NextResponse.json({ error: "Chiffrement non configuré." }, { status: 503 });
   const p = estateAssetSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -30,9 +28,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  if (!(await own(params.id, (session.user as any).id))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   await prisma.estateAsset.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
