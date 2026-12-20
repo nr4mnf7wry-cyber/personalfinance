@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import InputClient from "@/components/InputClient";
 
 export default function InputPage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell>
         <InputClient />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }

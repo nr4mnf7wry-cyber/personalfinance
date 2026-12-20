@@ -30,8 +30,8 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="card p-6 border-[#9B3B3B]/30" role="alert">
-      <p className="font-medium text-[#9B3B3B]">Un problème est survenu</p>
+    <div className="card p-6 border-negative/30" role="alert">
+      <p className="font-medium text-negative">Un problème est survenu</p>
       <p className="text-sm text-gray-600 mt-1">{message}</p>
       {onRetry && (
         <button onClick={onRetry} className="mt-3 text-sm px-3 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50">

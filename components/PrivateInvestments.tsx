@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState, Fragment } from "react";
 import { Money } from "@/components/BlurToggle";
 
@@ -20,6 +21,7 @@ type PrivateInvestment = {
 const emptyForm = { name: "", amountInvested: "", currency: "EUR", startDate: new Date().toISOString().slice(0, 10), expectedReturnPct: "", notes: "" };
 
 export default function PrivateInvestments() {
+  const confirmDialog = useConfirm();
   const [items, setItems] = useState<PrivateInvestment[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -58,7 +60,7 @@ export default function PrivateInvestments() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Supprimer cet investissement et tout son historique de valorisation ?")) return;
+    if (!(await confirmDialog({ title: "Supprimer cet investissement ?", message: "Tout son historique de valorisation sera supprimé.", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/private-investments/${id}`, { method: "DELETE" });
     refetch();
   }
@@ -119,7 +121,7 @@ export default function PrivateInvestments() {
           <h2 className="text-sm font-semibold text-ink">Investissements non cotés</h2>
           <p className="text-xs text-gray-400">Immobilier, prêts privés, parts d'entreprise... — sans cours en direct, à réévaluer toi-même de temps en temps.</p>
         </div>
-        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter"}
         </button>
       </div>
@@ -155,7 +157,7 @@ export default function PrivateInvestments() {
             <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
             <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
           </div>
-          <button type="submit" className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
+          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
         </form>
       )}
 
@@ -193,11 +195,11 @@ export default function PrivateInvestments() {
                       <Money value={currentValue} />
                       {last && <div className="text-xs text-gray-400">{new Date(last.date).toLocaleDateString("fr-FR")}</div>}
                     </td>
-                    <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-green" : "text-red"}`}>
+                    <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
                       <Money value={gain} /> ({gainPct.toFixed(1)}%)
                     </td>
                     <td className="px-4 py-2 text-right relative">
-                      <button onClick={() => setMenuOpenId(menuOpenId === inv.id ? null : inv.id)} className="text-gray-300 hover:text-gray-600 w-6" title="Actions">
+                      <button onClick={() => setMenuOpenId(menuOpenId === inv.id ? null : inv.id)} className="text-gray-400 hover:text-gray-600 w-6" title="Actions">
                         ⋯
                       </button>
                       {menuOpenId === inv.id && (
@@ -214,7 +216,7 @@ export default function PrivateInvestments() {
                           >
                             Clôturer / j'ai été remboursé
                           </button>
-                          <button onClick={() => { handleDelete(inv.id); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600">
+                          <button onClick={() => { handleDelete(inv.id); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-negative-soft text-negative">
                             Supprimer
                           </button>
                         </div>
@@ -222,7 +224,7 @@ export default function PrivateInvestments() {
                     </td>
                   </tr>
                   {revaluing === inv.id && (
-                    <tr className="bg-[#F5F0E6]">
+                    <tr className="bg-cream">
                       <td colSpan={7} className="px-4 py-3">
                         <div className="flex flex-wrap items-end gap-3">
                           <div>
@@ -233,7 +235,7 @@ export default function PrivateInvestments() {
                             <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
                             <input value={revalForm.note} onChange={(e) => setRevalForm((f) => ({ ...f, note: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-56" />
                           </div>
-                          <button onClick={() => handleRevalue(inv.id)} className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+                          <button onClick={() => handleRevalue(inv.id)} className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
                             Enregistrer
                           </button>
                         </div>
@@ -249,7 +251,7 @@ export default function PrivateInvestments() {
                     </tr>
                   )}
                   {closing === inv.id && (
-                    <tr className="bg-red-50">
+                    <tr className="bg-negative-soft">
                       <td colSpan={7} className="px-4 py-3">
                         <div className="flex flex-wrap items-end gap-3">
                           <span className="text-sm text-gray-700">Clôturer "{inv.name}" — combien as-tu reçu au total ?</span>
@@ -261,7 +263,7 @@ export default function PrivateInvestments() {
                             <label className="text-xs text-gray-500 block mb-1">Montant reçu</label>
                             <input type="number" step="0.01" value={closeForm.amount} onChange={(e) => setCloseForm((f) => ({ ...f, amount: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
                           </div>
-                          <button onClick={() => handleClose(inv.id)} className="bg-red-600 text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+                          <button onClick={() => handleClose(inv.id)} className="bg-negative text-white rounded-lg px-4 py-1.5 text-sm font-medium">
                             Confirmer la clôture
                           </button>
                           <button onClick={() => setClosing(null)} className="text-xs text-gray-400">Annuler</button>
@@ -309,12 +311,12 @@ export default function PrivateInvestments() {
                         <td className="px-4 py-2">{inv.name}</td>
                         <td className="px-4 py-2 text-right">{inv.amountInvested.toFixed(2)} {inv.currency}</td>
                         <td className="px-4 py-2 text-right"><Money value={inv.closedAmount ?? 0} /></td>
-                        <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-green" : "text-red"}`}>
+                        <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
                           <Money value={gain} /> ({gainPct.toFixed(1)}%)
                         </td>
                         <td className="px-4 py-2">{inv.closedAt ? new Date(inv.closedAt).toLocaleDateString("fr-FR") : "—"}</td>
                         <td className="px-4 py-2 text-right">
-                          <button onClick={() => handleReopen(inv.id)} className="text-accent text-xs">Rouvrir</button>
+                          <button onClick={() => handleReopen(inv.id)} className="text-accent-strong text-xs">Rouvrir</button>
                         </td>
                       </tr>
                     );

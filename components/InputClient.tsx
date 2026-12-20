@@ -1,11 +1,15 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { loadRate, toRates, rateOf } from "@/lib/rates";
 import { useEffect, useMemo, useState } from "react";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/categories";
 import { Money } from "@/components/BlurToggle";
 import ExcelImport from "@/components/ExcelImport";
-import StatTile from "@/components/StatTile";
+import PageHeader from "@/components/ui/PageHeader";
+import Button, { buttonClass } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/States";
+import { usePeriod } from "@/lib/usePeriod";
 import MonthYearPicker from "@/components/MonthYearPicker";
 
 type Category = {
@@ -28,11 +32,13 @@ const GROUPS: Group[] = ["revenus", "fixes", "variables", "epargne"];
 const DETAILED_GROUPS: Group[] = ["revenus", "fixes", "variables"];
 
 export default function InputClient() {
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const confirmDialog = useConfirm();
+  // Période partagée avec les autres pages (et visible dans l'adresse)
+  const { year, month, setPeriod } = usePeriod();
   const [detailed, setDetailed] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [amounts, setAmounts] = useState<Record<string, number>>({});
+  // undefined = aucune valeur saisie (différent de 0 €)
+  const [amounts, setAmounts] = useState<Record<string, number | undefined>>({});
   const [tags, setTags] = useState<Record<string, string[]>>({});
   const [startBalance, setStartBalance] = useState<number | "">("");
   const [endBalance, setEndBalance] = useState<number | "">("");
@@ -81,7 +87,7 @@ export default function InputClient() {
       fetch(`/api/balances?year=${prevYear}&month=${prevMonth}`).then((r) => r.json()),
     ]).then(([currentData, prevData, balanceData, prevBalanceData]: [any[], any[], any[], any[]]) => {
       if (cancelled) return;
-      const map: Record<string, number> = {};
+      const map: Record<string, number | undefined> = {};
       const tagMap: Record<string, string[]> = {};
       for (const c of categories) {
         const own = currentData.find((e) => e.category === c.name && e.group === c.group && !e.subCategory);
@@ -94,11 +100,11 @@ export default function InputClient() {
           // S'il n'y a encore aucun historique (ex: dette tout juste créée), on part du
           // montant par défaut connu (ex: la mensualité) plutôt que de 0.
           const prev = prevData.find((e) => e.category === c.name && e.group === c.group && !e.subCategory);
-          map[c.id] = prev?.amount ?? c.defaultAmount ?? 0;
+          map[c.id] = prev?.amount ?? c.defaultAmount ?? undefined;
           tagMap[c.id] = []; // les tags ne se reportent jamais d'un mois à l'autre
         } else {
-          // revenus / variables / épargne : toujours vierge sur un nouveau mois
-          map[c.id] = 0;
+          // revenus / variables : vierges sur un nouveau mois (pas « 0 € » : rien de saisi)
+          map[c.id] = undefined;
           tagMap[c.id] = [];
         }
       }
@@ -193,7 +199,7 @@ export default function InputClient() {
       group: c.group,
       category: c.name,
       subCategory: null,
-      amount: c.isAdjustment ? adjustmentAmount : Math.round((amounts[c.id] ?? 0) * 100) / 100,
+      amount: c.isAdjustment ? adjustmentAmount : amounts[c.id] === undefined ? null : Math.round((amounts[c.id] as number) * 100) / 100,
       tags: tags[c.id] ?? [],
       ...(c.isInvestment && investTicker && investQty && investPrice
         ? { investment: { ticker: investTicker, quantity: Number(investQty), unitPrice: Number(investPrice), currency: investCurrency } }
@@ -256,7 +262,7 @@ export default function InputClient() {
   }
 
   async function handleDeleteCategory(cat: Category) {
-    if (!confirm(`Supprimer complètement la catégorie "${cat.name}" ? (l'historique déjà saisi est conservé, mais elle disparaîtra de tous les mois du formulaire, passés comme futurs)`)) return;
+    if (!(await confirmDialog({ title: `Supprimer la catégorie « ${cat.name} » ?`, message: "Elle disparaîtra du formulaire pour tous les mois. L'historique déjà saisi est conservé.", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/categories/${cat.id}`, { method: "DELETE" });
     setAmounts((a) => {
       const { [cat.id]: _, ...rest } = a;
@@ -311,335 +317,307 @@ export default function InputClient() {
     refetchCategories();
   }
 
+  // ---- Contrôle mensuel (logique inchangée) ----
+  const depensesThisMonth = totals.fixes + totals.variables;
+  const hasBalances = startBalance !== "" && endBalance !== "";
+  const subtotal = Number(startBalance) + prevMonthRevenus - depensesThisMonth;
+  const expectedEndBalance = subtotal - investedThisMonth;
+  const ecart = Math.round((Number(endBalance) - expectedEndBalance) * 100) / 100;
+  const controlOk = Math.abs(ecart) < 1;
+  const prevMonthLabel = MONTH_LABELS[(month === 1 ? 12 : month - 1) - 1];
+
+  // ---- Complétude : une catégorie est « renseignée » dès qu'une valeur (même 0 €) est saisie ----
+  const fillable = activeCategories.filter((c) => !c.isAdjustment && DETAILED_GROUPS.includes(c.group));
+  const filled = fillable.filter((c) => amounts[c.id] !== undefined).length;
+  const completion = fillable.length ? filled / fillable.length : 0;
+
+  // Entrée = passer au montant suivant (saisie rapide au clavier)
+  function focusNext(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const all = Array.from(document.querySelectorAll<HTMLInputElement>("input[data-amount]"));
+    const i = all.indexOf(e.currentTarget);
+    (all[i + 1] ?? e.currentTarget).focus();
+    all[i + 1]?.select();
+  }
+
+  const status = (
+    <span className="text-sm inline-flex items-center gap-1.5" role="status" aria-live="polite">
+      {saveStatus === "saving" && <span className="text-muted">Enregistrement…</span>}
+      {saveStatus === "saved" && <span className="text-positive inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-positive" aria-hidden="true" />Enregistré</span>}
+    </span>
+  );
+
+  const balanceInput = (label: string, value: number | "", set: (v: number | "") => void, hint?: string) => (
+    <label className="block">
+      <span className="text-xs text-muted">{label}</span>
+      <span className="mt-1 flex items-baseline gap-1 border-b border-gray-300 focus-within:border-accent pb-1">
+        <input
+          type="number" inputMode="decimal" step="0.01" data-amount
+          value={value}
+          onChange={(e) => set(e.target.value === "" ? "" : Number(e.target.value))}
+          onKeyDown={focusNext}
+          placeholder="—"
+          className="no-spinner text-xl font-semibold w-full bg-transparent border-none p-0 focus:outline-none tabular-nums placeholder:text-gray-400 placeholder:font-normal"
+        />
+        <span className="text-sm text-muted">€</span>
+      </span>
+      {hint && <span className="text-xs text-muted mt-1 block">{hint}</span>}
+    </label>
+  );
+
   return (
-    <div className="space-y-8">
-      {/* Barre d'outils */}
-      <div className="card p-4 flex flex-wrap items-center gap-4">
-        <div className="flex flex-wrap items-center gap-4 pr-4 border-r border-gray-100">
-          <MonthYearPicker
-            year={year}
-            month={month}
-            onChange={(y, m) => { setYear(y); setMonth(m); }}
-          />
-
-          {/* Segmented control condensé/détaillé */}
-          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm">
-            <button
-              onClick={() => setDetailed(false)}
-              className={`px-3 py-1.5 ${!detailed ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
-            >
-              Condensé
+    <div>
+      <PageHeader title="Saisie du mois" subtitle={`${MONTH_LABELS[month - 1]} ${year} · enregistrement automatique`}>
+        <MonthYearPicker year={year} month={month} onChange={setPeriod} />
+        <div role="radiogroup" aria-label="Mode d'affichage" className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface text-sm">
+          {[false, true].map((d) => (
+            <button key={String(d)} role="radio" aria-checked={detailed === d} onClick={() => setDetailed(d)}
+              className={`px-3 py-1.5 rounded-md ${detailed === d ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+              {d ? "Détaillé" : "Condensé"}
             </button>
-            <button
-              onClick={() => setDetailed(true)}
-              className={`px-3 py-1.5 border-l border-gray-300 ${detailed ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
-            >
-              Détaillé
-            </button>
-          </div>
-
-          {/* Badge de sauvegarde, toujours visible */}
-          <div className="text-sm flex items-center gap-1.5">
-            {saveStatus === "saving" && <span className="text-gray-400">Enregistrement...</span>}
-            {saveStatus === "saved" && <span className="text-green flex items-center gap-1">● à jour</span>}
-          </div>
+          ))}
         </div>
-
-        <div className="ml-auto">
-          <ExcelImport onImported={() => refetchCategories()} />
-        </div>
-      </div>
-
-      {/* Solde du compte, sous forme de tuiles compactes */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="card p-4">
-          <label className="text-sm text-gray-500 block mb-1">Solde en début de mois</label>
-          <div className="flex items-baseline gap-1">
-            <input
-              type="number" step="0.01"
-              value={startBalance}
-              onChange={(e) => setStartBalance(e.target.value === "" ? "" : Number(e.target.value))}
-              className="no-spinner text-lg font-semibold w-full border-none p-0 focus:outline-none tabular-nums placeholder:text-gray-300 placeholder:font-normal"
-              placeholder="0,00"
-            />
-            <span className="text-sm text-gray-400 shrink-0">€</span>
+        <details className="relative">
+          <summary className={buttonClass("ghost", "sm", "list-none cursor-pointer")} aria-label="Autres actions">⋯</summary>
+          <div className="absolute right-0 mt-1 z-20 card bg-white shadow-lg p-2 w-64">
+            <ExcelImport onImported={() => refetchCategories()} />
+            <p className="text-xs text-muted px-2 pt-2">Crée les catégories et les montants à partir d'un fichier Excel.</p>
           </div>
-        </div>
-        <div className="card p-4">
-          <label className="text-sm text-gray-500 block mb-1">Solde en fin de mois</label>
-          <div className="flex items-baseline gap-1">
-            <input
-              type="number" step="0.01"
-              value={endBalance}
-              onChange={(e) => setEndBalance(e.target.value === "" ? "" : Number(e.target.value))}
-              className="no-spinner text-lg font-semibold w-full border-none p-0 focus:outline-none tabular-nums placeholder:text-gray-300 placeholder:font-normal"
-              placeholder="0,00"
-            />
-            <span className="text-sm text-gray-400 shrink-0">€</span>
-          </div>
-        </div>
-        {adjustmentCategory && (
-          <div className="card p-4 md:col-span-2 flex items-center">
-            <p className="text-sm text-gray-500">
-              "{adjustmentCategory.name}" calculé automatiquement : <span className="font-semibold text-gray-800"><Money value={adjustmentAmount} /></span>
-            </p>
-          </div>
-        )}
-      </div>
+        </details>
+      </PageHeader>
 
-      {/* Contrôle mensuel : le solde de fin attendu = solde début + revenus du mois
-          précédent - dépenses de ce mois, puis ajusté en soustrayant ce qui a été
-          investi ce mois-ci (une sortie du compte au même titre qu'une dépense). */}
-      {startBalance !== "" && endBalance !== "" && (() => {
-        const depensesThisMonth = totals.fixes + totals.variables;
-        const subtotal = Number(startBalance) + prevMonthRevenus - depensesThisMonth;
-        const expectedEndBalance = subtotal - investedThisMonth;
-        const ecart = Math.round((Number(endBalance) - expectedEndBalance) * 100) / 100;
-        const ok = Math.abs(ecart) < 1;
-        const prevMonthLabel = MONTH_LABELS[(month === 1 ? 12 : month - 1) - 1];
-        const rows = [
-          { label: "Solde en début de mois (saisi)", value: Number(startBalance) },
-          { label: `+ Revenus de ${prevMonthLabel}`, value: prevMonthRevenus },
-          { label: "− Dépenses de ce mois (fixes + variables)", value: -depensesThisMonth },
-        ];
-        return (
-          <div className={`card p-4 text-sm ${ok ? "border-green-200" : "border-amber-300"}`}>
-            <p className="font-medium text-ink mb-2">Contrôle mensuel — vérifie chaque chiffre saisi</p>
-            <div className="space-y-1">
-              {rows.map((r, i) => (
-                <div key={i} className="flex justify-between text-gray-600">
-                  <span>{r.label}</span>
-                  <span className="tabular-nums"><Money value={r.value} /></span>
+      <div className="grid lg:grid-cols-[minmax(0,760px)_1fr] gap-8 items-start">
+        {/* ---------- Formulaire ---------- */}
+        <div className="space-y-8 min-w-0">
+          <section aria-label="Soldes du compte" className="card p-5 grid grid-cols-2 gap-6">
+            {balanceInput("Solde en début de mois", startBalance, setStartBalance, "Repris du solde de fin du mois précédent")}
+            {balanceInput("Solde en fin de mois", endBalance, setEndBalance, "Nécessaire pour calculer l'épargne")}
+            {adjustmentCategory && (
+              <p className="col-span-2 text-xs text-muted">
+                « {adjustmentCategory.name} » est calculé automatiquement : <span className="tabular-nums text-ink"><Money value={adjustmentAmount} /></span>
+              </p>
+            )}
+          </section>
+
+          {categories.length === 0 && (
+            <EmptyState title="Aucune catégorie pour l'instant" hint="Ajoutez vos revenus et dépenses ci-dessous, une ligne à la fois — ou importez un fichier Excel depuis le menu ⋯." />
+          )}
+
+          {!detailed ? (
+            <section className="card divide-y divide-line" aria-label="Totaux du mois">
+              {DETAILED_GROUPS.map((g) => (
+                <div key={g} className="flex justify-between px-5 py-3 text-sm">
+                  <span className="text-muted">{GROUP_LABELS[g]}</span>
+                  <span className="tabular-nums font-medium"><Money value={totals[g]} /></span>
                 </div>
               ))}
-              <div className="flex justify-between font-medium text-ink border-t border-gray-100 pt-1 mt-1">
-                <span>= Solde de fin de mois attendu</span>
-                <span className="tabular-nums"><Money value={subtotal} /></span>
-              </div>
-              {investedThisMonth !== 0 && (
-                <div className="flex justify-between text-gray-600">
-                  <span>− Investi ce mois-ci (bourse + non coté)</span>
-                  <span className="tabular-nums"><Money value={-investedThisMonth} /></span>
-                </div>
-              )}
-              <div className="flex justify-between font-medium text-ink border-t border-gray-100 pt-1 mt-1">
-                <span>= Solde de fin de mois attendu (net des investissements)</span>
-                <span className="tabular-nums"><Money value={expectedEndBalance} /></span>
-              </div>
-              <div className="flex justify-between text-gray-600">
-                <span>Solde de fin de mois saisi</span>
-                <span className="tabular-nums"><Money value={Number(endBalance)} /></span>
-              </div>
-            </div>
-
-            {investedDetail.length > 0 && (
-              <details className="mt-2">
-                <summary className="text-xs text-accent cursor-pointer">
-                  Détail des {investedDetail.length} mouvement{investedDetail.length > 1 ? "s" : ""} d'investissement compté{investedDetail.length > 1 ? "s" : ""} ci-dessus
-                </summary>
-                <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-gray-100">
-                  {investedDetail.map((d, i) => (
-                    <div key={i} className="flex justify-between text-xs text-gray-500">
-                      <span>{d.label}</span>
-                      <span className="tabular-nums"><Money value={d.amount} /></span>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
-            <p className={`mt-2 font-medium ${ok ? "text-green" : "text-amber-600"}`}>
-              {ok
-                ? "✓ Le solde saisi correspond à l'attendu"
-                : `⚠ Écart de ${ecart > 0 ? "+" : ""}${ecart.toFixed(2)} € entre le solde de fin attendu et celui saisi — vérifie un par un les chiffres ci-dessus (solde début/fin, revenus du mois précédent, dépenses de ce mois, investissements)`}
-            </p>
-          </div>
-        );
-      })()}
-
-      {categories.length === 0 && (
-        <p className="text-sm text-gray-500 bg-[#F5F0E6] rounded-lg p-4">
-          Aucune catégorie pour l'instant. Ajoute-les ci-dessous (une par une) ou importe directement un fichier Excel —
-          tes catégories seront créées automatiquement à partir de son contenu.
-        </p>
-      )}
-
-      {!detailed ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {GROUPS.map((g) => (
-            <StatTile key={g} label={GROUP_LABELS[g]} value={totals[g]} />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {DETAILED_GROUPS.map((g) => (
-            <div key={g} className="card overflow-visible">
-              <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-ink">{GROUP_LABELS[g]}</h3>
-                <span className="text-sm text-gray-500"><Money value={totals[g]} /></span>
-              </div>
-
-              {activeCategories.filter((c) => c.group === g).length > 0 && (
-                <div className="px-5 pt-2 pb-1 flex text-xs text-gray-400 uppercase tracking-wide">
-                  <span>Catégorie</span>
-                  <span className="w-24 text-right ml-auto mr-8">Montant</span>
-                </div>
-              )}
-
-              <div>
-                {activeCategories.filter((c) => c.group === g).map((c) => (
-                  <div key={c.id} className="relative px-5 py-2 flex items-center gap-3 border-t border-gray-50 first:border-t-0 hover:bg-gray-50/60">
-                    <div className="flex items-center gap-1.5 shrink-0 max-w-[45%]">
-                      <input
-                        defaultValue={c.name}
-                        onBlur={(e) => handleRenameCategory(c, e.target.value)}
-                        size={Math.max(c.name.length, 6)}
-                        className="text-sm text-gray-700 bg-transparent border border-transparent hover:border-gray-200 rounded px-1 py-0.5 focus:border-gray-300 focus:outline-none"
-                        title="Cliquer pour renommer"
-                      />
-                      {c.isAdjustment && <span className="text-xs bg-[#F5F0E6] text-accent rounded px-1.5 py-0.5 shrink-0">ajustement</span>}
-                      {c.isInvestment && <span className="text-xs bg-[#F5F0E6] text-accent rounded px-1.5 py-0.5 shrink-0">investissement</span>}
-                    </div>
-
-                    {/* Ligne pointillée façon reçu, comble le vide entre le nom et le montant */}
-                    <div className="flex-1 border-b border-dotted border-gray-200 min-w-[16px]" />
-
-                    {(g === "fixes" || g === "variables") && (
-                      <input
-                        placeholder="tags..."
-                        value={(tags[c.id] ?? []).join(", ")}
-                        onChange={(e) => setTags((t) => ({ ...t, [c.id]: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }))}
-                        title="Tags libres, séparés par des virgules (ex: vacances, cadeaux)"
-                        className="text-xs text-gray-500 bg-transparent border border-transparent hover:border-gray-200 rounded px-1.5 py-1 w-24 shrink-0 focus:border-gray-300 focus:outline-none placeholder:text-gray-300"
-                      />
-                    )}
-
-                    {c.isAdjustment ? (
-                      <span className="w-28 text-right text-sm text-gray-500 italic tabular-nums shrink-0">
-                        <Money value={adjustmentAmount} />
-                      </span>
-                    ) : (
-                      <div className="relative shrink-0">
-                        <input
-                          type="number" step="0.01"
-                          value={amounts[c.id] ?? 0}
-                          onChange={(e) => setAmounts((a) => ({ ...a, [c.id]: Number(e.target.value) }))}
-                          className="no-spinner border border-gray-300 rounded-lg pl-3 pr-6 py-1.5 w-24 text-right text-sm tabular-nums focus:border-accent focus:outline-none"
-                        />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">€</span>
-                      </div>
-                    )}
-
-                    <button
-                      onClick={() => setMenuOpenId(menuOpenId === c.id ? null : c.id)}
-                      className="text-gray-400 hover:text-ink hover:bg-gray-100 rounded w-6 h-6 text-center shrink-0 transition-colors"
-                      title="Actions"
-                    >
-                      ⋯
-                    </button>
-
-                    {menuOpenId === c.id && (
-                      <div className="absolute right-5 top-10 z-10 card bg-white shadow-lg py-1 w-64 text-sm">
-                        {(g === "fixes" || g === "variables") && (
-                          <button
-                            onClick={() => handleSwitchFixedVariable(c)}
-                            className="w-full text-left px-4 py-2 hover:bg-gray-50 font-medium text-ink"
-                          >
-                            Passer en dépense {g === "fixes" ? "variable" : "fixe"}
-                          </button>
-                        )}
-                        {(g === "fixes" || g === "variables") && (
-                          <button
-                            onClick={() => { handleToggleFlag(c, "isAdjustment"); setMenuOpenId(null); }}
-                            className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center justify-between"
-                          >
-                            Catégorie d'ajustement auto {c.isAdjustment && <span className="text-accent">✓</span>}
-                          </button>
-                        )}
-                        <div className="px-4 py-2 border-t border-gray-100">
-                          <label className="text-xs text-gray-400 block mb-1">Regroupement (ex: "Car" pour Carfuel, Carinsurance...)</label>
-                          <input
-                            defaultValue={c.parentGroup ?? ""}
-                            onBlur={(e) => handleSetParentGroup(c, e.target.value)}
-                            placeholder="aucun"
-                            className="w-full text-sm border border-gray-200 rounded px-2 py-1 focus:border-accent focus:outline-none"
-                          />
-                        </div>
-                        <button
-                          onClick={() => {
-                            setStoppingCategoryId(c.id);
-                            setStopMonthValue(`${year}-${String(month).padStart(2, "0")}`);
-                            setMenuOpenId(null);
-                          }}
-                          className="w-full text-left px-4 py-2 hover:bg-gray-50"
-                        >
-                          Arrêter à partir d'un mois...
-                        </button>
-                        <button
-                          onClick={() => { handleDeleteCategory(c); setMenuOpenId(null); }}
-                          className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600"
-                        >
-                          Supprimer complètement
-                        </button>
-                      </div>
-                    )}
-
-                    {stoppingCategoryId === c.id && (
-                      <div className="absolute left-5 right-5 top-10 z-10 card bg-white shadow-lg p-3 flex flex-wrap items-center gap-3 text-sm">
-                        <span className="text-gray-700">Ne plus afficher à partir de :</span>
-                        <input
-                          type="month"
-                          value={stopMonthValue}
-                          onChange={(e) => setStopMonthValue(e.target.value)}
-                          className="border border-gray-300 rounded-lg px-2 py-1"
-                        />
-                        <button
-                          onClick={() => {
-                            const [y, m] = stopMonthValue.split("-").map(Number);
-                            if (y && m) handleStopCategory(c, y, m);
-                          }}
-                          className="bg-accent text-white rounded-lg px-3 py-1"
-                        >
-                          Confirmer
-                        </button>
-                        <span className="text-gray-400 text-xs">l'historique précédent reste intact</span>
-                        <button onClick={() => setStoppingCategoryId(null)} className="text-gray-400 text-xs ml-auto">
-                          Annuler
-                        </button>
-                      </div>
-                    )}
+            </section>
+          ) : (
+            DETAILED_GROUPS.map((g) => {
+              const cats = activeCategories.filter((c) => c.group === g);
+              return (
+                <section key={g} aria-labelledby={`grp-${g}`}>
+                  <div className="flex items-baseline justify-between mb-2 px-1">
+                    <h2 id={`grp-${g}`} className="text-sm font-semibold text-ink">{GROUP_LABELS[g]}</h2>
+                    <span className="text-sm text-muted tabular-nums"><Money value={totals[g]} /></span>
                   </div>
-                ))}
+                  <div className="card divide-y divide-line">
+                    {cats.map((c) => {
+                      const empty = !c.isAdjustment && amounts[c.id] === undefined;
+                      return (
+                        <div key={c.id} className="relative px-4 py-2 flex items-center gap-3 hover:bg-gray-50/60">
+                          <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${empty ? "bg-gray-300" : "bg-accent-strong"}`} />
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <input
+                              defaultValue={c.name}
+                              onBlur={(e) => handleRenameCategory(c, e.target.value)}
+                              aria-label={`Nom de la catégorie ${c.name}`}
+                              className="min-w-0 flex-1 text-sm text-ink bg-transparent border border-transparent hover:border-gray-200 rounded px-1 py-0.5 focus:border-gray-300 focus:outline-none truncate"
+                            />
+                            {c.isAdjustment && <span className="text-xs bg-cream text-accent-strong rounded px-1.5 py-0.5 shrink-0">auto</span>}
+                          </div>
 
-                {/* Ligne fantôme d'ajout */}
-                <div className="px-5 py-2.5 border-t border-gray-50 flex flex-wrap items-center gap-2">
-                  <span className="text-gray-300">+</span>
-                  <input
-                    placeholder="Ajouter une catégorie..."
-                    value={newCatName[g]}
-                    onChange={(e) => setNewCatName((s) => ({ ...s, [g]: e.target.value }))}
-                    onKeyDown={(e) => e.key === "Enter" && handleAddCategory(g)}
-                    className="flex-1 min-w-[160px] text-sm bg-transparent border-none focus:outline-none placeholder:text-gray-300"
-                  />
-                  {g === "fixes" && (
-                    <input
-                      type="date"
-                      title="Actif jusqu'à (optionnel — pour un crédit qui se termine par exemple)"
-                      value={newCatExpiry[g]}
-                      onChange={(e) => setNewCatExpiry((s) => ({ ...s, [g]: e.target.value }))}
-                      className="border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-500"
-                    />
-                  )}
-                  {newCatName[g] && (
-                    <button onClick={() => handleAddCategory(g)} className="text-sm text-accent font-medium px-2">
-                      Ajouter
-                    </button>
-                  )}
-                </div>
+                          {(g === "fixes" || g === "variables") && (
+                            <input
+                              placeholder="tags"
+                              aria-label={`Tags pour ${c.name}`}
+                              value={(tags[c.id] ?? []).join(", ")}
+                              onChange={(e) => setTags((t) => ({ ...t, [c.id]: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }))}
+                              title="Tags libres, séparés par des virgules (ex : vacances, cadeaux)"
+                              className="hidden sm:block text-xs text-muted bg-transparent border border-transparent hover:border-gray-200 rounded px-1.5 py-1 w-24 shrink-0 focus:border-gray-300 focus:outline-none placeholder:text-gray-400"
+                            />
+                          )}
+
+                          {c.isAdjustment ? (
+                            <span className="w-28 text-right text-sm text-muted italic tabular-nums shrink-0"><Money value={adjustmentAmount} /></span>
+                          ) : (
+                            <div className="relative shrink-0">
+                              <input
+                                type="number" inputMode="decimal" step="0.01" data-amount
+                                aria-label={`Montant pour ${c.name}`}
+                                value={amounts[c.id] ?? ""}
+                                placeholder="—"
+                                onChange={(e) => setAmounts((a) => ({ ...a, [c.id]: e.target.value === "" ? undefined : Number(e.target.value) }))}
+                                onKeyDown={focusNext}
+                                className="no-spinner border border-gray-300 rounded-lg pl-3 pr-6 py-2 w-28 text-right text-sm tabular-nums focus:border-accent focus:outline-none placeholder:text-gray-400"
+                              />
+                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted pointer-events-none">€</span>
+                            </div>
+                          )}
+
+                          <button
+                            onClick={() => setMenuOpenId(menuOpenId === c.id ? null : c.id)}
+                            aria-label={`Actions pour ${c.name}`} aria-expanded={menuOpenId === c.id}
+                            className="text-muted hover:text-ink hover:bg-gray-100 rounded w-8 h-8 shrink-0"
+                          >
+                            ⋯
+                          </button>
+
+                          {menuOpenId === c.id && (
+                            <div className="absolute right-2 top-11 z-10 card bg-white shadow-lg py-1 w-72 text-sm">
+                              {(g === "fixes" || g === "variables") && (
+                                <>
+                                  <button onClick={() => handleSwitchFixedVariable(c)} className="w-full text-left px-4 py-2 hover:bg-gray-50">
+                                    Passer en dépense {g === "fixes" ? "variable" : "fixe"}
+                                  </button>
+                                  <button onClick={() => { handleToggleFlag(c, "isAdjustment"); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center justify-between">
+                                    Ajustement automatique {c.isAdjustment && <span className="text-accent-strong">✓</span>}
+                                  </button>
+                                  <div className="px-4 py-2 border-t border-line sm:hidden">
+                                    <label className="text-xs text-muted block mb-1">Tags</label>
+                                    <input value={(tags[c.id] ?? []).join(", ")}
+                                      onChange={(e) => setTags((t) => ({ ...t, [c.id]: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) }))}
+                                      className="w-full text-sm border border-gray-300 rounded px-2 py-1.5" placeholder="vacances, cadeaux" />
+                                  </div>
+                                </>
+                              )}
+                              <div className="px-4 py-2 border-t border-line">
+                                <label className="text-xs text-muted block mb-1">Regroupement (ex. « Voiture » pour carburant, assurance…)</label>
+                                <input defaultValue={c.parentGroup ?? ""} onBlur={(e) => handleSetParentGroup(c, e.target.value)} placeholder="aucun"
+                                  className="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:border-accent focus:outline-none" />
+                              </div>
+                              <button onClick={() => { setStoppingCategoryId(c.id); setStopMonthValue(`${year}-${String(month).padStart(2, "0")}`); setMenuOpenId(null); }}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-50 border-t border-line">
+                                Arrêter à partir d'un mois…
+                              </button>
+                              <button onClick={() => { handleDeleteCategory(c); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-negative-soft text-negative">
+                                Supprimer la catégorie
+                              </button>
+                            </div>
+                          )}
+
+                          {stoppingCategoryId === c.id && (
+                            <div className="absolute left-2 right-2 top-11 z-10 card bg-white shadow-lg p-3 flex flex-wrap items-center gap-3 text-sm">
+                              <label htmlFor={`stop-${c.id}`} className="text-ink">Ne plus afficher à partir de</label>
+                              <input id={`stop-${c.id}`} type="month" value={stopMonthValue} onChange={(e) => setStopMonthValue(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1" />
+                              <Button variant="primary" onClick={() => { const [y, m] = stopMonthValue.split("-").map(Number); if (y && m) handleStopCategory(c, y, m); }}>Confirmer</Button>
+                              <Button variant="ghost" onClick={() => setStoppingCategoryId(null)}>Annuler</Button>
+                              <span className="text-muted text-xs w-full">L'historique des mois précédents reste intact.</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Ajout d'une catégorie */}
+                    <div className="px-4 py-2.5 flex flex-wrap items-center gap-2">
+                      <span className="text-muted" aria-hidden="true">+</span>
+                      <input
+                        placeholder={`Ajouter une ligne aux ${GROUP_LABELS[g].toLowerCase()}…`}
+                        aria-label={`Ajouter une catégorie aux ${GROUP_LABELS[g].toLowerCase()}`}
+                        value={newCatName[g]}
+                        onChange={(e) => setNewCatName((x) => ({ ...x, [g]: e.target.value }))}
+                        onKeyDown={(e) => e.key === "Enter" && handleAddCategory(g)}
+                        className="flex-1 min-w-[160px] text-sm bg-transparent border-none focus:outline-none placeholder:text-gray-400"
+                      />
+                      {g === "fixes" && newCatName[g] && (
+                        <label className="text-xs text-muted flex items-center gap-1.5">
+                          jusqu'au
+                          <input type="date" value={newCatExpiry[g]} onChange={(e) => setNewCatExpiry((x) => ({ ...x, [g]: e.target.value }))}
+                            className="border border-gray-300 rounded-lg px-2 py-1 text-xs" />
+                        </label>
+                      )}
+                      {newCatName[g] && <Button variant="secondary" onClick={() => handleAddCategory(g)}>Ajouter</Button>}
+                    </div>
+                  </div>
+                </section>
+              );
+            })
+          )}
+
+          {/* Contrôle mensuel détaillé (registre ligne par ligne) */}
+          {hasBalances && (
+            <section aria-label="Contrôle mensuel" className={`card p-5 text-sm ${controlOk ? "" : "border-warning-line"}`}>
+              <h2 className="font-semibold text-ink mb-3">Contrôle du mois</h2>
+              <dl className="space-y-1.5">
+                {[
+                  { label: "Solde en début de mois", value: Number(startBalance) },
+                  { label: `+ Revenus de ${prevMonthLabel.toLowerCase()}`, value: prevMonthRevenus },
+                  { label: "− Dépenses du mois (fixes + variables)", value: -depensesThisMonth },
+                ].map((r) => (
+                  <div key={r.label} className="flex justify-between text-muted"><dt>{r.label}</dt><dd className="tabular-nums"><Money value={r.value} /></dd></div>
+                ))}
+                <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>= Solde de fin attendu</dt><dd className="tabular-nums"><Money value={subtotal} /></dd></div>
+                {investedThisMonth !== 0 && (
+                  <div className="flex justify-between text-muted"><dt>− Investi ce mois-ci (bourse + non coté)</dt><dd className="tabular-nums"><Money value={-investedThisMonth} /></dd></div>
+                )}
+                <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>= Solde de fin attendu, net des investissements</dt><dd className="tabular-nums"><Money value={expectedEndBalance} /></dd></div>
+                <div className="flex justify-between text-muted"><dt>Solde de fin saisi</dt><dd className="tabular-nums"><Money value={Number(endBalance)} /></dd></div>
+              </dl>
+              {investedDetail.length > 0 && (
+                <details className="mt-3">
+                  <summary className="text-xs text-accent-strong cursor-pointer">Détail des {investedDetail.length} mouvement{investedDetail.length > 1 ? "s" : ""} d'investissement</summary>
+                  <div className="mt-1 space-y-0.5 pl-2 border-l-2 border-line">
+                    {investedDetail.map((d, i) => (
+                      <div key={i} className="flex justify-between text-xs text-muted"><span>{d.label}</span><span className="tabular-nums"><Money value={d.amount} /></span></div>
+                    ))}
+                  </div>
+                </details>
+              )}
+              <p className={`mt-3 font-medium ${controlOk ? "text-positive" : "text-warning"}`}>
+                {controlOk ? "✓ Le solde saisi correspond au solde attendu." : `Écart de ${ecart > 0 ? "+" : ""}${ecart.toFixed(2)} € entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}
+              </p>
+            </section>
+          )}
+        </div>
+
+        {/* ---------- Récapitulatif (fixe sur grand écran) ---------- */}
+        <aside className="lg:sticky lg:top-6 space-y-4" aria-label="Récapitulatif du mois">
+          <div className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Récapitulatif</h2>
+              {status}
+            </div>
+            <div className="mt-4">
+              <div className="flex justify-between text-xs text-muted mb-1.5">
+                <span>Catégories renseignées</span>
+                <span className="tabular-nums">{filled}/{fillable.length}</span>
+              </div>
+              <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={fillable.length} aria-valuenow={filled} aria-label="Catégories renseignées">
+                <div className="h-full bg-accent-strong transition-all" style={{ width: `${completion * 100}%` }} />
               </div>
             </div>
-          ))}
-        </div>
-      )}
+            <dl className="mt-5 space-y-2 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">Revenus</dt><dd className="tabular-nums"><Money value={totals.revenus} /></dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Dépenses fixes</dt><dd className="tabular-nums"><Money value={totals.fixes} /></dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Dépenses variables</dt><dd className="tabular-nums"><Money value={totals.variables} /></dd></div>
+              <div className="flex justify-between border-t border-line pt-2 font-medium"><dt>Revenus − dépenses</dt><dd className="tabular-nums"><Money value={totals.revenus - depensesThisMonth} /></dd></div>
+            </dl>
+            <div className="mt-5 pt-4 border-t border-line text-sm">
+              {hasBalances ? (
+                <p className={controlOk ? "text-positive" : "text-warning"}>
+                  {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="tabular-nums">{ecart > 0 ? "+" : ""}{ecart.toFixed(2)} €</span></>}
+                </p>
+              ) : (
+                <p className="text-muted">Renseignez les deux soldes pour calculer l'épargne et contrôler le mois.</p>
+              )}
+            </div>
+          </div>
+          <p className="text-xs text-muted px-1 hidden lg:block">Astuce : Entrée passe au montant suivant. Un champ vide (—) signifie « non renseigné », différent de 0 €.</p>
+        </aside>
+      </div>
     </div>
   );
 }
+

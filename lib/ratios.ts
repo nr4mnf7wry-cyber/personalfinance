@@ -1,5 +1,5 @@
 import { rateOf } from "./rates";
-import { MonthTotals, sum } from "./aggregate";
+import { MonthTotals, sum, savingsSummary } from "./aggregate";
 
 export type Entry = { year: number; month: number; group: string; category: string; amount: number };
 export type CategoryFlag = { name: string; group: string; isInvestment: boolean };
@@ -8,13 +8,13 @@ export type InvestmentTx = { date: string; amount: number; currency: string; typ
 const HOUSING_KEYWORDS = ["rent", "loyer", "hypoth", "mortgage", "logement"];
 
 export type Ratios = {
-  savingsRate: number;           // épargne / revenus
+  savingsRate: number | null;    // épargne / revenus (null : aucun mois avec soldes)
   fixedToIncome: number;         // dépenses fixes / revenus
   variableToIncome: number;      // dépenses variables / revenus
   investmentRate: number;        // capital net investi en bourse (achats - ventes) / revenus
   housingRatio: number;          // loyer/hypothèque / revenus
   avgMonthlyIncome: number;      // revenu moyen mensuel, en €
-  avgSavings: number;            // épargne moyenne, en €
+  avgSavings: number | null;     // épargne moyenne, en € (mois avec soldes uniquement)
   avgCostOfLiving: number;       // coût moyen de la vie (fixes + variables), en €
 };
 
@@ -29,9 +29,9 @@ export const RATIO_BENCHMARKS: Partial<Record<keyof Ratios, { good: number; warn
   housingRatio: { good: 30, warning: 40, direction: "low" },
 };
 
-export function judgeRatio(key: keyof Ratios, value: number): "good" | "neutral" | "warning" | null {
+export function judgeRatio(key: keyof Ratios, value: number | null): "good" | "neutral" | "warning" | null {
   const b = RATIO_BENCHMARKS[key];
-  if (!b) return null;
+  if (!b || value == null) return null;
   if (b.direction === "high") {
     if (value >= b.good) return "good";
     if (value >= b.warning) return "neutral";
@@ -52,15 +52,15 @@ export function computeRatios(
 ): Ratios {
   if (monthTotals.length === 0) {
     return {
-      savingsRate: 0, fixedToIncome: 0, variableToIncome: 0, investmentRate: 0,
-      housingRatio: 0, avgMonthlyIncome: 0, avgSavings: 0, avgCostOfLiving: 0,
+      savingsRate: null, fixedToIncome: 0, variableToIncome: 0, investmentRate: 0,
+      housingRatio: 0, avgMonthlyIncome: 0, avgSavings: null, avgCostOfLiving: 0,
     };
   }
 
   const totalRevenus = sum(monthTotals.map((t) => t.revenus));
   const totalFixes = sum(monthTotals.map((t) => t.fixes));
   const totalVariables = sum(monthTotals.map((t) => t.variables));
-  const totalEpargne = sum(monthTotals.map((t) => t.epargne));
+  const savings = savingsSummary(monthTotals);
 
   // Capital net investi en bourse sur la période (achats - ventes, converti en EUR) —
   // basé sur les vraies transactions de /investments, pas sur une catégorie de saisie
@@ -79,13 +79,13 @@ export function computeRatios(
   const n = monthTotals.length;
 
   return {
-    savingsRate: totalRevenus > 0 ? (totalEpargne / totalRevenus) * 100 : 0,
+    savingsRate: savings.savingsRate,
     fixedToIncome: totalRevenus > 0 ? (totalFixes / totalRevenus) * 100 : 0,
     variableToIncome: totalRevenus > 0 ? (totalVariables / totalRevenus) * 100 : 0,
     investmentRate: totalRevenus > 0 ? (totalInvested / totalRevenus) * 100 : 0,
     housingRatio: totalRevenus > 0 ? (totalHousing / totalRevenus) * 100 : 0,
     avgMonthlyIncome: totalRevenus / n,
-    avgSavings: totalEpargne / n,
+    avgSavings: savings.avgMonthlySavings,
     avgCostOfLiving: (totalFixes + totalVariables) / n,
   };
 }
@@ -116,7 +116,8 @@ export function computeIncomeAllocation(
   const totalRevenus = sum(monthTotals.map((t) => t.revenus));
   const totalFixes = sum(monthTotals.map((t) => t.fixes));
   const totalVariables = sum(monthTotals.map((t) => t.variables));
-  const totalEpargne = sum(monthTotals.map((t) => t.epargne));
+  // Épargne connue seulement (mois avec soldes) ; l'inconnu tombe dans l'« écart non expliqué »
+  const totalEpargne = savingsSummary(monthTotals).totalSavings;
   const totalInvested = transactions.reduce((s, t) => {
     const signed = t.type === "vente" ? -t.amount : t.amount;
     return s + signed * rateOf(rates, t.currency);

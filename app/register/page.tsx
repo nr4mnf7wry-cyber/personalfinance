@@ -48,18 +48,20 @@ export default function RegisterPage() {
     <main id="main" className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
       <form onSubmit={handleSubmit} className="card w-full max-w-sm p-8 space-y-4">
         <h1 className="text-xl font-semibold">Créer un compte</h1>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-negative">{error}</p>}
         <div className="space-y-1">
-          <label className="text-sm text-gray-600">Nom</label>
+          <label htmlFor="f1" className="text-sm text-gray-600">Nom</label>
           <input
+            id="f1"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full border border-gray-300 rounded-lg px-3 py-2"
           />
         </div>
         <div className="space-y-1">
-          <label className="text-sm text-gray-600">Email</label>
+          <label htmlFor="f2" className="text-sm text-gray-600">Email</label>
           <input
+            id="f2"
             type="email"
             required
             value={email}
@@ -68,8 +70,9 @@ export default function RegisterPage() {
           />
         </div>
         <div className="space-y-1">
-          <label className="text-sm text-gray-600">Mot de passe (8 caractères min.)</label>
+          <label htmlFor="f3" className="text-sm text-gray-600">Mot de passe (8 caractères min.)</label>
           <input
+            id="f3"
             type="password"
             required
             minLength={8}
@@ -80,12 +83,12 @@ export default function RegisterPage() {
         </div>
         <button
           disabled={loading}
-          className="w-full bg-accent text-white rounded-lg py-2 font-medium disabled:opacity-50"
+          className="w-full bg-accent-strong text-white rounded-lg py-2 font-medium disabled:opacity-50"
         >
           {loading ? "Création..." : "Créer mon compte"}
         </button>
         <p className="text-sm text-gray-600 text-center">
-          Déjà un compte ? <Link href="/login" className="text-accent">Se connecter</Link>
+          Déjà un compte ? <Link href="/login" className="text-accent-strong">Se connecter</Link>
         </p>
       </form>
     </main>

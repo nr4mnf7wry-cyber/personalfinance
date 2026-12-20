@@ -19,7 +19,9 @@ export default function LoginPage() {
     try {
       const res = await signIn("credentials", { email, password, redirect: false });
       if (res?.error) {
-        setError("Email ou mot de passe incorrect");
+        setError(res.error === "TOO_MANY_ATTEMPTS"
+          ? "Trop de tentatives échouées. Réessayez dans 15 minutes."
+          : "Email ou mot de passe incorrect");
         return;
       }
       router.push("/dashboard");
@@ -34,10 +36,11 @@ export default function LoginPage() {
     <main id="main" className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
       <form onSubmit={handleSubmit} className="card w-full max-w-sm p-8 space-y-4">
         <h1 className="text-xl font-semibold">Connexion</h1>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm text-negative">{error}</p>}
         <div className="space-y-1">
-          <label className="text-sm text-gray-600">Email</label>
+          <label htmlFor="f1" className="text-sm text-gray-600">Email</label>
           <input
+            id="f1"
             type="email"
             required
             value={email}
@@ -46,8 +49,9 @@ export default function LoginPage() {
           />
         </div>
         <div className="space-y-1">
-          <label className="text-sm text-gray-600">Mot de passe</label>
+          <label htmlFor="f2" className="text-sm text-gray-600">Mot de passe</label>
           <input
+            id="f2"
             type="password"
             required
             value={password}
@@ -57,12 +61,12 @@ export default function LoginPage() {
         </div>
         <button
           disabled={loading}
-          className="w-full bg-accent text-white rounded-lg py-2 font-medium disabled:opacity-50"
+          className="w-full bg-accent-strong text-white rounded-lg py-2 font-medium disabled:opacity-50"
         >
           {loading ? "Connexion..." : "Se connecter"}
         </button>
         <p className="text-sm text-gray-600 text-center">
-          Pas de compte ? <Link href="/register" className="text-accent">Créer un compte</Link>
+          Pas de compte ? <Link href="/register" className="text-accent-strong">Créer un compte</Link>
         </p>
       </form>
     </main>

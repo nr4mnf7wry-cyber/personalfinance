@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Entry, computeMonthTotals, capToCurrentMonth, Balance } from "@/lib/aggregate";
-import { computeLoanState } from "@/lib/loan";
-import { currenciesOf, rateOf } from "@/lib/rates";
+import { Entry, computeMonthTotals, capToCurrentMonth, Balance, savingsSummary } from "@/lib/aggregate";
+import { currenciesOf } from "@/lib/rates";
+import { holdings, investedCapital, marketValue, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/metrics";
+import { usePrices } from "@/lib/usePrices";
+import { useValuationBasis } from "@/lib/useValuationBasis";
 import { useRates } from "@/lib/useRates";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -67,75 +69,44 @@ export function useWealthSnapshot() {
   );
   const monthTotals = useMemo(() => computeMonthTotals(entries, balancesCapped, transactions, rates), [entries, balancesCapped, transactions, rates]);
 
-  // Solde liquide au dernier jour du mois précédent (le solde de fin de ce mois-là)
-  const liquidBalance = useMemo(() => {
-    const b = balancesCapped.find((b) => b.year === referenceDate.getFullYear() && b.month === referenceDate.getMonth() + 1);
-    if (b?.endBalance != null) return b.endBalance;
-    const valid = balancesCapped.filter((b) => b.endBalance != null && (b.year < referenceDate.getFullYear() || (b.year === referenceDate.getFullYear() && b.month <= referenceDate.getMonth() + 1)));
-    const latest = [...valid].sort((a, b) => (a.year - b.year) || (a.month - b.month)).pop();
-    return latest?.endBalance ?? null;
-  }, [balancesCapped]);
+  // ---- Patrimoine : calculs délégués à lib/metrics (source unique, testée) ----
+  const liquid = useMemo(() => liquidBalanceAt(balancesCapped, referenceDate), [balancesCapped]);
+  const liquidBalance = liquid?.amount ?? null;
 
-  // Investissements cotés : MONTANT INVESTI NET (achats - ventes, au coût d'acquisition
-  // de ce qui reste détenu), à AUJOURD'HUI — comme sur /investments. PAS une valorisation
-  // au cours du marché (plus fiable qu'un cours historique par ticker qui peut échouer
-  // silencieusement), et PAS limité au mois précédent (contrairement au solde du compte,
-  // on connaît le portefeuille exact à l'instant présent, pas seulement à la clôture d'un mois).
-  const listedPortfolioValue = useMemo(() => {
-    const byTicker = new Map<string, { buyQty: number; buyAmount: number; sellQty: number; currency: string }>();
-    for (const t of transactions) {
-      const cur = byTicker.get(t.ticker) ?? { buyQty: 0, buyAmount: 0, sellQty: 0, currency: t.currency ?? "EUR" };
-      if (t.type === "vente") cur.sellQty += t.quantity;
-      else { cur.buyQty += t.quantity; cur.buyAmount += t.amount; }
-      byTicker.set(t.ticker, cur);
-    }
-    let total = 0;
-    for (const { buyQty, buyAmount, sellQty, currency } of byTicker.values()) {
-      const avgPrice = buyQty > 0 ? buyAmount / buyQty : 0;
-      const remainingQty = Math.max(buyQty - sellQty, 0);
-      total += avgPrice * remainingQty * rateOf(rates, currency);
-    }
-    return total;
-  }, [transactions, rates]);
+  const positions = useMemo(() => holdings(transactions), [transactions]);
+  const tickers = useMemo(() => positions.map((p) => p.ticker), [positions]);
+  const { prices: priceInfos, ready: pricesReady } = usePrices(tickers);
+  const priceMap = useMemo(() => Object.fromEntries(Object.entries(priceInfos).map(([t, i]) => [t, i.price ?? null])), [priceInfos]);
 
-  // Investissements non cotés : dernière valorisation connue, à AUJOURD'HUI — comme
-  // sur /investments (page "Investissements non cotés"), pas limité au mois précédent.
-  const privateInvestedValue = useMemo(() => {
-    return privateInvestments.filter((inv) => !inv.closedAt).reduce((s, inv) => {
-      const last = [...(inv.valuations ?? [])].sort((a: any, b: any) => a.date.localeCompare(b.date)).pop();
-      const value = last?.estimatedValue ?? inv.amountInvested;
-      return s + value * rateOf(rates, inv.currency);
-    }, 0);
-  }, [privateInvestments, rates]);
+  const invested = useMemo(() => investedCapital(positions, rates), [positions, rates]);
+  const market = useMemo(() => marketValue(positions, priceMap, rates), [positions, priceMap, rates]);
+  const privateInvestedValue = useMemo(() => privateValue(privateInvestments, rates), [privateInvestments, rates]);
+  const totalDebtRemaining = useMemo(() => debtRemaining(debts), [debts]);
 
+  const valuationBasis = useValuationBasis();
+  const listedInvestedCapital = invested.total;
+  const listedMarketValue = market.total;
+  const listedPortfolioValue = valuationBasis === "market" ? listedMarketValue : listedInvestedCapital;
   const portfolioValue = listedPortfolioValue + privateInvestedValue;
 
-  // Solde restant dû des dettes, à AUJOURD'HUI (formule d'amortissement — comme /dettes),
-  // pas limité au mois précédent non plus.
-  const totalDebtRemaining = useMemo(() => {
-    return debts.reduce((s, d) => {
-      const prepaid = (d.prepayments ?? []).reduce((ps: number, p: any) => ps + p.amount, 0);
-      const state = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid);
-      return s + state.remainingBalance;
-    }, 0);
-  }, [debts]);
-
-  // Patrimoine NET = solde du compte (connu au dernier mois clos, on ne connaît pas le
-  // solde exact d'aujourd'hui sans saisie) + portefeuille et dettes (calculés à l'instant
-  // présent, à partir des transactions/mensualités — ces derniers n'ont pas cette limite).
-  const totalWealth = (liquidBalance ?? 0) + portfolioValue - totalDebtRemaining;
-  // "Ce que j'ai effectivement" (compte + investissements, SANS déduire les dettes) —
-  // utilisé pour les objectifs, qui parlent d'actifs accumulés, pas de patrimoine net
+  // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements
+  // (sur la base choisie) + non coté − dettes restantes à aujourd'hui
+  const totalWealth = netWorth({ liquid: liquidBalance ?? 0, listed: listedPortfolioValue, unlisted: privateInvestedValue, debts: totalDebtRemaining });
+  const netWorthCost = netWorth({ liquid: liquidBalance ?? 0, listed: listedInvestedCapital, unlisted: privateInvestedValue, debts: totalDebtRemaining });
+  const netWorthMarket = netWorth({ liquid: liquidBalance ?? 0, listed: listedMarketValue, unlisted: privateInvestedValue, debts: totalDebtRemaining });
+  // Actifs (hors dettes) — utilisés par les objectifs et le simulateur
   const grossAssets = (liquidBalance ?? 0) + portfolioValue;
 
-  const avgMonthlySavings = useMemo(() => {
-    if (monthTotals.length === 0) return 0;
-    return monthTotals.reduce((s, t) => s + t.epargne, 0) / monthTotals.length;
-  }, [monthTotals]);
+  // Épargne moyenne : définition unique (mois avec soldes uniquement)
+  const savings = useMemo(() => savingsSummary(monthTotals), [monthTotals]);
+  const avgMonthlySavings = savings.avgMonthlySavings ?? 0;
 
   return {
     loading, error, refresh, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
-    liquidBalance, listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
-    totalWealth, grossAssets, avgMonthlySavings, referenceDate,
+    liquidBalance, liquidAsOf: liquid ? { year: liquid.year, month: liquid.month } : null,
+    positions, priceInfos, pricesReady,
+    valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
+    listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
+    totalWealth, netWorthCost, netWorthMarket, grossAssets, avgMonthlySavings, savings, referenceDate,
   };
 }

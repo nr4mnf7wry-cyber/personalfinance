@@ -79,14 +79,14 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
 
   return (
     <div>
-      <label className="text-sm border border-gray-300 rounded-lg px-3 py-2 cursor-pointer hover:bg-gray-50">
-        {loading ? "Analyse..." : "📥 Importer un Excel"}
+      <label className="block text-sm rounded-md px-2 py-2 cursor-pointer hover:bg-gray-50 text-ink">
+        {loading ? "Analyse…" : "Importer un fichier Excel"}
         <input type="file" accept=".xlsx,.xls" className="hidden" onChange={handleFile} />
       </label>
-      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      {error && <p className="text-sm text-negative mt-2">{error}</p>}
 
       {open && result && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50 p-4">
           <div className="card bg-white max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
             <div>
               <h2 className="text-lg font-semibold">
@@ -141,7 +141,7 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
               <button
                 onClick={confirmImport}
                 disabled={confirming}
-                className="px-4 py-2 rounded-lg bg-accent text-white disabled:opacity-50"
+                className="px-4 py-2 rounded-lg bg-accent-strong text-white disabled:opacity-50"
               >
                 {confirming ? "Import en cours..." : `Confirmer l'import (${result.monthCount} mois)`}
               </button>

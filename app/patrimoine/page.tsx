@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import PatrimoineEnsemble from "@/components/PatrimoineEnsemble";
 
 export default function PatrimoinePage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell>
         <PatrimoineEnsemble />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }

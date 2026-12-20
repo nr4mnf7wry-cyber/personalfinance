@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Money } from "@/components/BlurToggle";
-import StatTile from "@/components/StatTile";
+import { PrimaryKpi, KpiRow } from "@/components/ui/Kpi";
+import PageHeader from "@/components/ui/PageHeader";
+import Button from "@/components/ui/Button";
 import MonthYearPicker from "@/components/MonthYearPicker";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";
 import { MONTH_LABELS } from "@/lib/categories";
@@ -28,6 +30,11 @@ export default function BudgetClient() {
 
   const rows = useMemo(() => computeBudgetRows(entries, categories, year, month), [entries, categories, year, month]);
   const totals = useMemo(() => budgetTotals(rows), [rows]);
+  // Revenus du mois précédent = montant à répartir pour ce mois (même règle que la répartition par compte)
+  const incomeToAllocate = useMemo(() => {
+    const py = month === 1 ? year - 1 : year, pm = month === 1 ? 12 : month - 1;
+    return snap.monthTotals.find((t) => t.year === py && t.month === pm)?.revenus ?? null;
+  }, [snap.monthTotals, year, month]);
 
   async function saveBudget(id: string, raw: string) {
     const value = raw.trim() === "" ? null : Number(raw.replace(",", "."));
@@ -71,19 +78,10 @@ export default function BudgetClient() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{MONTH_LABELS[month - 1]} {year}</h1>
-          <p className="text-sm text-gray-500">Budget prévu, dépenses réelles et répartition du revenu</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <MonthYearPicker year={year} month={month} onChange={setPeriod} />
-          <button onClick={exportBudget} disabled={rows.length === 0}
-            className="text-sm px-3 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-40">
-            Exporter CSV
-          </button>
-        </div>
-      </div>
+      <PageHeader title="Budget du mois" subtitle={`${MONTH_LABELS[month - 1]} ${year} · prévu, réel et répartition du revenu`}>
+        <MonthYearPicker year={year} month={month} onChange={setPeriod} />
+        <Button onClick={exportBudget} disabled={rows.length === 0}>Exporter CSV</Button>
+      </PageHeader>
 
       {error && <ErrorState message={error} />}
 
@@ -91,19 +89,27 @@ export default function BudgetClient() {
         <EmptyState title="Aucune catégorie de dépense" hint="Ajoutez vos dépenses dans l'onglet Saisie pour pouvoir fixer des budgets." />
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <StatTile label="Budget total" value={totals.totalBudget} />
-            <StatTile label="Dépensé (catégories budgétées)" value={totals.actualBudgeted} />
-            <StatTile label={totals.remaining >= 0 ? "Reste à dépenser" : "Dépassement"} value={Math.abs(totals.remaining)} />
-            <StatTile label="Dépenses sans budget" value={totals.actualUnbudgeted} />
-          </div>
+          {/* Plan financier du mois : une position principale, le reste en indicateurs secondaires */}
+          <section aria-label="Position du mois">
+            <PrimaryKpi
+              label={totals.totalBudget === 0 ? "Dépenses du mois" : totals.remaining >= 0 ? "Reste à dépenser" : "Dépassement du budget"}
+              value={totals.totalBudget === 0 ? totals.actualTotal : Math.abs(totals.remaining)}
+              note={totals.totalBudget === 0 ? "Aucun budget défini : saisissez un montant prévu par catégorie ci-dessous." : `sur ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(totals.totalBudget)} budgétés`}
+            />
+            <KpiRow items={[
+              { label: `Revenus à répartir (${MONTH_LABELS[(month === 1 ? 12 : month - 1) - 1].toLowerCase()})`, value: incomeToAllocate },
+              { label: "Budget prévu", value: totals.totalBudget },
+              { label: "Dépensé (budgété)", value: totals.actualBudgeted, tone: totals.remaining < 0 ? "negative" : undefined },
+              { label: "Dépenses hors budget", value: totals.actualUnbudgeted },
+            ]} />
+          </section>
 
           {suggestionCount > 0 && (
             <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-gray-600">
                 {suggestionCount} catégorie{suggestionCount > 1 ? "s" : ""} sans budget ont un historique : proposition = médiane des 3 mois précédents.
               </p>
-              <button onClick={fillSuggestions} className="text-sm px-3 py-1.5 rounded-lg bg-[#12233F] text-white hover:opacity-90">
+              <button onClick={fillSuggestions} className="text-sm px-3 py-1.5 rounded-lg bg-ink text-white hover:opacity-90">
                 Appliquer les suggestions
               </button>
             </div>
@@ -114,22 +120,16 @@ export default function BudgetClient() {
             if (secRows.length === 0) return null;
             return (
               <section key={sec.key} className="card overflow-hidden" aria-label={sec.label}>
-                <h2 className="px-5 py-3 text-sm font-medium border-b border-[var(--border)]">{sec.label}</h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-xs text-gray-500">
-                      <tr>
-                        <th className="text-left font-normal px-5 py-2">Catégorie</th>
-                        <th className="text-right font-normal px-3 py-2 w-36">Budget</th>
-                        <th className="text-right font-normal px-3 py-2">Réel</th>
-                        <th className="font-normal px-3 py-2 w-48 hidden md:table-cell">Utilisation</th>
-                        <th className="text-right font-normal px-5 py-2">Écart</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {secRows.map((r) => <Row key={r.id} r={r} saving={savingId === r.id} onSave={saveBudget} />)}
-                    </tbody>
-                  </table>
+                <h2 className="px-5 py-3 text-sm font-semibold border-b border-line">{sec.label}</h2>
+                <div role="table" aria-label={sec.label} className="text-sm">
+                  <div role="row" className="hidden sm:grid grid-cols-[1fr_128px_112px_160px_112px] gap-3 px-5 py-2 text-xs text-muted border-b border-line">
+                    <span role="columnheader">Catégorie</span>
+                    <span role="columnheader" className="text-right">Budget</span>
+                    <span role="columnheader" className="text-right">Réel</span>
+                    <span role="columnheader">Utilisation</span>
+                    <span role="columnheader" className="text-right">Écart</span>
+                  </div>
+                  {secRows.map((r) => <Row key={r.id} r={r} saving={savingId === r.id} onSave={saveBudget} />)}
                 </div>
               </section>
             );
@@ -148,11 +148,22 @@ export default function BudgetClient() {
 function Row({ r, saving, onSave }: { r: BudgetRow; saving: boolean; onSave: (id: string, v: string) => void }) {
   const color = STATUS_COLOR[r.status];
   const width = r.pct != null ? Math.min(r.pct, 100) : 0;
+  const diff = r.diff == null ? <span className="text-gray-400">—</span> : (
+    <span style={{ color: r.diff < 0 ? NEGATIVE : INK }} className="tabular-nums">
+      {r.diff < 0 ? "−" : ""}<Money value={Math.abs(r.diff)} /><span className="sr-only"> {STATUS_LABEL[r.status]}</span>
+    </span>
+  );
+  const bar = (
+    <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden" role="img"
+      aria-label={r.pct != null ? `${r.pct.toFixed(0)} % du budget utilisé — ${STATUS_LABEL[r.status]}` : STATUS_LABEL[r.status]}>
+      <div className="h-full rounded-full transition-all duration-500" style={{ width: `${width}%`, background: color }} />
+    </div>
+  );
   return (
-    <tr className="border-t border-[var(--border)]">
-      <td className="px-5 py-2.5">{r.name}</td>
-      <td className="px-3 py-2.5 text-right">
-        <div className="inline-flex items-center gap-1">
+    <div role="row" className="border-t border-line first:border-t-0 px-4 sm:px-5 py-3 sm:py-2.5 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_128px_112px_160px_112px] gap-x-3 gap-y-2 items-center">
+      <span role="cell" className="text-ink truncate">{r.name}</span>
+      <span role="cell" className="sm:text-right">
+        <span className="inline-flex items-center gap-1">
           <input
             key={`${r.id}-${r.budget}`}
             type="number" inputMode="decimal" step="1" min="0" placeholder="—"
@@ -160,27 +171,23 @@ function Row({ r, saving, onSave }: { r: BudgetRow; saving: boolean; onSave: (id
             aria-label={`Budget mensuel pour ${r.name}`}
             onBlur={(e) => onSave(r.id, e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-            className="no-spinner w-24 text-right border border-gray-300 rounded-lg px-2 py-1 text-sm"
+            className="no-spinner w-24 text-right border border-gray-300 rounded-lg px-2 py-1.5 text-sm tabular-nums"
           />
-          <span className="text-gray-400 text-xs">€</span>
-        </div>
+          <span className="text-muted text-xs">€</span>
+        </span>
         {saving && <span className="sr-only">Enregistrement…</span>}
-      </td>
-      <td className="px-3 py-2.5 text-right"><Money value={r.actual} /></td>
-      <td className="px-3 py-2.5 hidden md:table-cell">
-        <div className="h-2 rounded-full bg-gray-100 overflow-hidden" role="img"
-          aria-label={r.pct != null ? `${r.pct.toFixed(0)} % du budget utilisé — ${STATUS_LABEL[r.status]}` : STATUS_LABEL[r.status]}>
-          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${width}%`, background: color }} />
+      </span>
+      <span role="cell" className="hidden sm:block text-right tabular-nums"><Money value={r.actual} /></span>
+      <span role="cell" className="hidden sm:block">{bar}</span>
+      <span role="cell" className="hidden sm:block text-right">{diff}</span>
+      {/* mobile : réel, barre et écart sous la ligne */}
+      <div className="sm:hidden col-span-2 space-y-1.5">
+        {bar}
+        <div className="flex justify-between text-xs text-muted">
+          <span>Réel <span className="text-ink tabular-nums"><Money value={r.actual} /></span></span>
+          <span>{r.diff != null && r.diff < 0 ? "Dépassement " : r.diff != null ? "Reste " : ""}{diff}</span>
         </div>
-      </td>
-      <td className="px-5 py-2.5 text-right whitespace-nowrap" style={{ color: r.diff == null ? undefined : r.diff < 0 ? NEGATIVE : INK }}>
-        {r.diff == null ? <span className="text-gray-400">—</span> : (
-          <>
-            {r.diff < 0 ? "−" : ""}<Money value={Math.abs(r.diff)} />
-            <span className="sr-only"> {STATUS_LABEL[r.status]}</span>
-          </>
-        )}
-      </td>
-    </tr>
+      </div>
+    </div>
   );
 }

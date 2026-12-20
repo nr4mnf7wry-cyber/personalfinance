@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import AnalyseClient from "@/components/AnalyseClient";
 
 export default function AnalysePage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell>
         <AnalyseClient />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }

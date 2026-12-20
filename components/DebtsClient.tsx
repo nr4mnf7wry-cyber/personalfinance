@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState, Fragment } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 import { Money } from "@/components/BlurToggle";
@@ -25,6 +26,7 @@ const emptyForm = {
 };
 
 export default function DebtsClient() {
+  const confirmDialog = useConfirm();
   const [debts, setDebts] = useState<Debt[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -78,7 +80,7 @@ export default function DebtsClient() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Supprimer cette dette ? La catégorie de dépense fixe liée sera aussi supprimée (l'historique déjà saisi est conservé).")) return;
+    if (!(await confirmDialog({ title: "Supprimer cette dette ?", message: "La catégorie de dépense fixe liée sera aussi supprimée. L’historique déjà saisi est conservé.", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/debts/${id}`, { method: "DELETE" });
     refetch();
   }
@@ -134,7 +136,7 @@ export default function DebtsClient() {
       </div>
 
       <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter une dette"}
         </button>
       </div>
@@ -175,7 +177,7 @@ export default function DebtsClient() {
             <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
             <input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
           </div>
-          <button type="submit" className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
             {editingId ? "Enregistrer" : "Ajouter"}
           </button>
           <p className="text-xs text-gray-400 basis-full">
@@ -216,16 +218,16 @@ export default function DebtsClient() {
                   <td className="px-4 py-2 text-right"><Money value={d.monthlyPayment} /></td>
                   <td className="px-4 py-2 text-right font-medium">
                     <Money value={s.remainingBalance} />
-                    {prepaid > 0 && <div className="text-xs text-green">dont <Money value={prepaid} /> remboursé en avance</div>}
+                    {prepaid > 0 && <div className="text-xs text-positive">dont <Money value={prepaid} /> remboursé en avance</div>}
                   </td>
                   <td className="px-4 py-2 text-right text-gray-500"><Money value={s.totalInterest} /></td>
                   <td className="px-4 py-2 w-32">
                     {s.remainingBalance <= 0 ? (
-                      <span className="text-xs text-green font-medium">Soldée</span>
+                      <span className="text-xs text-positive font-medium">Soldée</span>
                     ) : (
                       <>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-accent" style={{ width: `${Math.min(s.progressPct, 100)}%` }} />
+                          <div className="h-full bg-accent-strong" style={{ width: `${Math.min(s.progressPct, 100)}%` }} />
                         </div>
                         <div className="text-xs text-gray-400 mt-1">{s.monthsElapsed}/{d.durationMonths} mois</div>
                       </>
@@ -234,16 +236,16 @@ export default function DebtsClient() {
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <button
                       onClick={() => { setPrepayingId(prepayingId === d.id ? null : d.id); setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" }); }}
-                      className="text-gray-400 hover:text-accent text-xs mr-2"
+                      className="text-gray-400 hover:text-accent-strong text-xs mr-2"
                     >
                       Remb. anticipé
                     </button>
-                    <button onClick={() => startEdit(d)} className="text-gray-400 hover:text-accent text-xs mr-2">✎</button>
-                    <button onClick={() => handleDelete(d.id)} className="text-gray-400 hover:text-red-500 text-xs">✕</button>
+                    <button onClick={() => startEdit(d)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
+                    <button onClick={() => handleDelete(d.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
                   </td>
                 </tr>
                 {prepayingId === d.id && (
-                  <tr className="bg-blue-50">
+                  <tr className="bg-cream">
                     <td colSpan={9} className="px-4 py-3">
                       <div className="flex flex-wrap items-end gap-3">
                         <div>
@@ -258,19 +260,19 @@ export default function DebtsClient() {
                           <label className="text-xs text-gray-500 block mb-1">Note (optionnel)</label>
                           <input value={prepayForm.note} onChange={(e) => setPrepayForm((f) => ({ ...f, note: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-40" />
                         </div>
-                        <button onClick={() => handleAddPrepayment(d.id, false)} className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+                        <button onClick={() => handleAddPrepayment(d.id, false)} className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
                           Enregistrer
                         </button>
                         <button
                           onClick={() => { setPrepayForm((f) => ({ ...f, amount: String(s.remainingBalance) })); }}
-                          className="text-xs text-accent underline"
+                          className="text-xs text-accent-strong underline"
                           title="Remplit le montant avec le solde restant dû actuel"
                         >
                           Remplir avec le solde restant ({s.remainingBalance.toFixed(0)} €)
                         </button>
                         <button
                           onClick={() => handleAddPrepayment(d.id, true)}
-                          className="text-xs bg-red-50 text-red-600 rounded-lg px-3 py-1.5"
+                          className="text-xs bg-negative-soft text-negative rounded-lg px-3 py-1.5"
                           title="Enregistre ce remboursement ET arrête la mensualité dans la saisie future"
                         >
                           Solder complètement la dette

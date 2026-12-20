@@ -10,6 +10,7 @@ import { MONTH_LABELS } from "@/lib/categories";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
 import { usePeriod } from "@/lib/usePeriod";
 import StatTile from "@/components/StatTile";
+import PageHeader from "@/components/ui/PageHeader";
 
 export default function RecurringClient() {
   const { year, month, setPeriod } = usePeriod();
@@ -22,13 +23,9 @@ export default function RecurringClient() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Charges récurrentes</h1>
-          <p className="text-sm text-gray-500">Sur les 12 mois jusqu'à {MONTH_LABELS[month - 1]} {year}</p>
-        </div>
+      <PageHeader title="Charges récurrentes" subtitle={`Sur les 12 mois jusqu'à ${MONTH_LABELS[month - 1].toLowerCase()} ${year}`}>
         <MonthYearPicker year={year} month={month} onChange={setPeriod} />
-      </div>
+      </PageHeader>
       {recurring.length > 0 && (
         <div className="grid grid-cols-2 gap-4 max-w-xl">
           <StatTile label="Par mois" value={recurringAnnual / 12} />

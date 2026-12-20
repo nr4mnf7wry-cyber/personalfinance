@@ -84,7 +84,7 @@ export default function MonthYearPicker({
                   key={m}
                   disabled={disabled}
                   onClick={() => pick(mNum)}
-                  className={`text-xs px-2 py-1.5 rounded ${active ? "bg-accent text-white" : disabled ? "text-gray-300" : "text-gray-600 hover:bg-gray-100"}`}
+                  className={`text-xs px-2 py-1.5 rounded ${active ? "bg-accent-strong text-white" : disabled ? "text-gray-400" : "text-gray-600 hover:bg-gray-100"}`}
                 >
                   {m.slice(0, 3)}
                 </button>

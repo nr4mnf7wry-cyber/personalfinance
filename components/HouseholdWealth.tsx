@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Money } from "@/components/BlurToggle";
-import { computeLoanState } from "@/lib/loan";
+import { holdings, investedCapital, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/metrics";
+import { currenciesOf, Rates } from "@/lib/rates";
+import { useRates } from "@/lib/useRates";
 
 const MODULE_LABELS: Record<string, string> = {
   entries: "saisie",
@@ -13,49 +15,14 @@ const MODULE_LABELS: Record<string, string> = {
   goals: "objectifs",
 };
 
-function computeMemberWealth(data: any) {
-  let liquid = 0;
-  if (data.balances) {
-    const valid = data.balances.filter((b: any) => b.endBalance != null);
-    const latest = [...valid].sort((a: any, b: any) => (a.year - b.year) || (a.month - b.month)).pop();
-    liquid = latest?.endBalance ?? 0;
-  }
-
-  let invested = 0;
-  if (data.transactions) {
-    // coût d'acquisition de ce qui est encore détenu (pas de cours live pour les
-    // membres du foyer, pour rester simple — donc une approximation, pas la valeur live)
-    const byTicker = new Map<string, { buyQty: number; buyAmount: number; sellQty: number }>();
-    for (const t of data.transactions) {
-      const cur = byTicker.get(t.ticker) ?? { buyQty: 0, buyAmount: 0, sellQty: 0 };
-      if (t.type === "vente") cur.sellQty += t.quantity;
-      else { cur.buyQty += t.quantity; cur.buyAmount += t.amount; }
-      byTicker.set(t.ticker, cur);
-    }
-    for (const { buyQty, buyAmount, sellQty } of byTicker.values()) {
-      const avgPrice = buyQty > 0 ? buyAmount / buyQty : 0;
-      invested += avgPrice * Math.max(buyQty - sellQty, 0);
-    }
-  }
-  if (data.privateInvestments) {
-    invested += data.privateInvestments
-      .filter((inv: any) => !inv.closedAt)
-      .reduce((s: number, inv: any) => {
-        const last = [...(inv.valuations ?? [])].sort((a: any, b: any) => a.date.localeCompare(b.date)).pop();
-        return s + (last?.estimatedValue ?? inv.amountInvested);
-      }, 0);
-  }
-
-  let debtRemaining = 0;
-  if (data.debts) {
-    debtRemaining = data.debts.reduce((s: number, d: any) => {
-      const prepaid = (d.prepayments ?? []).reduce((ps: number, p: any) => ps + p.amount, 0);
-      const state = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid);
-      return s + state.remainingBalance;
-    }, 0);
-  }
-
-  return { liquid, invested, debtRemaining, wealth: liquid + invested - debtRemaining };
+// Même méthode que pour l'utilisateur (lib/metrics), au prix d'achat : les cours en
+// direct ne sont pas récupérés pour les autres membres.
+function computeMemberWealth(data: any, rates: Rates) {
+  const liquid = data.balances ? liquidBalanceAt(data.balances, new Date())?.amount ?? 0 : 0;
+  const listed = data.transactions ? investedCapital(holdings(data.transactions), rates).total : 0;
+  const unlisted = data.privateInvestments ? privateValue(data.privateInvestments, rates) : 0;
+  const debts = data.debts ? debtRemaining(data.debts) : 0;
+  return { liquid, invested: listed + unlisted, debtRemaining: debts, wealth: netWorth({ liquid, listed, unlisted, debts }) };
 }
 
 export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
@@ -68,7 +35,9 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
       .then((d) => { setMembers(d.members ?? []); setLoading(false); });
   }, []);
 
-  const memberWealths = useMemo(() => members.map((m) => ({ ...m, wealth: computeMemberWealth(m.data) })), [members]);
+  const currencies = useMemo(() => currenciesOf(...members.flatMap((m) => [m.data?.transactions ?? [], m.data?.privateInvestments ?? []])), [members]);
+  const { rates } = useRates(currencies);
+  const memberWealths = useMemo(() => members.map((m) => ({ ...m, wealth: computeMemberWealth(m.data, rates) })), [members, rates]);
   const householdTotal = myWealth + memberWealths.reduce((s, m) => s + m.wealth.wealth, 0);
 
   if (loading || members.length === 0) return null;
@@ -78,8 +47,7 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
       <div>
         <h2 className="text-lg font-semibold">Patrimoine du foyer</h2>
         <p className="text-sm text-gray-400">
-          Uniquement ce que chaque membre a choisi de partager (réglable dans /parametres) — approximatif pour les investissements
-          cotés d'un autre membre (coût d'acquisition, pas le cours en direct).
+          Uniquement ce que chaque membre a choisi de partager (réglable dans Paramètres → Foyer). Investissements au prix d'achat pour tous les membres.
         </p>
       </div>
 
@@ -90,7 +58,7 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
 
       <div className="grid md:grid-cols-2 gap-4">
         <div className="card p-5">
-          <p className="text-sm text-gray-500">Toi</p>
+          <p className="text-sm text-gray-500">Vous</p>
           <p className="text-xl font-semibold"><Money value={myWealth} /></p>
         </div>
         {memberWealths.map((m) => (

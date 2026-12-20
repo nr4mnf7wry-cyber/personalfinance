@@ -59,7 +59,7 @@ export default function AdminDashboard() {
   }, []);
 
   if (loading) return <PageSkeleton />;
-  if (error) return <p className="text-red-600">{error}</p>;
+  if (error) return <p className="text-negative">{error}</p>;
   if (!stats) return null;
 
   return (
@@ -191,7 +191,7 @@ export default function AdminDashboard() {
                   {u.lastActivity ? new Date(u.lastActivity).toLocaleDateString("fr-FR") : "Jamais"}
                 </td>
                 <td className="px-4 py-2">
-                  <span className={`text-xs px-2 py-0.5 rounded ${u.activeLast30Days ? "bg-green-50 text-green" : "bg-gray-100 text-gray-500"}`}>
+                  <span className={`text-xs px-2 py-0.5 rounded ${u.activeLast30Days ? "bg-positive-soft text-positive" : "bg-gray-100 text-gray-500"}`}>
                     {u.activeLast30Days ? "Actif" : "Inactif"}
                   </span>
                 </td>

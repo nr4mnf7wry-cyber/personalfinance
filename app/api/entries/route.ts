@@ -56,7 +56,8 @@ const lineSchema = z.object({
   group: z.enum(["revenus", "fixes", "variables", "epargne"]),
   category: z.string().min(1),
   subCategory: z.string().nullable().optional(),
-  amount: z.number(),
+  // null = « aucune valeur saisie » : la ligne du mois est supprimée (différent de 0 €)
+  amount: z.number().nullable(),
   tags: z.array(z.string()).optional(),
   // si présent, alimente/complète une transaction d'investissement
   investment: z
@@ -97,9 +98,20 @@ export async function POST(req: Request) {
   for (const line of lines) {
     let transactionId: string | undefined;
     const catInfo = categoryFlags.get(`${line.group}:${line.category}`);
+    const key = { userId, year, month, group: line.group, category: line.category, subCategory: line.subCategory ?? "" };
 
-    // Catégorie marquée "Investissement" -> crée/complète une transaction liée
-    if (catInfo?.isInvestment && line.investment) {
+    if (line.amount === null) {
+      await prisma.monthEntry.deleteMany({ where: { ...key, transactionId: null } });
+      continue;
+    }
+    const amount = line.amount;
+
+    // Catégorie marquée "Investissement" -> crée une transaction liée, UNE seule fois
+    // (l'enregistrement automatique renvoie la ligne à chaque modification)
+    const existing = catInfo?.isInvestment && line.investment
+      ? await prisma.monthEntry.findUnique({ where: { userId_year_month_group_category_subCategory: key } })
+      : null;
+    if (catInfo?.isInvestment && line.investment && !existing?.transactionId) {
       const tx = await prisma.transaction.create({
         data: {
           userId,
@@ -109,7 +121,7 @@ export async function POST(req: Request) {
           quantity: line.investment.quantity,
           unitPrice: line.investment.unitPrice,
           currency: line.investment.currency ?? "EUR",
-          amount: line.amount,
+          amount,
           sector: line.investment.sector,
         },
       });
@@ -127,7 +139,7 @@ export async function POST(req: Request) {
           subCategory: line.subCategory ?? "",
         },
       },
-      update: { amount: line.amount, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}) },
+      update: { amount, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}) },
       create: {
         userId,
         year,
@@ -135,7 +147,7 @@ export async function POST(req: Request) {
         group: line.group,
         category: line.category,
         subCategory: line.subCategory ?? "",
-        amount: line.amount,
+        amount,
         tags: line.tags ?? [],
         ...(transactionId ? { transactionId } : {}),
       },

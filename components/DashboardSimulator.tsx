@@ -65,9 +65,9 @@ export default function DashboardSimulator() {
 
   return (
     <div className="space-y-8">
-      <h2 className="text-lg font-semibold">Simulateur de trajectoire patrimoniale</h2>
+      
 
-      <div className="card p-5 grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="card p-5 grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-4 gap-4">
         <div>
           <label className="text-xs text-gray-500 block mb-1">Actifs de départ (liquidités + investissements, hors dettes)</label>
           <input
@@ -102,7 +102,7 @@ export default function DashboardSimulator() {
               <button
                 key={y}
                 onClick={() => setYears(y)}
-                className={`flex-1 px-2 py-2 ${years === y ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+                className={`flex-1 min-w-0 px-1 py-2 whitespace-nowrap ${years === y ? "bg-ink text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
               >
                 {y} ans
               </button>
@@ -111,10 +111,10 @@ export default function DashboardSimulator() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-5">
           <p className="text-sm text-gray-500">Scénario prudent ({Math.max(returnRate - 3, 0)}%/an)</p>
-          <p className="text-xl font-semibold text-gray-600"><Money value={finalPrudent} /></p>
+          <p className="text-xl font-semibold text-gray-600 tabular-nums"><Money value={finalPrudent} /></p>
         </div>
         <div className="card p-5 border-accent/40">
           <p className="text-sm text-gray-500">Scénario réaliste ({returnRate}%/an)</p>

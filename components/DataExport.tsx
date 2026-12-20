@@ -34,7 +34,7 @@ export default function DataExport() {
         <button className={btn} disabled={busy} onClick={() => run("soldes")}>Soldes de compte</button>
         <button className={btn} disabled={busy} onClick={() => run("investissements")}>Transactions boursières</button>
       </div>
-      {error && <p role="alert" className="text-sm text-[#9B3B3B]">{error}</p>}
+      {error && <p role="alert" className="text-sm text-negative">{error}</p>}
     </section>
   );
 }

@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import DebtsClient from "@/components/DebtsClient";
 
 export default function PatrimoineDettesPage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell title="Dettes" subtitle="Capital restant dû, échéancier et remboursements anticipés">
         <DebtsClient />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }

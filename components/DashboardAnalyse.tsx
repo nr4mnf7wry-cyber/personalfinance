@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
+import { usePeriod } from "@/lib/usePeriod";
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -11,7 +12,7 @@ import {
 import Link from "next/link";
 import StatTile from "@/components/StatTile";
 import { Money } from "@/components/BlurToggle";
-import { MONTH_LABELS, GROUP_COLORS } from "@/lib/categories";
+import { MONTH_LABELS, MONTH_SHORT, GROUP_COLORS } from "@/lib/categories";
 import {
   Entry, computeMonthTotals, topExpenses, expensesByCategory, yoyByCategory,
   movingAverage, ytdCumulative, yearTotals, capToCurrentMonth, Balance, sum,
@@ -37,17 +38,22 @@ const RATIO_DEFS: { key: keyof ReturnType<typeof computeRatios>; label: string; 
 ];
 
 const JUDGMENT_STYLE: Record<string, { label: string; className: string }> = {
-  good: { label: "Sain", className: "bg-green-50 text-green" },
-  neutral: { label: "Correct", className: "bg-[#F5F0E6] text-accent" },
-  warning: { label: "À surveiller", className: "bg-red-50 text-red" },
+  good: { label: "Sain", className: "bg-positive-soft text-positive" },
+  neutral: { label: "Correct", className: "bg-cream text-accent-strong" },
+  warning: { label: "À surveiller", className: "bg-negative-soft text-negative" },
 };
 
 export default function DashboardAnalyse() {
   // Données et calculs : source unique partagée avec les autres pages
   const { loading, error, refresh, entries, categories, transactions, rates, monthTotals } = useWealthSnapshot();
 
-  const [selYear, setSelYear] = useState(CURRENT_YEAR);
-  const [selMonth, setSelMonth] = useState<number | "all">(CURRENT_MONTH);
+  // Année / mois : période partagée avec les autres pages ; « toute l'année » reste local
+  const period = usePeriod();
+  const selYear = period.year;
+  const [wholeYear, setWholeYear] = useState(false);
+  const selMonth: number | "all" = wholeYear ? "all" : period.month;
+  const setSelYear = (y: number) => period.setPeriod(y, period.month);
+  const setSelMonth = (m: number | "all") => { if (m === "all") setWholeYear(true); else { setWholeYear(false); period.setPeriod(period.year, m); } };
   const [selCategory, setSelCategory] = useState<string>("all");
   const [selTag, setSelTag] = useState<string>("all");
   const [selParentGroup, setSelParentGroup] = useState<string>("all");
@@ -98,11 +104,19 @@ export default function DashboardAnalyse() {
   // Vue annuelle
   const yearMonths = useMemo(() => monthTotals.filter((t) => t.year === selYear).sort((a, b) => a.month - b.month), [monthTotals, selYear]);
   const yearSummary = useMemo(() => yearTotals(monthTotals, selYear), [monthTotals, selYear]);
-  const avgSavingsRateYear = yearMonths.length ? sum(yearMonths.map((t) => t.savingsRate)) / yearMonths.length : 0;
+  const avgSavingsRateYear = yearSummary.savingsRate ?? 0;
   const savingsRateSeries = useMemo(() => {
-    const rates = yearMonths.map((t) => t.savingsRate);
-    const ma = movingAverage(rates, 3);
-    return yearMonths.map((t, i) => ({ label: MONTH_LABELS[t.month - 1].slice(0, 3), rate: Number(t.savingsRate.toFixed(1)), ma3: Number(ma[i].toFixed(1)) }));
+    // moyenne mobile calculée sur les mois connus uniquement ; mois sans soldes = trou
+    const known = yearMonths.filter((t) => t.savingsRate != null);
+    const ma = movingAverage(known.map((t) => t.savingsRate as number), 3);
+    return yearMonths.map((t) => {
+      const k = known.indexOf(t);
+      return {
+        label: MONTH_SHORT[t.month - 1],
+        rate: t.savingsRate != null ? Number(t.savingsRate.toFixed(1)) : null,
+        ma3: k >= 0 ? Number(ma[k].toFixed(1)) : null,
+      };
+    });
   }, [yearMonths]);
   const ytdCurrent = useMemo(() => ytdCumulative(monthTotals, selYear, "epargne"), [monthTotals, selYear]);
   const ytdPrevious = useMemo(() => ytdCumulative(monthTotals, selYear - 1, "epargne"), [monthTotals, selYear]);
@@ -117,7 +131,7 @@ export default function DashboardAnalyse() {
     if (selCategory === "all") return [];
     return monthTotals.map((t) => {
       const amt = entries.filter((e) => e.year === t.year && e.month === t.month && e.category === selCategory).reduce((s, e) => s + e.amount, 0);
-      return { label: `${MONTH_LABELS[t.month - 1].slice(0, 3)} ${t.year}`, montant: amt };
+      return { label: `${MONTH_SHORT[t.month - 1]} ${t.year}`, montant: amt };
     });
   }, [monthTotals, entries, selCategory]);
   const categoryThisPeriod = useMemo(() => {
@@ -140,7 +154,7 @@ export default function DashboardAnalyse() {
     if (selTag === "all") return [];
     return monthTotals.map((t) => {
       const amt = entries.filter((e) => e.year === t.year && e.month === t.month && (e.tags ?? []).includes(selTag)).reduce((s, e) => s + e.amount, 0);
-      return { label: `${MONTH_LABELS[t.month - 1].slice(0, 3)} ${t.year}`, montant: amt };
+      return { label: `${MONTH_SHORT[t.month - 1]} ${t.year}`, montant: amt };
     });
   }, [monthTotals, entries, selTag]);
   const tagThisPeriod = useMemo(() => {
@@ -165,7 +179,7 @@ export default function DashboardAnalyse() {
     if (selParentGroup === "all") return [];
     return monthTotals.map((t) => {
       const amt = entries.filter((e) => e.year === t.year && e.month === t.month && categoriesInParentGroup.includes(e.category)).reduce((s, e) => s + e.amount, 0);
-      return { label: `${MONTH_LABELS[t.month - 1].slice(0, 3)} ${t.year}`, montant: amt };
+      return { label: `${MONTH_SHORT[t.month - 1]} ${t.year}`, montant: amt };
     });
   }, [monthTotals, entries, selParentGroup, categoriesInParentGroup]);
   const parentGroupThisPeriod = useMemo(() => {
@@ -237,7 +251,7 @@ export default function DashboardAnalyse() {
   if (loading) return <PageSkeleton />;
   if (error) return <ErrorState message={error} onRetry={refresh} />;
   if (entries.length === 0) {
-    return <p className="text-gray-500">Aucune donnée pour le moment. Commence par une <Link href="/input" className="text-accent">saisie mensuelle</Link>.</p>;
+    return <p className="text-gray-500">Aucune donnée pour le moment. Commence par une <Link href="/input" className="text-accent-strong">saisie mensuelle</Link>.</p>;
   }
 
   return (
@@ -245,25 +259,25 @@ export default function DashboardAnalyse() {
       {/* Filtres */}
       <div className="flex flex-wrap gap-3 items-center card p-4">
         <span className="text-sm text-gray-400">Filtrer :</span>
-        <select value={selYear} onChange={(e) => setSelYear(Number(e.target.value))} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        <select aria-label="Année" value={selYear} onChange={(e) => setSelYear(Number(e.target.value))} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
-        <select value={selMonth} onChange={(e) => setSelMonth(e.target.value === ALL_MONTHS ? ALL_MONTHS : Number(e.target.value))} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        <select aria-label="Mois" value={selMonth} onChange={(e) => setSelMonth(e.target.value === ALL_MONTHS ? ALL_MONTHS : Number(e.target.value))} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
           <option value={ALL_MONTHS}>Toute l'année</option>
           {monthOptions.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
         </select>
-        <select value={selCategory} onChange={(e) => setSelCategory(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        <select aria-label="Catégorie" value={selCategory} onChange={(e) => setSelCategory(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
           <option value="all">Toutes catégories</option>
           {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         {tagOptions.length > 0 && (
-          <select value={selTag} onChange={(e) => setSelTag(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <select aria-label="Tag" value={selTag} onChange={(e) => setSelTag(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
             <option value="all">Tous les tags</option>
             {tagOptions.map((t) => <option key={t} value={t}>#{t}</option>)}
           </select>
         )}
         {parentGroupOptions.length > 0 && (
-          <select value={selParentGroup} onChange={(e) => setSelParentGroup(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <select aria-label="Regroupement" value={selParentGroup} onChange={(e) => setSelParentGroup(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
             <option value="all">Tous les regroupements</option>
             {parentGroupOptions.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
@@ -278,7 +292,7 @@ export default function DashboardAnalyse() {
             <StatTile label={isWholeYear ? `${selYear}` : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear}`} value={categoryThisPeriod} />
             <StatTile label={isWholeYear ? `${selYear - 1}` : "Même mois, année précédente"} value={categoryLastPeriod} />
           </div>
-          <div className="card p-4">
+          <div className="card p-4 overflow-hidden">
             <p className="text-sm text-gray-500 mb-2">Évolution de "{selCategory}" dans le temps</p>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={categoryTrend}>
@@ -299,7 +313,7 @@ export default function DashboardAnalyse() {
           <h2 className="text-lg font-semibold">Focus — #{selTag}</h2>
           <StatTile label={isWholeYear ? `Total ${selYear}` : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear}`} value={tagThisPeriod} />
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Évolution de "#{selTag}" dans le temps</p>
               <ResponsiveContainer width="100%" height={220}>
                 <LineChart data={tagTrend}>
@@ -311,7 +325,7 @@ export default function DashboardAnalyse() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Répartition par catégorie</p>
               <ul className="space-y-2">
                 {tagBreakdown.map((r) => (
@@ -333,7 +347,7 @@ export default function DashboardAnalyse() {
           <h2 className="text-lg font-semibold">Focus — {selParentGroup} ({categoriesInParentGroup.join(", ")})</h2>
           <StatTile label={isWholeYear ? `Total ${selYear}` : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear}`} value={parentGroupThisPeriod} />
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Évolution de "{selParentGroup}" dans le temps</p>
               <ResponsiveContainer width="100%" height={220}>
                 <LineChart data={parentGroupTrend}>
@@ -345,7 +359,7 @@ export default function DashboardAnalyse() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Répartition par catégorie</p>
               <ul className="space-y-2">
                 {parentGroupBreakdown.map((r) => (
@@ -374,18 +388,33 @@ export default function DashboardAnalyse() {
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">{MONTH_LABELS[(selMonth as number) - 1]} {selYear}</h2>
             <div className="grid md:grid-cols-2 gap-6">
-              <div className="card p-4">
+              <div className="card p-4 overflow-hidden">
                 <p className="text-sm text-gray-500 mb-2">Répartition des dépenses</p>
-                <ResponsiveContainer width="100%" height={280}>
+                <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
-                    <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={60} outerRadius={100} label={({ name, percent }) => percent > 0.06 ? name : ""} labelLine={false}>
+                    <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} stroke="#fff" strokeWidth={1}>
                       {donutData.map((_, i) => <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />)}
                     </Pie>
                     <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
                   </PieChart>
                 </ResponsiveContainer>
+                {/* Légende lisible (et accessible) plutôt que des étiquettes autour de l'anneau */}
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {(() => {
+                    const total = donutData.reduce((x, d) => x + d.value, 0);
+                    return donutData.map((d, i) => (
+                      <li key={d.name} className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length] }} />
+                          <span className="truncate text-gray-700">{d.name}</span>
+                        </span>
+                        <span className="tabular-nums text-muted whitespace-nowrap"><Money value={d.value} /> · {total > 0 ? ((d.value / total) * 100).toFixed(0) : 0} %</span>
+                      </li>
+                    ));
+                  })()}
+                </ul>
               </div>
-              <div className="card p-4">
+              <div className="card p-4 overflow-hidden">
                 <p className="text-sm text-gray-500 mb-2">Top 5 postes de dépense</p>
                 <ul className="space-y-2">
                   {top5.map((e, i) => (
@@ -402,7 +431,7 @@ export default function DashboardAnalyse() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">Comparaison année sur année — {MONTH_LABELS[(selMonth as number) - 1]}</h2>
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               {yoyData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={Math.max(280, yoyData.length * 36)}>
                   <BarChart data={yoyData} layout="vertical" margin={{ left: 10 }} barGap={4}>
@@ -432,7 +461,7 @@ export default function DashboardAnalyse() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">Évolution mensuelle — {selYear}</h2>
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Taux d'épargne (%) — moyenne mobile 3 mois</p>
               <ResponsiveContainer width="100%" height={240}>
                 <LineChart data={savingsRateSeries}>
@@ -450,7 +479,7 @@ export default function DashboardAnalyse() {
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">Cumul d'épargne — {selYear} vs {selYear - 1}</h2>
             <p className="text-xs text-gray-400 -mt-3">Épargne réelle cumulée depuis janvier</p>
-            <div className="card p-4">
+            <div className="card p-4 overflow-hidden">
               <ResponsiveContainer width="100%" height={260}>
                 <LineChart data={ytdCombined}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
@@ -499,15 +528,15 @@ export default function DashboardAnalyse() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 gap-4">
           {RATIO_DEFS.map((r) => {
             const value = ratios[r.key];
             const judgment = r.isPct ? judgeRatio(r.key, value) : null;
             const prevValue = prevYearRatios ? prevYearRatios[r.key] : null;
-            const delta = prevValue != null ? value - prevValue : null;
+            const delta = prevValue != null && value != null ? value - prevValue : null;
             const deltaFavorable = delta != null ? (r.higherIsBetter ? delta >= 0 : delta <= 0) : null;
             return (
-              <div key={r.key} className="card p-4">
+              <div key={r.key} className="card p-4 overflow-hidden">
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-gray-500">{r.label}</p>
                   {judgment && (
@@ -517,10 +546,11 @@ export default function DashboardAnalyse() {
                   )}
                 </div>
                 <p className="text-xl font-semibold mt-1">
-                  {r.isPct ? `${value.toFixed(1)}%` : <Money value={value} />}
+                  {value == null ? <span className="text-gray-400">—</span> : r.isPct ? `${value.toFixed(1)}%` : <Money value={value} />}
                 </p>
+                {value == null && <p className="text-xs text-gray-500 mt-1">Soldes de compte manquants sur la période</p>}
                 {delta != null && Math.abs(delta) > 0.05 && (
-                  <p className={`text-xs mt-1 ${deltaFavorable ? "text-green" : "text-red"}`}>
+                  <p className={`text-xs mt-1 ${deltaFavorable ? "text-positive" : "text-negative"}`}>
                     {delta >= 0 ? "↑" : "↓"} {r.isPct ? `${Math.abs(delta).toFixed(1)} pt` : <Money value={Math.abs(delta)} />} vs {isWholeYear ? selYear - 1 : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear - 1}`}
                   </p>
                 )}

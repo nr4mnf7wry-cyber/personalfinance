@@ -4,13 +4,15 @@ export type Insight = { text: string; tone: "positive" | "negative" | "neutral" 
 
 // Compare la moyenne du taux d'épargne sur les 3 derniers mois vs les 3 précédents
 export function savingsRateTrendInsight(monthTotals: MonthTotals[]): Insight | null {
-  if (monthTotals.length < 4) return null;
-  const last3 = monthTotals.slice(-3);
-  const prev3 = monthTotals.slice(-6, -3);
+  // uniquement les mois dont l'épargne est connue (soldes renseignés)
+  const known = monthTotals.filter((t) => t.savingsRate != null);
+  if (known.length < 4) return null;
+  const last3 = known.slice(-3);
+  const prev3 = known.slice(-6, -3);
   if (prev3.length === 0) return null;
 
-  const avgLast3 = sum(last3.map((t) => t.savingsRate)) / last3.length;
-  const avgPrev3 = sum(prev3.map((t) => t.savingsRate)) / prev3.length;
+  const avgLast3 = sum(last3.map((t) => t.savingsRate as number)) / last3.length;
+  const avgPrev3 = sum(prev3.map((t) => t.savingsRate as number)) / prev3.length;
   const delta = avgLast3 - avgPrev3;
 
   if (Math.abs(delta) < 1) {

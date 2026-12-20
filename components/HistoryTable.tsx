@@ -1,7 +1,8 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useMemo, useState } from "react";
-import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/categories";
+import { GROUP_LABELS, Group, MONTH_LABELS, MONTH_SHORT } from "@/lib/categories";
 import { Money } from "@/components/BlurToggle";
 
 type Entry = { year: number; month: number; group: string; category: string; amount: number };
@@ -31,6 +32,7 @@ export default function HistoryTable({
   onReorder?: ReorderFn;
   onDeleteAll?: DeleteAllFn;
 }) {
+  const confirmDialog = useConfirm();
   const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
 
   // Construit la liste triée des mois présents
@@ -90,10 +92,10 @@ export default function HistoryTable({
         <div className="flex justify-end">
           {confirmingDeleteAll ? (
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-red-600">Supprimer tout l'historique ? Irréversible.</span>
+              <span className="text-negative">Supprimer tout l'historique ? Irréversible.</span>
               <button
                 onClick={() => { onDeleteAll(); setConfirmingDeleteAll(false); }}
-                className="bg-red-600 text-white rounded-lg px-3 py-1"
+                className="bg-negative text-white rounded-lg px-3 py-1"
               >
                 Confirmer
               </button>
@@ -104,7 +106,7 @@ export default function HistoryTable({
           ) : (
             <button
               onClick={() => setConfirmingDeleteAll(true)}
-              className="text-xs text-red-500 hover:text-red-700"
+              className="text-xs text-negative hover:text-negative"
             >
               🗑 Supprimer tout l'historique
             </button>
@@ -121,7 +123,7 @@ export default function HistoryTable({
               <th className="text-left px-4 py-2 whitespace-nowrap">Groupe</th>
               {months.map((m) => (
                 <th key={`${m.year}-${m.month}`} className="text-right px-4 py-2 whitespace-nowrap">
-                  {MONTH_LABELS[m.month - 1].slice(0, 3)} {m.year}
+                  {MONTH_SHORT[m.month - 1]} {m.year}
                 </th>
               ))}
             </tr>
@@ -145,21 +147,21 @@ export default function HistoryTable({
                             <button
                               disabled={isFirstInGroup}
                               onClick={() => onReorder(cat.id, "up")}
-                              className="text-gray-300 hover:text-gray-600 disabled:opacity-20 disabled:hover:text-gray-300 text-xs"
+                              className="text-gray-400 hover:text-gray-600 disabled:opacity-20 disabled:hover:text-gray-400 text-xs"
                               title="Monter"
                             >▲</button>
                             <button
                               disabled={isLastInGroup}
                               onClick={() => onReorder(cat.id, "down")}
-                              className="text-gray-300 hover:text-gray-600 disabled:opacity-20 disabled:hover:text-gray-300 text-xs"
+                              className="text-gray-400 hover:text-gray-600 disabled:opacity-20 disabled:hover:text-gray-400 text-xs"
                               title="Descendre"
                             >▼</button>
                           </>
                         )}
                         {onDeleteRow && (
                           <button
-                            onClick={() => { if (confirm(`Supprimer toute la ligne "${category}" (tous les mois) ?`)) onDeleteRow(group, category); }}
-                            className="text-gray-300 hover:text-red-500 text-xs ml-1"
+                            onClick={async () => { if (await confirmDialog({ title: `Supprimer la ligne « ${category} » ?`, message: "Les montants de tous les mois pour cette catégorie seront supprimés.", confirmLabel: "Supprimer", danger: true })) onDeleteRow(group, category); }}
+                            className="text-gray-400 hover:text-negative text-xs ml-1"
                             title="Supprimer cette ligne"
                           >✕</button>
                         )}
@@ -209,7 +211,7 @@ function EditableCell({ value, editable, onSave }: { value: number | null; edita
   if (!editable) {
     return (
       <div className="px-4 py-2 text-gray-800">
-        {value !== null ? <Money value={value} /> : <span className="text-gray-300">—</span>}
+        {value !== null ? <Money value={value} /> : <span className="text-gray-400">—</span>}
       </div>
     );
   }
@@ -236,10 +238,10 @@ function EditableCell({ value, editable, onSave }: { value: number | null; edita
   return (
     <button
       onClick={() => { setDraft(value?.toString() ?? "0"); setEditing(true); }}
-      className="w-full text-right px-4 py-2 text-gray-800 hover:bg-blue-50 cursor-text"
+      className="w-full text-right px-4 py-2 text-gray-800 hover:bg-cream cursor-text"
       title="Cliquer pour modifier"
     >
-      {value !== null ? <Money value={value} /> : <span className="text-gray-300">—</span>}
+      {value !== null ? <Money value={value} /> : <span className="text-gray-400">—</span>}
     </button>
   );
 }

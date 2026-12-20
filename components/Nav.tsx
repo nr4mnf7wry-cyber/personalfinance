@@ -49,13 +49,23 @@ const SAISIE: Section = {
   ],
 };
 
+const SETTINGS: Section = {
+  href: "/parametres", label: "Paramètres",
+  tabs: [
+    { href: "/parametres", label: "Général" },
+    { href: "/parametres/categories", label: "Catégories" },
+    { href: "/parametres/foyer", label: "Foyer" },
+    { href: "/parametres/export", label: "Export" },
+  ],
+};
+
 const inSection = (path: string, href: string) => path === href || path.startsWith(href + "/");
 
 export default function Nav() {
   const pathname = usePathname() ?? "";
   const [isAdmin, setIsAdmin] = useState(false);
   const onSaisie = inSection(pathname, "/input");
-  const active = onSaisie ? SAISIE : SECTIONS.find((s) => inSection(pathname, s.href));
+  const active = onSaisie ? SAISIE : inSection(pathname, "/parametres") ? SETTINGS : SECTIONS.find((s) => inSection(pathname, s.href));
 
   useEffect(() => {
     fetch("/api/admin/is-admin").then((r) => r.json()).then((d) => setIsAdmin(!!d.isAdmin)).catch(() => {});
@@ -65,11 +75,12 @@ export default function Nav() {
     <header className="bg-white shadow-[0_1px_3px_rgba(18,35,63,0.06)] relative z-10">
       <nav aria-label="Navigation principale" className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
         <div className="flex items-center gap-6 min-w-0">
-          <Link href="/dashboard" className="font-semibold hidden md:flex items-center gap-2 tracking-tight shrink-0">
-            <span className="w-2 h-2 rounded-full bg-accent inline-block" aria-hidden="true" />
-            Budget & Patrimoine
+          <Link href="/dashboard" className="font-semibold flex items-center gap-2 tracking-tight shrink-0">
+            <span className="w-2 h-2 rounded-full bg-accent-strong inline-block" aria-hidden="true" />
+            <span className="hidden min-[420px]:inline sm:hidden lg:inline">Budget & Patrimoine</span>
+            <span className="min-[420px]:hidden sm:inline lg:hidden">B&P</span>
           </Link>
-          <ul className="flex gap-4 sm:gap-6 overflow-x-auto no-scrollbar">
+          <ul className="hidden sm:flex gap-6">
             {SECTIONS.map((s) => {
               const isActive = !onSaisie && inSection(pathname, s.href);
               return (
@@ -94,8 +105,8 @@ export default function Nav() {
           <Link
             href="/input"
             className={clsx(
-              "text-sm px-3 py-1.5 rounded-lg border font-medium flex items-center gap-1.5 transition-colors",
-              onSaisie ? "bg-accent text-white border-accent" : "border-accent text-accent hover:bg-[#F5F0E6]"
+              "text-sm px-3 py-1.5 min-h-[36px] rounded-lg border font-medium flex items-center gap-1.5 transition-colors",
+              onSaisie ? "bg-accent-strong text-white border-accent" : "border-accent text-accent-strong hover:bg-cream"
             )}
           >
             <span aria-hidden="true">+</span> Saisie
@@ -132,8 +143,34 @@ export default function Nav() {
         </div>
       )}
       <RatesNotice />
+
+      {/* Mobile : sections dans une barre d'onglets en bas d'écran (zone du pouce) */}
+      <nav aria-label="Sections" className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line pb-[env(safe-area-inset-bottom)]">
+        <ul className="grid grid-cols-4">
+          {SECTIONS.map((s) => {
+            const isActive = !onSaisie && inSection(pathname, s.href);
+            return (
+              <li key={s.href}>
+                <Link href={s.href} aria-current={isActive ? "page" : undefined}
+                  className={clsx("flex flex-col items-center gap-0.5 py-2 text-[11px] min-h-[56px] justify-center", isActive ? "text-ink font-medium" : "text-muted")}>
+                  <SectionIcon href={s.href} active={isActive} />
+                  {s.label === "Vue d'ensemble" ? "Accueil" : s.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </header>
   );
+}
+
+function SectionIcon({ href, active }: { href: string; active: boolean }) {
+  const p = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: active ? "#a8823c" : "currentColor", strokeWidth: 1.8, "aria-hidden": true } as const;
+  if (href === "/dashboard") return <svg {...p}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></svg>;
+  if (href === "/budget") return <svg {...p}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14.5h2" /></svg>;
+  if (href === "/patrimoine") return <svg {...p}><path d="M4 20V10l8-6 8 6v10" /><path d="M9 20v-6h6v6" /></svg>;
+  return <svg {...p}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" fill="currentColor" /></svg>;
 }
 
 function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
@@ -163,6 +200,9 @@ function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
       {open && (
         <div role="menu" className="absolute right-0 top-full mt-2 z-20 card bg-white shadow-lg py-1 min-w-[180px]">
           <Link role="menuitem" href="/parametres" className={item} onClick={() => setOpen(false)}>Paramètres</Link>
+          <Link role="menuitem" href="/parametres/categories" className={item} onClick={() => setOpen(false)}>Catégories</Link>
+          <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>Foyer</Link>
+          <Link role="menuitem" href="/parametres/export" className={item} onClick={() => setOpen(false)}>Export</Link>
           {isAdmin && <Link role="menuitem" href="/admin" className={item} onClick={() => setOpen(false)}>Admin</Link>}
           <div className="my-1 border-t border-[var(--border)]" />
           <button role="menuitem" className={item} onClick={() => signOut({ callbackUrl: "/login" })}>Déconnexion</button>

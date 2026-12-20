@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 import { Money } from "@/components/BlurToggle";
@@ -38,6 +39,7 @@ export default function AccountsClient({
   monthTotals: MonthTotals[];
   onRefresh: () => void;
 }) {
+  const confirmDialog = useConfirm();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -132,7 +134,7 @@ export default function AccountsClient({
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Supprimer ce compte ?")) return;
+    if (!(await confirmDialog({ title: "Supprimer ce compte ?", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/accounts/${id}`, { method: "DELETE" });
     refetch();
   }
@@ -196,22 +198,6 @@ export default function AccountsClient({
 
   return (
     <div className="space-y-10">
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Solde total (tous comptes)</p>
-          <p className="text-2xl font-semibold"><Money value={totalBalance} /></p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Nombre de comptes</p>
-          <p className="text-2xl font-semibold">{accounts.length}</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-sm text-gray-500">Montant à allouer</p>
-          <p className="text-2xl font-semibold"><Money value={montantAAllouer} /></p>
-          <p className="text-xs text-gray-400 mt-1">Revenus de {MONTH_LABELS[refMonth - 1]} {refYear} — base pour préparer {MONTH_LABELS[targetMonth - 1]} {targetYear}</p>
-        </div>
-      </div>
-
       {/* Répartition du mois */}
       {accounts.length > 0 && (
         <section className="space-y-3">
@@ -234,7 +220,7 @@ export default function AccountsClient({
                 </tr>
               </thead>
               <tbody>
-                <tr className="bg-[#F5F0E6]/60">
+                <tr className="bg-cream/60">
                   <td className="px-4 py-2 font-medium" colSpan={3}>Montant à allouer</td>
                   <td className="px-4 py-2 text-right font-medium"><Money value={montantAAllouer} /></td>
                 </tr>
@@ -252,7 +238,7 @@ export default function AccountsClient({
                         className="border border-gray-300 rounded-lg px-2 py-1 w-28 text-right tabular-nums"
                       />
                     </td>
-                    <td className={`px-4 py-2 text-right tabular-nums ${after < 0 ? "text-red" : "text-gray-600"}`}>
+                    <td className={`px-4 py-2 text-right tabular-nums ${after < 0 ? "text-negative" : "text-gray-600"}`}>
                       <Money value={after} />
                     </td>
                   </tr>
@@ -261,7 +247,7 @@ export default function AccountsClient({
               <tfoot>
                 <tr className="font-medium">
                   <td className="px-4 py-2" colSpan={3}>Solde non affecté</td>
-                  <td className={`px-4 py-2 text-right ${Math.abs(soldeFinal) < 1 ? "text-green" : soldeFinal < 0 ? "text-red" : "text-amber-600"}`}>
+                  <td className={`px-4 py-2 text-right ${Math.abs(soldeFinal) < 1 ? "text-positive" : soldeFinal < 0 ? "text-negative" : "text-warning"}`}>
                     <Money value={soldeFinal} />
                   </td>
                 </tr>
@@ -269,7 +255,7 @@ export default function AccountsClient({
             </table>
           </div>
           <div className="flex justify-end">
-            <button onClick={handleConfirmRepartition} className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium">
+            <button onClick={handleConfirmRepartition} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
               Enregistrer la répartition
             </button>
           </div>
@@ -277,7 +263,7 @@ export default function AccountsClient({
       )}
 
       <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un compte"}
         </button>
       </div>
@@ -297,7 +283,7 @@ export default function AccountsClient({
               <label className="text-xs text-gray-500 block mb-1">Budget manuel (si aucune catégorie cochée)</label>
               <input type="number" step="0.01" placeholder="ex: 200" value={form.monthlyBudget} onChange={(e) => setForm((f) => ({ ...f, monthlyBudget: e.target.value }))} className="no-spinner border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-32 text-right" />
             </div>
-            <button type="submit" className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">
+            <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">
               {editingId ? "Enregistrer" : "Ajouter"}
             </button>
           </div>
@@ -343,8 +329,8 @@ export default function AccountsClient({
                   />
                 </td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">
-                  <button onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent text-xs mr-2">✎</button>
-                  <button onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-red-500 text-xs">✕</button>
+                  <button onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
+                  <button onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
                 </td>
               </tr>
             ))}

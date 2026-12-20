@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { Money } from "@/components/BlurToggle";
 
@@ -8,6 +9,7 @@ type Goal = { id: string; name: string; targetAmount: number; targetDate: string
 const emptyForm = { name: "", targetAmount: "", targetDate: "" };
 
 export default function GoalsSection({ currentWealth, avgMonthlySavings }: { currentWealth: number; avgMonthlySavings: number }) {
+  const confirmDialog = useConfirm();
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -32,7 +34,7 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Supprimer cet objectif ?")) return;
+    if (!(await confirmDialog({ title: "Supprimer cet objectif ?", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/goals/${id}`, { method: "DELETE" });
     refetch();
   }
@@ -54,7 +56,7 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Objectifs</h2>
-        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium">
+        <button onClick={() => setShowForm((s) => !s)} className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un objectif"}
         </button>
       </div>
@@ -74,7 +76,7 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
             <label className="text-xs text-gray-500 block mb-1">Échéance (optionnel)</label>
             <input type="date" value={form.targetDate} onChange={(e) => setForm((f) => ({ ...f, targetDate: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm" />
           </div>
-          <button type="submit" className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
+          <button type="submit" className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium">Ajouter</button>
         </form>
       )}
 
@@ -94,10 +96,10 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
                       <Money value={currentWealth} /> / <Money value={g.targetAmount} />
                     </p>
                   </div>
-                  <button onClick={() => handleDelete(g.id)} className="text-gray-300 hover:text-red-500 text-sm">✕</button>
+                  <button onClick={() => handleDelete(g.id)} className="text-gray-400 hover:text-negative text-sm">✕</button>
                 </div>
                 <div className="h-2 bg-gray-100 rounded-full overflow-hidden mt-3">
-                  <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+                  <div className="h-full bg-accent-strong" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="text-xs text-gray-400 mt-2">
                   {proj.reached

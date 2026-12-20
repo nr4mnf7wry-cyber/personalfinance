@@ -1,7 +1,10 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useRates } from "@/lib/useRates";
+import { usePrices } from "@/lib/usePrices";
 import { currenciesOf, rateOf } from "@/lib/rates";
+import { holdings, investedCapital, marketValue } from "@/lib/metrics";
 import { useEffect, useMemo, useState } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 import {
@@ -30,8 +33,8 @@ const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 const emptyForm = { date: new Date().toISOString().slice(0, 10), ticker: "", label: "", type: "achat" as "achat" | "vente", quantity: "", unitPrice: "", currency: "EUR", sector: "" };
 
 export default function InvestmentsClient() {
+  const confirmDialog = useConfirm();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [prices, setPrices] = useState<Record<string, { price: number; changePercent: number } | { error: string } | null>>({});
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,7 +69,7 @@ export default function InvestmentsClient() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Supprimer cette transaction ?")) return;
+    if (!(await confirmDialog({ title: "Supprimer cette transaction ?", confirmLabel: "Supprimer", danger: true }))) return;
     await fetch(`/api/investments/${id}`, { method: "DELETE" });
     refetchTransactions();
   }
@@ -134,33 +137,25 @@ export default function InvestmentsClient() {
   // Taux de change : source partagée, jamais de 1 par défaut silencieux
   const { rates } = useRates(useMemo(() => currenciesOf(positions), [positions]));
 
-  // Cours actuels (uniquement utile si on détient encore des titres)
-  useEffect(() => {
-    positions.filter((p) => p.quantity > 0).forEach((p) => {
-      if (prices[p.ticker] !== undefined) return;
-      fetch(`/api/stock-price?ticker=${encodeURIComponent(p.ticker)}`)
-        .then(async (r) => {
-          const data = await r.json().catch(() => null);
-          if (r.ok && data?.price) return { price: data.price, changePercent: data.changePercent };
-          return { error: data?.error ?? "Cours indisponible pour ce ticker" };
-        })
-        .then((result) => setPrices((prev) => ({ ...prev, [p.ticker]: result })))
-        .catch(() => setPrices((prev) => ({ ...prev, [p.ticker]: { error: "Erreur réseau lors de la récupération du cours" } })));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [positions]);
+  // Cours actuels : service partagé (mêmes cours que la valeur de marché du Patrimoine)
+  const heldTickers = useMemo(() => positions.filter((p) => p.quantity > 0).map((p) => p.ticker).sort(), [positions]);
+  const { prices: priceInfos } = usePrices(heldTickers);
+  const prices: Record<string, { price: number; changePercent: number } | { error: string } | null> = useMemo(
+    () => Object.fromEntries(Object.entries(priceInfos).map(([t, i]) => [t, i.price != null ? { price: i.price, changePercent: i.changePercent ?? 0 } : { error: i.error ?? "Cours indisponible" }])),
+    [priceInfos]
+  );
 
   function toEur(amount: number, currency: string) {
     return amount * rateOf(rates, currency);
   }
 
-  const totalInvested = positions.reduce((s, p) => s + toEur(p.invested, p.currency), 0);
-  const totalCurrentValue = positions.reduce((s, p) => {
-    const result = prices[p.ticker];
-    const live = result && "price" in result ? result.price : undefined;
-    const valueInOrigCurrency = live ? live * p.quantity : p.invested;
-    return s + toEur(valueInOrigCurrency, p.currency);
-  }, 0);
+  // Mêmes définitions que la page Patrimoine (lib/metrics) : capital investi / valeur de marché
+  const metricPositions = useMemo(() => holdings(transactions as any), [transactions]);
+  const priceMap = useMemo(() => Object.fromEntries(Object.entries(priceInfos).map(([t, i]) => [t, i.price ?? null])), [priceInfos]);
+  const invested = investedCapital(metricPositions, rates);
+  const market = marketValue(metricPositions, priceMap, rates);
+  const totalInvested = invested.total;
+  const totalCurrentValue = market.total;
   const totalRealizedGain = positions.reduce((s, p) => s + toEur(p.realizedGain, p.currency), 0);
   const totalUnrealizedGain = totalCurrentValue - totalInvested;
   const totalGain = totalUnrealizedGain + totalRealizedGain;
@@ -200,24 +195,24 @@ export default function InvestmentsClient() {
       {/* Barre d'outils */}
       <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-ink">Portefeuille coté</h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm">
             <button
               onClick={() => setView("positions")}
-              className={`px-3 py-1.5 ${view === "positions" ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+              className={`px-3 py-1.5 ${view === "positions" ? "bg-ink text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
             >
               Positions
             </button>
             <button
               onClick={() => setView("historique")}
-              className={`px-3 py-1.5 border-l border-gray-300 ${view === "historique" ? "bg-accent text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+              className={`px-3 py-1.5 border-l border-gray-300 ${view === "historique" ? "bg-ink text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
             >
               Historique
             </button>
           </div>
           <button
             onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-            className="text-sm bg-accent text-white rounded-lg px-4 py-2 font-medium"
+            className="text-sm bg-accent-strong text-white rounded-lg px-4 py-2 font-medium"
           >
             {showForm ? "Annuler" : "+ Ajouter une transaction"}
           </button>
@@ -263,7 +258,7 @@ export default function InvestmentsClient() {
             <label className="text-xs text-gray-500 block mb-1">Secteur (optionnel)</label>
             <input placeholder="Tech" value={form.sector} onChange={(e) => setForm((f) => ({ ...f, sector: e.target.value }))} className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-28" />
           </div>
-          <button type="submit" disabled={submitting} className="bg-accent text-white rounded-lg px-4 py-1.5 text-sm font-medium disabled:opacity-50">
+          <button type="submit" disabled={submitting} className="bg-accent-strong text-white rounded-lg px-4 py-1.5 text-sm font-medium disabled:opacity-50">
             {submitting ? "Enregistrement..." : editingId ? "Enregistrer" : "Ajouter"}
           </button>
         </form>
@@ -272,24 +267,28 @@ export default function InvestmentsClient() {
       {view === "positions" && (
       <>
       {/* Chiffres clés (convertis en EUR) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <StatTile label="Valeur du portefeuille" value={totalCurrentValue} />
-        <StatTile label="Montant investi" value={totalInvested} />
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-5 gap-4">
+        <StatTile label="Valeur de marché" value={totalCurrentValue} />
+        <StatTile label="Capital investi" value={totalInvested} />
         <div className="card p-5">
           <p className="text-sm text-gray-500">Plus/moins-value latente</p>
-          <p className={`text-2xl font-semibold ${totalUnrealizedGain >= 0 ? "text-green" : "text-red"}`}>
-            <Money value={totalUnrealizedGain} /> ({totalGainPct.toFixed(1)}%)
-          </p>
+          {market.complete ? (
+            <p className={`text-xl sm:text-2xl font-semibold tabular-nums ${totalUnrealizedGain >= 0 ? "text-positive" : "text-negative"}`}>
+              <Money value={totalUnrealizedGain} /> ({totalGainPct.toFixed(1)}%)
+            </p>
+          ) : (
+            <p className="text-sm text-muted mt-1">Non calculable : cours ou taux manquants ({[...market.unpriced, ...market.excluded].join(", ")}).</p>
+          )}
         </div>
         <div className="card p-5">
           <p className="text-sm text-gray-500">Plus/moins-value réalisée</p>
-          <p className={`text-2xl font-semibold ${totalRealizedGain >= 0 ? "text-green" : "text-red"}`}>
+          <p className={`text-xl sm:text-xl sm:text-2xl font-semibold tabular-nums tabular-nums ${totalRealizedGain >= 0 ? "text-positive" : "text-negative"}`}>
             <Money value={totalRealizedGain} />
           </p>
         </div>
         <div className="card p-5">
           <p className="text-sm text-gray-500">Positions détenues</p>
-          <p className="text-2xl font-semibold">{heldPositions.length}</p>
+          <p className="text-xl sm:text-2xl font-semibold">{heldPositions.length}</p>
         </div>
       </div>
 
@@ -299,7 +298,25 @@ export default function InvestmentsClient() {
         <p className="text-xs text-gray-400 mb-2">
           Montants convertis en EUR au taux du jour (source : Frankfurter / Banque Centrale Européenne)
         </p>
-        <div className="card overflow-x-auto">
+        {/* Mobile : une carte par position */}
+        <ul className="sm:hidden card divide-y divide-line">
+          {heldPositions.map((p) => {
+            const result = prices[p.ticker];
+            const live = result && "price" in result ? result : null;
+            const valueEur = live ? toEur(live.price * p.quantity, p.currency) : null;
+            const gain = valueEur != null ? valueEur - toEur(p.invested, p.currency) : null;
+            return (
+              <li key={p.ticker} className="px-4 py-3 text-sm">
+                <div className="flex justify-between font-medium"><span>{p.ticker}</span><span className="tabular-nums">{valueEur != null ? <Money value={valueEur} /> : <span className="text-gray-400">cours indisponible</span>}</span></div>
+                <div className="flex justify-between text-xs text-muted mt-1 tabular-nums">
+                  <span>{p.quantity} × {p.avgPrice.toFixed(2)} {p.currency}</span>
+                  {gain != null && <span className={gain >= 0 ? "text-positive" : "text-negative"}>{gain >= 0 ? "+" : "−"}<Money value={Math.abs(gain)} /></span>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden sm:block card overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100 text-left text-gray-500">
@@ -333,17 +350,17 @@ export default function InvestmentsClient() {
                       {live ? (
                         `${live.price.toFixed(2)} ${p.currency}`
                       ) : priceError ? (
-                        <span className="text-amber-600 cursor-help" title={priceError}>⚠ indisponible</span>
+                        <span className="text-warning cursor-help" title={priceError}>⚠ indisponible</span>
                       ) : (
                         <span className="text-gray-400">…</span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-right"><Money value={currentValueEur} /></td>
-                    <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-green" : "text-red"}`}>
-                      <Money value={gain} /> ({gainPct.toFixed(1)}%)
+                    <td className="px-4 py-2 text-right tabular-nums">{live ? <Money value={currentValueEur} /> : <span className="text-gray-400" title="Cours indisponible">—</span>}</td>
+                    <td className={`px-4 py-2 text-right tabular-nums ${!live ? "text-gray-400" : gain >= 0 ? "text-positive" : "text-negative"}`}>
+                      {live ? <><Money value={gain} /> ({gainPct.toFixed(1)}%)</> : "—"}
                     </td>
-                    <td className={`px-4 py-2 text-right ${p.realizedGain >= 0 ? "text-green" : "text-red"}`}>
-                      {p.realizedGain !== 0 ? <Money value={toEur(p.realizedGain, p.currency)} /> : <span className="text-gray-300">—</span>}
+                    <td className={`px-4 py-2 text-right ${p.realizedGain >= 0 ? "text-positive" : "text-negative"}`}>
+                      {p.realizedGain !== 0 ? <Money value={toEur(p.realizedGain, p.currency)} /> : <span className="text-gray-400">—</span>}
                     </td>
                   </tr>
                 );
@@ -361,7 +378,7 @@ export default function InvestmentsClient() {
       {/* Graphiques */}
       <div className="grid md:grid-cols-2 gap-6">
         <div className="card p-4">
-          <p className="text-sm text-gray-500 mb-2">Évolution du portefeuille (EUR)</p>
+          <p className="text-sm text-gray-500 mb-2">Apports nets cumulés (achats − ventes, en EUR)</p>
           <ResponsiveContainer width="100%" height={240}>
             <LineChart data={evolution}>
               <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
@@ -412,7 +429,7 @@ export default function InvestmentsClient() {
                 <tr key={t.id} className="border-b border-gray-50 relative">
                   <td className="px-4 py-2">{new Date(t.date).toLocaleDateString("fr-FR")}</td>
                   <td className="px-4 py-2">
-                    <span className={`text-xs px-2 py-0.5 rounded ${t.type === "vente" ? "bg-red-50 text-red-600" : "bg-green-50 text-green-700"}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded ${t.type === "vente" ? "bg-negative-soft text-negative" : "bg-positive-soft text-positive"}`}>
                       {t.type === "vente" ? "Vente" : "Achat"}
                     </span>
                   </td>
@@ -423,7 +440,7 @@ export default function InvestmentsClient() {
                   <td className="px-4 py-2 text-right">{t.amount.toFixed(2)}</td>
                   <td className="px-4 py-2 text-right text-gray-500">{t.currency ?? "EUR"}</td>
                   <td className="px-4 py-2 text-right relative">
-                    <button onClick={() => setMenuOpenId(menuOpenId === t.id ? null : t.id)} className="text-gray-300 hover:text-gray-600 w-6" title="Actions">
+                    <button onClick={() => setMenuOpenId(menuOpenId === t.id ? null : t.id)} className="text-gray-400 hover:text-gray-600 w-6" title="Actions">
                       ⋯
                     </button>
                     {menuOpenId === t.id && (
@@ -431,7 +448,7 @@ export default function InvestmentsClient() {
                         <button onClick={() => { startEdit(t); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50">
                           Modifier
                         </button>
-                        <button onClick={() => { handleDelete(t.id); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-600">
+                        <button onClick={() => { handleDelete(t.id); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-negative-soft text-negative">
                           Supprimer
                         </button>
                       </div>

@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import InputHistorique from "@/components/InputHistorique";
 
 export default function InputHistoriquePage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell title="Historique des saisies" subtitle="Tous les mois, catégorie par catégorie — modifiable">
         <InputHistorique />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }

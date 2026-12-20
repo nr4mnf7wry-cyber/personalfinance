@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 
@@ -18,6 +19,7 @@ const MODULE_LABELS: Record<string, string> = {
 };
 
 export default function HouseholdSettings() {
+  const confirmDialog = useConfirm();
   const [household, setHousehold] = useState<Household>(null);
   const [sharing, setSharing] = useState<SharingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +55,7 @@ export default function HouseholdSettings() {
   }
 
   async function handleLeave() {
-    if (!confirm("Quitter ce foyer ? Tes données personnelles ne sont pas supprimées, elles redeviennent simplement privées.")) return;
+    if (!(await confirmDialog({ title: "Quitter ce foyer ?", message: "Vos données personnelles ne sont pas supprimées : elles redeviennent simplement privées.", confirmLabel: "Quitter le foyer", danger: true }))) return;
     await fetch("/api/household/leave", { method: "POST" });
     refetch();
   }
@@ -87,12 +89,12 @@ export default function HouseholdSettings() {
           module par module, ce que tu rends visible à l'autre.
         </p>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-negative">{error}</p>}
 
         {!household ? (
           <div className="card p-5 space-y-4">
             <div>
-              <button onClick={handleCreate} className="bg-accent text-white rounded-lg px-4 py-2 text-sm font-medium">
+              <button onClick={handleCreate} className="bg-accent-strong text-white rounded-lg px-4 py-2 text-sm font-medium">
                 Créer un foyer
               </button>
             </div>
@@ -103,9 +105,9 @@ export default function HouseholdSettings() {
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value)}
                   placeholder="Ex: A1B2C3D4"
-                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm flex-1"
+                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm flex-1 min-w-0"
                 />
-                <button onClick={handleJoin} className="border border-accent text-accent rounded-lg px-4 py-2 text-sm font-medium">
+                <button onClick={handleJoin} className="border border-accent text-accent-strong rounded-lg px-4 py-2 text-sm font-medium">
                   Rejoindre
                 </button>
               </div>
@@ -123,11 +125,11 @@ export default function HouseholdSettings() {
             </div>
 
             <div className="border-t border-gray-100 pt-4">
-              <button onClick={handleInvite} className="text-sm text-accent font-medium">
+              <button onClick={handleInvite} className="text-sm text-accent-strong font-medium">
                 + Générer un code d'invitation
               </button>
               {newInviteCode && (
-                <p className="text-sm mt-2 bg-[#F5F0E6] rounded-lg p-3">
+                <p className="text-sm mt-2 bg-cream rounded-lg p-3">
                   Code : <span className="font-mono font-semibold">{newInviteCode}</span> — partage-le à la personne que tu veux inviter
                   (elle doit avoir un compte, puis le saisir dans "Rejoindre un foyer existant").
                 </p>
@@ -144,7 +146,7 @@ export default function HouseholdSettings() {
             </div>
 
             <div className="border-t border-gray-100 pt-4">
-              <button onClick={handleLeave} className="text-sm text-red-600">
+              <button onClick={handleLeave} className="text-sm text-negative">
                 Quitter ce foyer
               </button>
             </div>

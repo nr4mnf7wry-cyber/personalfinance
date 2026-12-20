@@ -1,14 +1,10 @@
-import Nav from "@/components/Nav";
-import { BlurProvider } from "@/components/BlurToggle";
+import AppShell from "@/components/AppShell";
 import ProjeterObjectifs from "@/components/ProjeterObjectifs";
 
 export default function ProjeterPage() {
   return (
-    <BlurProvider>
-      <Nav />
-      <main id="main" className="max-w-6xl mx-auto px-4 py-8">
+    <AppShell title="Objectifs" subtitle="Progression de vos actifs vers vos objectifs">
         <ProjeterObjectifs />
-      </main>
-    </BlurProvider>
+      </AppShell>
   );
 }
