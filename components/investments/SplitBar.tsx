@@ -1,7 +1,8 @@
 "use client";
 
-import { Money } from "@/components/BlurToggle";
+import Amount from "@/components/ui/Amount";
 import InfoTip from "@/components/ui/InfoTip";
+import { msg } from "@/lib/i18n/investments";
 import { VIZ, EMPLOYER } from "@/lib/theme";
 
 // Répartition de la valeur : votre argent · apport de l'employeur · revenus réinvestis · gain ou perte de marché.
@@ -10,9 +11,9 @@ export default function SplitBar({ own, employer, reinvested, gain, marketValue,
   own: number; employer: number; reinvested: number; gain: number | null; marketValue: number | null; title?: string;
 }) {
   const parts = [
-    { key: "own", label: "Votre argent", value: own, color: VIZ[0], tip: "Ce que vous avez réellement payé : achats (y compris via le plan) et leurs frais." },
-    { key: "employer", label: "Apport de l'employeur", value: employer, color: EMPLOYER, tip: "Valeur, le jour de leur réception, des actions offertes (matching, gratuites, RSU acquises) + la décote obtenue sur vos achats via le plan." },
-    { key: "reinvested", label: "Dividendes réinvestis", value: reinvested, color: VIZ[2], tip: "Dividendes réinvestis automatiquement en actions." },
+    { key: "own", label: msg("investments.positionsPanel.votre_argent"), value: own, color: VIZ[0], tip: "Ce que vous avez réellement payé : achats (y compris via le plan) et leurs frais." },
+    { key: "employer", label: msg("investments.splitBar.apport_de_l_employeur"), value: employer, color: EMPLOYER, tip: "Valeur, le jour de leur réception, des actions offertes (matching, gratuites, RSU acquises) + la décote obtenue sur vos achats via le plan." },
+    { key: "reinvested", label: msg("investments.splitBar.dividendes_reinvestis"), value: reinvested, color: VIZ[2], tip: "Dividendes réinvestis automatiquement en actions." },
     { key: "gain", label: gain != null && gain < 0 ? "Perte de marché" : "Gain de marché", value: gain ?? 0, color: VIZ[1], tip: "Variation du cours depuis l'acquisition : valeur actuelle − (votre argent + apport de l'employeur + dividendes réinvestis)." },
   ].filter((p) => p.key === "own" || Math.abs(p.value) > 0.005 || (p.key === "gain" && gain != null));
   const positive = parts.filter((p) => p.value > 0);
@@ -29,12 +30,12 @@ export default function SplitBar({ own, employer, reinvested, gain, marketValue,
           <div key={p.key} className="min-w-0">
             <dt className="text-caption text-muted flex items-center gap-1.5"><span aria-hidden="true" className="w-2 h-2 rounded-sm shrink-0" style={{ background: p.value > 0 ? p.color : "transparent", border: p.value > 0 ? undefined : `1px solid ${p.color}` }} />{p.label}<InfoTip text={p.tip} /></dt>
             <dd className={`text-small font-medium tabular-nums ${p.key === "gain" && p.value < 0 ? "text-negative" : "text-ink"}`}>
-              {p.key === "gain" && gain == null ? <span className="text-muted font-normal">non calculable</span> : <>{p.key === "gain" && p.value > 0 ? "+" : p.value < 0 ? "−" : ""}<Money value={Math.abs(p.value)} digits={0} /></>}
+              {p.key === "gain" && gain == null ? <span className="text-muted font-normal">{msg("investments.splitBar.non_calculable")}</span> : <>{p.key === "gain" && p.value > 0 ? "+" : p.value < 0 ? "−" : ""}<Amount value={Math.abs(p.value)} digits={0} /></>}
             </dd>
           </div>
         ))}
       </dl>
-      {marketValue == null && <p className="text-caption text-muted mt-1">Valeur de marché incomplète : gain non calculable.</p>}
+      {marketValue == null && <p className="text-caption text-muted mt-1">{msg("investments.splitBar.valeur_de_marche_incomplete")}</p>}
     </figure>
   );
 }

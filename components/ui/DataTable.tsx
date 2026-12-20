@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import clsx from "clsx";
+import { useMemo, useState } from "react";
 
 // Tableau de données standard :
 //  - tri par colonne (aria-sort), en-tête collant, nombres alignés à droite en chiffres tabulaires ;

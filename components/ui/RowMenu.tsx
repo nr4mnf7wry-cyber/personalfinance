@@ -1,18 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
+import { useEffect, useRef, useState } from "react";
 
 // Menu d'actions d'une ligne de tableau : bouton « ⋯ » accessible, actions avec libellé + icône.
 // Les actions destructives sont en rouge ; la confirmation passe par la boîte de dialogue de l'application.
 export type RowAction = { label: string; icon?: "edit" | "delete" | "prepay" | "view" | "hide"; onClick: () => void; destructive?: boolean };
 
 const ICONS: Record<NonNullable<RowAction["icon"]>, React.ReactNode> = {
-  edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
-  delete: <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
-  prepay: <path d="M12 3v18M7 8l5-5 5 5M5 21h14" />,
-  view: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
-  hide: <path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4.4-1" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />, delete: <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />, prepay: <path d="M12 3v18M7 8l5-5 5 5M5 21h14" />, view: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>, hide: <path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4.4-1" />,
 };
 
 export default function RowMenu({ actions, label = "Actions" }: { actions: RowAction[]; label?: string }) {
@@ -40,7 +36,7 @@ export default function RowMenu({ actions, label = "Actions" }: { actions: RowAc
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-1 z-20 bg-surface border border-line rounded-lg shadow-lg py-1 min-w-[220px]">
+        <div role="menu" className="absolute right-0 top-full mt-1 z-20 bg-surface border border-line rounded-lg shadow-elev-2 py-1 min-w-[220px]">
           {actions.map((a) => (
             <button key={a.label} role="menuitem" type="button" onClick={() => { setOpen(false); a.onClick(); }}
               className={clsx("w-full flex items-center gap-2.5 px-3.5 py-2 text-body text-left hover:bg-gray-50 focus:bg-gray-50", a.destructive ? "text-negative" : "text-gray-700")}>

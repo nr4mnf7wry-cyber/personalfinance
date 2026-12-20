@@ -1,10 +1,13 @@
 "use client";
 
-import Masked from "@/components/ui/Masked";
-import { useState } from "react";
 import clsx from "clsx";
-import { useBlur, Money } from "@/components/BlurToggle";
+import { useRef, useState } from "react";
+import { useBlur } from "@/components/layout/BlurToggle";
+import Amount from "@/components/ui/Amount";
+import Masked from "@/components/ui/Masked";
 import { formatEur, formatPct } from "@/lib/format";
+import { useReveal } from "@/lib/hooks/useReveal";
+import { msg } from "@/lib/i18n/charts";
 
 // Boîte à outils commune des graphiques.
 //  - MoneyTooltip : valeur exacte, période, statut ; « non disponible » pour une donnée manquante ;
@@ -27,7 +30,7 @@ export function MoneyTooltip({ active, payload: raw, label, labelFormatter, stat
   const status: string | undefined = statusKey ? row[statusKey] : undefined;
   const fmt = (v: number) => (blurred ? "•••" : formatEur(v, digits));
   return (
-    <div className="bg-surface border border-line rounded-lg shadow-lg px-3 py-2 text-small min-w-[150px]">
+    <div className="bg-surface border border-line rounded-lg shadow-elev-2 px-3 py-2 text-small min-w-[150px]">
       <p className="text-caption text-muted mb-1">{labelFormatter ? labelFormatter(label) : label}</p>
       <ul className="space-y-0.5">
         {payload.map((p, i) => {
@@ -37,7 +40,7 @@ export function MoneyTooltip({ active, payload: raw, label, labelFormatter, stat
             <li key={i} className="flex items-center justify-between gap-4 tabular-nums">
               <span className="flex items-center gap-1.5 text-gray-700"><span aria-hidden="true" className="w-2 h-2 rounded-sm" style={{ background: p.color }} />{p.name}</span>
               <span className="text-ink font-medium">
-                {v == null ? <span className="text-muted font-normal">non disponible</span>
+                {v == null ? <span className="text-muted font-normal">{msg("charts.kpi.non_disponible_2")}</span>
                   : Array.isArray(v) ? `${fmt(v[0])} – ${fmt(v[1])}`
                   : isPct ? formatPct(v) : fmt(v)}
               </span>
@@ -63,7 +66,7 @@ export function ChartFrame({ title, question, summary, table, children, actions,
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h3 id={`${id}-t`} className="text-h3 text-ink">{title}</h3>
-          {question && <p className="text-caption text-muted">{question}</p>}
+          {question && <p className="sr-only">{question}</p>}
         </div>
         <div className="flex items-center gap-2">
           {actions}
@@ -75,8 +78,8 @@ export function ChartFrame({ title, question, summary, table, children, actions,
           )}
         </div>
       </div>
-      {asTable && table ? <DataView table={table} caption={title} /> : <div aria-hidden={table ? undefined : undefined}>{children}</div>}
-      <figcaption id={`${id}-s`} className="text-caption text-muted mt-2"><Masked text={summary} /></figcaption>
+      {asTable && table ? <DataView table={table} caption={title} /> : <ChartDraw>{children}</ChartDraw>}
+      <figcaption id={`${id}-s`} className="sr-only"><Masked text={summary} /></figcaption>
     </figure>
   );
 }
@@ -98,8 +101,8 @@ function DataView({ table, caption }: { table: TableView; caption: string }) {
                 const c = table.columns[j];
                 return (
                   <td key={j} className={clsx("py-1.5 px-2 first:pl-0", c?.numeric && "text-right tabular-nums")}>
-                    {v == null ? <span className="text-muted">non disponible</span>
-                      : typeof v === "number" ? (c?.pct ? formatPct(v) : <Money value={v} digits={0} />) : v}
+                    {v == null ? <span className="text-muted">{msg("charts.kpi.non_disponible_2")}</span>
+                      : typeof v === "number" ? (c?.pct ? formatPct(v) : <Amount value={v} digits={0} />) : v}
                   </td>
                 );
               })}
@@ -109,4 +112,11 @@ function DataView({ table, caption }: { table: TableView; caption: string }) {
       </table>
     </div>
   );
+}
+
+/** Tracé à la première apparition : un cache se retire de gauche à droite (transform uniquement, une seule fois). */
+function ChartDraw({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = useReveal(ref);
+  return <div ref={ref} className={clsx("chart-draw", visible && "is-visible")}>{children}<span className="chart-cover" aria-hidden="true" /></div>;
 }

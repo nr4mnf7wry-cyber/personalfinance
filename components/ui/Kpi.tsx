@@ -1,6 +1,10 @@
-import { Money } from "@/components/BlurToggle";
+"use client";
+import Amount from "@/components/ui/Amount";
 import StatusBadge, { type DataStatus } from "@/components/ui/StatusBadge";
 import { formatPct } from "@/lib/format";
+import { useRegisterKpi } from "@/lib/hooks/usePageChrome";
+import { useTween } from "@/lib/hooks/useTween";
+import { msg } from "@/lib/i18n/ui";
 
 export type KpiChange = {
   abs: number | null;         // variation en euros
@@ -22,7 +26,7 @@ export function ChangeLine({ change }: { change: KpiChange }) {
       <span className={tone}>
         <span aria-hidden="true">{flat ? "→" : up ? "↑" : "↓"} </span>
         <span className="sr-only">{flat ? "Stable" : up ? "Hausse de" : "Baisse de"} </span>
-        {flat ? "" : up ? "+" : "−"}<Money value={Math.abs(change.abs)} digits={0} />
+        {flat ? "" : up ? "+" : "−"}<Amount value={Math.abs(change.abs)} digits={0} />
         {change.pct != null && <> · {formatPct(change.pct, 1, true)}</>}
       </span>
       <span className="text-muted"> {change.label}</span>
@@ -32,15 +36,18 @@ export function ChangeLine({ change }: { change: KpiChange }) {
 
 // Indicateur principal d'une page (un seul par page) : grande valeur calme, sans couleur ;
 // la variation et le statut de la donnée en dessous.
-export function PrimaryKpi({ label, value, note, isPct, change, status }: {
+export function PrimaryKpi({ label, value, note, isPct, change, status, shared }: {
   label: string; value: number | null; note?: React.ReactNode; isPct?: boolean;
   change?: KpiChange; status?: { status: DataStatus; date?: string | Date | null };
+  shared?: boolean;   // élément partagé entre pages (transition de page)
 }) {
+  const { shown, changed } = useTween(value);
+  useRegisterKpi(label, value, !isPct);
   return (
     <div>
       <p className="text-small text-muted flex items-center gap-2 flex-wrap">{label}{status && <StatusBadge status={status.status} date={status.date} />}</p>
-      <p className="text-3xl sm:text-display text-ink tabular-nums mt-1">
-        {value == null ? <span className="text-muted">Non disponible</span> : isPct ? formatPct(value) : <Money value={value} />}
+      <p className={`kpi-value text-3xl sm:text-display text-ink tabular-nums mt-1 w-fit ${shared ? "vt-kpi" : ""} ${changed ? "flash" : ""}`}>
+        {shown == null ? <span className="text-muted">{msg("ui.kpi.non_disponible")}</span> : isPct ? formatPct(shown) : <Amount value={shown} />}
       </p>
       {change && <ChangeLine change={change} />}
       {note && <p className="text-caption text-muted mt-1">{note}</p>}
@@ -55,7 +62,7 @@ export function KpiRow({ items }: { items: { label: string; value: number | null
         <div key={i.label} className="min-w-0">
           <dt className="text-caption text-muted">{i.label}</dt>
           <dd className={`text-base font-semibold tabular-nums mt-0.5 ${i.tone === "negative" ? "text-negative" : i.tone === "positive" ? "text-positive" : "text-ink"}`}>
-            {i.value == null ? <span className="text-muted font-normal">—<span className="sr-only">non disponible</span></span> : i.isPct ? formatPct(i.value) : <Money value={i.value} />}
+            {i.value == null ? <span className="text-muted font-normal">—<span className="sr-only">{msg("ui.kpi.non_disponible_2")}</span></span> : i.isPct ? formatPct(i.value) : <Amount value={i.value} />}
           </dd>
           {i.note && <p className="text-caption text-muted mt-0.5">{i.note}</p>}
         </div>

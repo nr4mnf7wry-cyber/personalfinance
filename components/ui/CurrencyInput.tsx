@@ -1,7 +1,9 @@
 "use client";
-
-import { useEffect, useId, useState } from "react";
 import clsx from "clsx";
+import { useEffect, useId, useState } from "react";
+import { formatNumber } from "@/lib/format";
+import { msg } from "@/lib/i18n/ui";
+
 
 // Saisie d'un montant en euros.
 //  - Vide ≠ 0 : un champ vide renvoie null (« non renseigné »), jamais 0 implicitement.
@@ -16,7 +18,7 @@ export function parseAmount(raw: string): number | null | "invalid" {
   return Number(n);
 }
 
-const fmt = (v: number) => new Intl.NumberFormat("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+const fmt = (v: number) => formatNumber(v, 2, 2);
 
 export default function CurrencyInput({ label, value, onChange, hint, min, max, allowNegative = false, required = false, id: idProp, className }: {
   label: string; value: number | null; onChange: (v: number | null) => void; hint?: string;
@@ -47,7 +49,7 @@ export default function CurrencyInput({ label, value, onChange, hint, min, max, 
           onFocus={() => setFocused(true)}
           onChange={(e) => { setText(e.target.value); const r = validate(e.target.value); setError(r.err); if (!r.err) onChange(r.v); }}
           onBlur={() => { setFocused(false); const r = validate(text); setError(r.err); if (!r.err) setText(r.v == null ? "" : fmt(r.v)); }}
-          placeholder="Non renseigné"
+          placeholder={msg("ui.currencyInput.non_renseigne")}
           className={clsx("w-full rounded-lg border bg-surface pl-3 pr-8 py-2 text-body text-right tabular-nums",
             error ? "border-negative" : "border-gray-300")} />
         <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-small">€</span>

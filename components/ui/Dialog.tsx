@@ -4,6 +4,7 @@
 // focus piégé dans la boîte, Échap pour annuler, focus restauré à la fermeture.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
+import { msg } from "@/lib/i18n/ui";
 
 type ConfirmOptions = { title: string; message?: string; confirmLabel?: string; danger?: boolean };
 type ConfirmFn = (o: ConfirmOptions) => Promise<boolean>;
@@ -42,13 +43,13 @@ function ConfirmDialog({ title, message, confirmLabel = "Confirmer", danger, onC
     return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-ink/30" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(false); }}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-ink/30 dimmer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(false); }}>
       <div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby={message ? "dlg-msg" : undefined}
-        className="w-full max-w-md bg-surface rounded-xl border border-line shadow-xl p-6">
+        className="pop-in w-full max-w-md bg-surface rounded-xl border border-line shadow-elev-2 p-6">
         <h2 id="dlg-title" className="text-base font-semibold text-ink">{title}</h2>
         {message && <p id="dlg-msg" className="text-sm text-muted mt-2">{message}</p>}
         <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <Button ref={cancelRef} variant="secondary" size="md" onClick={() => onClose(false)}>Annuler</Button>
+          <Button ref={cancelRef} variant="secondary" size="md" onClick={() => onClose(false)}>{msg("ui.debtsClient.annuler")}</Button>
           <Button variant={danger ? "danger" : "primary"} size="md" onClick={() => onClose(true)}>{confirmLabel}</Button>
         </div>
       </div>

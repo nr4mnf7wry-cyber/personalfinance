@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useRegisterTitle } from "@/lib/hooks/usePageChrome";
+import { msg } from "@/lib/i18n/ui";
 
 export type MenuAction = { label: string; href?: string; onClick?: () => void };
 
@@ -10,10 +12,11 @@ export type MenuAction = { label: string; href?: string; onClick?: () => void };
 export default function PageHeader({ title, subtitle, children, menu }: {
   title: string; subtitle?: React.ReactNode; children?: React.ReactNode; menu?: MenuAction[];
 }) {
+  useRegisterTitle(title);
   return (
     <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
       <div className="min-w-0">
-        <h1 className="text-h1 text-ink">{title}</h1>
+        <h1 className="page-title text-h1 text-ink">{title}</h1>
         {subtitle && <p className="text-small text-muted mt-0.5">{subtitle}</p>}
       </div>
       {(children || menu?.length) && (
@@ -47,12 +50,12 @@ function MoreMenu({ actions }: { actions: MenuAction[] }) {
   const item = "block w-full text-left px-4 py-2 text-body text-gray-700 hover:bg-gray-50 focus:bg-gray-50";
   return (
     <div className="relative" ref={ref} onKeyDown={onKey}>
-      <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Autres actions"
+      <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={msg("ui.pageHeader.autres_actions")}
         className="h-9 w-9 rounded-lg border border-gray-300 hover:bg-gray-50 flex items-center justify-center text-gray-600">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-2 z-20 bg-surface border border-line rounded-lg shadow-lg py-1 min-w-[200px]">
+        <div role="menu" className="absolute right-0 top-full mt-2 z-20 bg-surface border border-line rounded-lg shadow-elev-2 py-1 min-w-[200px]">
           {actions.map((a) => a.href
             ? <Link key={a.label} role="menuitem" href={a.href} className={item} onClick={() => setOpen(false)}>{a.label}</Link>
             : <button key={a.label} role="menuitem" type="button" className={item} onClick={() => { setOpen(false); a.onClick?.(); }}>{a.label}</button>)}

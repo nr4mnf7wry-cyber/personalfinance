@@ -2,11 +2,13 @@
 
 // Tableau des lignes fiscales : description, montant, traitement, source, statut.
 // Chaque ligne se déplie : calcul → données d'entrée → paramètres (source, statut, date) .
-import Masked from "@/components/ui/Masked";
-import { useState } from "react";
 import clsx from "clsx";
-import { Money } from "@/components/BlurToggle";
-import { STATUS_LABEL, type Line, type LineStatus } from "@/lib/taxEngine";
+import { useState } from "react";
+import Amount from "@/components/ui/Amount";
+import Masked from "@/components/ui/Masked";
+import { formatDate, formatNumber } from "@/lib/format";
+import { msg } from "@/lib/i18n/tax";
+import { STATUS_LABEL, type Line, type LineStatus } from "@/lib/tax/engine";
 
 const STATUS_STYLE: Record<LineStatus, string> = {
   saisi: "bg-gray-100 text-gray-600", repris: "bg-info-soft text-info", calcule: "bg-positive-soft text-positive",
@@ -23,7 +25,7 @@ export function KindBadge({ kind }: { kind: "reel" | "estimation" | "provisoire"
   return <span className={clsx("inline-block rounded px-1.5 py-0.5 text-caption font-medium", s)}>{l}</span>;
 }
 
-const fmtVal = (v: number | string | null) => v == null ? <span className="text-muted">non renseigné</span> : typeof v === "string" ? <Masked text={v} /> : <span className="money tabular-nums">{new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 2 }).format(v).replace("-", "−")}</span>;
+const fmtVal = (v: number | string | null) => v == null ? <span className="text-muted">{msg("tax.taxLines.non_renseigne")}</span> : typeof v === "string" ? <Masked text={v} /> : <span className="money tabular-nums">{formatNumber(v)}</span>;
 
 export default function TaxLines({ lines, title, empty }: { lines: Line[]; title?: string; empty?: string }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -45,37 +47,37 @@ export default function TaxLines({ lines, title, empty }: { lines: Line[]; title
                 <span className="hidden sm:block text-caption text-muted truncate"><Masked text={l.treatment} /></span>
                 <span className="hidden sm:block"><LineBadge status={l.status} /></span>
                 <span className="text-right tabular-nums text-small font-medium">
-                  {l.amount == null ? <span className="text-muted font-normal">non calculé</span> : <Money value={l.amount} />}
+                  {l.amount == null ? <span className="text-muted font-normal">{msg("tax.taxLines.non_calcule")}</span> : <Amount value={l.amount} />}
                   <span className="sm:hidden block mt-0.5"><LineBadge status={l.status} /></span>
                 </span>
               </button>
-              {isOpen && (
-                <div className="px-1 pb-3 pl-5 grid gap-3 sm:grid-cols-3 text-caption">
+              <div className={`expand ${isOpen ? "open" : ""}`} ref={(el) => { if (el) { if (isOpen) el.removeAttribute("inert"); else el.setAttribute("inert", ""); } }}>
+                <div><div className="px-1 pb-3 pl-5 grid gap-3 sm:grid-cols-3 text-caption">
                   <div>
-                    <p className="font-medium text-ink mb-0.5">Calcul</p>
+                    <p className="font-medium text-ink mb-0.5">{msg("tax.taxLines.calcul")}</p>
                     <p className="text-muted"><Masked text={l.rule} /></p>
                     {l.note && <p className="text-warning mt-1"><Masked text={l.note} /></p>}
                   </div>
                   <div>
-                    <p className="font-medium text-ink mb-0.5">Données d'entrée</p>
+                    <p className="font-medium text-ink mb-0.5">{msg("tax.taxLines.donnees_d_entree")}</p>
                     {l.inputs.length ? <ul className="space-y-0.5">{l.inputs.map((i, k) => <li key={k} className="text-muted">{i.label} : {fmtVal(i.value)} <span className="text-gray-400">· {i.source}</span></li>)}</ul> : <p className="text-muted">Source : {l.source}</p>}
                   </div>
                   <div>
-                    <p className="font-medium text-ink mb-0.5">Paramètres</p>
+                    <p className="font-medium text-ink mb-0.5">{msg("tax.taxLines.parametres")}</p>
                     {l.params.length ? (
                       <ul className="space-y-1">
                         {l.params.map((p) => (
                           <li key={p.key} className="text-muted">
-                            {p.label} : <strong className="text-ink tabular-nums money">{p.value == null ? "inconnu" : new Intl.NumberFormat("fr-BE").format(p.value)}</strong>{" "}
+                            {p.label} : <strong className="text-ink tabular-nums money">{p.value == null ? "inconnu" : formatNumber(p.value)}</strong>{" "}
                             <span className={clsx("rounded px-1", p.provisional ? "bg-warning-soft text-warning" : p.status === "checked" ? "bg-positive-soft text-positive" : "bg-warning-soft text-warning")}>{p.provisional ? "provisoire (année précédente)" : p.status === "checked" ? "vérifié" : "à vérifier"}</span>
-                            <br />{p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{p.sourceLabel}</a> : p.sourceLabel}{p.checkedAt && ` · ${new Date(p.checkedAt).toLocaleDateString("fr-BE")}`}
+                            <br />{p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{p.sourceLabel}</a> : p.sourceLabel}{p.checkedAt && ` · ${formatDate(p.checkedAt)}`}
                           </li>
                         ))}
                       </ul>
-                    ) : <p className="text-muted">Aucun paramètre (montant saisi ou repris).</p>}
+                    ) : <p className="text-muted">{msg("tax.taxLines.aucun_parametre_montant_saisi")}</p>}
                   </div>
                 </div>
-              )}
+              </div></div>
             </li>
           );
         })}

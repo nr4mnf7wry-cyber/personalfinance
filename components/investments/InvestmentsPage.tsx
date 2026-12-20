@@ -1,40 +1,44 @@
 "use client";
 
-import { num } from "@/lib/format";
-import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 
 import { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import PageHeader from "@/components/ui/PageHeader";
-import { PrimaryKpi } from "@/components/ui/Kpi";
-import InfoTip from "@/components/ui/InfoTip";
-import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
-import { Money } from "@/components/BlurToggle";
-import PrivateInvestments from "@/components/PrivateInvestments";
-import PositionsPanel from "@/components/investments/PositionsPanel";
-import TransactionsPanel from "@/components/investments/TransactionsPanel";
-import EmployerEquityPanel from "@/components/investments/EmployerEquityPanel";
-import SplitBar from "@/components/investments/SplitBar";
-import { capitalSplit } from "@/lib/employerEquity";
-import IncomeCostsPanel from "@/components/investments/IncomeCostsPanel";
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import { Note } from "@/components/help/Help";
 import AllocationPanel from "@/components/investments/AllocationPanel";
-import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
-import { usePreferences } from "@/lib/usePreferences";
-import { computePerformance } from "@/lib/portfolioPerformance";
-import { periodStart, PeriodKey, PERIOD_LABEL } from "@/lib/performance";
-import { portfolioAt, DEFAULT_STALE_DAYS } from "@/lib/valuation";
+import EmployerEquityPanel from "@/components/investments/EmployerEquityPanel";
+import IncomeCostsPanel from "@/components/investments/IncomeCostsPanel";
+import PositionsPanel from "@/components/investments/PositionsPanel";
+import SplitBar from "@/components/investments/SplitBar";
+import TransactionsPanel from "@/components/investments/TransactionsPanel";
+import Amount from "@/components/ui/Amount";
+import { fieldBase } from "@/components/ui/Field";
+import InfoTip from "@/components/ui/InfoTip";
+import { PrimaryKpi } from "@/components/ui/Kpi";
+import PageHeader from "@/components/ui/PageHeader";
+import Segmented from "@/components/ui/Segmented";
+import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
+import PrivateInvestments from "@/components/wealth/PrivateInvestments";
+import { MONTH_SHORT } from "@/lib/budget/categories";
+import { capitalSplit } from "@/lib/finance/employerEquity";
+import { lotParts } from "@/lib/finance/lots";
+import { periodStart, PeriodKey, PERIOD_LABEL } from "@/lib/finance/performance";
+import { computePerformance } from "@/lib/finance/portfolioPerformance";
+import { portfolioAt, DEFAULT_STALE_DAYS } from "@/lib/finance/valuation";
+import { formatDate, num } from "@/lib/format";
+import { rateOf } from "@/lib/fx/rates";
+import { usePreferences } from "@/lib/hooks/usePreferences";
+import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { msg } from "@/lib/i18n/investments";
 import { VIZ, POSITIVE, NEGATIVE, GRID, AXIS_TICK, axisEuro } from "@/lib/theme";
-import { MONTH_SHORT } from "@/lib/categories";
-import { rateOf } from "@/lib/rates";
-import { lotParts } from "@/lib/lots";
 
 const TABS = [
-  { id: "synthese", label: "Synthèse" },
-  { id: "positions", label: "Positions" },
-  { id: "transactions", label: "Transactions" },
-  { id: "revenus", label: "Revenus et frais" },
-  { id: "allocation", label: "Allocation" },
-  { id: "noncote", label: "Non coté" },
+  { id: "synthese", label: msg("investments.taxSheet.synthese") },
+  { id: "positions", label: msg("investments.investmentsPage.positions") },
+  { id: "transactions", label: msg("investments.investmentsPage.transactions") },
+  { id: "revenus", label: msg("investments.investmentsPage.revenus_et_frais") },
+  { id: "allocation", label: msg("investments.investmentsPage.allocation") },
+  { id: "noncote", label: msg("investments.patrimoineEnsemble.non_cote") },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -124,13 +128,13 @@ export default function InvestmentsPage() {
     : null;
   const items = [
     {
-      label: "Rendement de l'investisseur (XIRR)",
+      label: msg("investments.investmentsPage.rendement_de_l_investisseur"),
       value: annual ? perf.xirrAnnual : perf.xirrCumulative,
       tag: annual ? "annualisé" : "cumulé",
       tip: "Ce que VOTRE argent a rapporté, en tenant compte du moment de chaque versement et retrait. Deux personnes avec les mêmes placements peuvent avoir un XIRR différent.",
     },
     {
-      label: "Rendement des placements (TWR)",
+      label: msg("investments.investmentsPage.rendement_des_placements_twr"),
       value: annual ? perf.twrAnnual : perf.twrCumulative,
       tag: annual ? "annualisé" : "cumulé",
       tip: "Performance des placements eux-mêmes, indépendamment de vos versements. C'est la mesure à comparer avec un indice ou un fonds.",
@@ -139,28 +143,19 @@ export default function InvestmentsPage() {
 
   return (
     <div>
-      <PageHeader title="Investissements" subtitle="Valeur, performance, revenus, frais et allocation">
-        <label className="sr-only" htmlFor="period">Période</label>
-        <select id="period" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKey)} className="text-sm border border-gray-300 rounded-lg px-3 py-2 bg-surface">
+      <PageHeader title={msg("investments.adminDashboard.investissements")}>
+        <label className="sr-only" htmlFor="period">{msg("investments.flowsHistory.periode")}</label>
+        <select id="period" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKey)} className={`${fieldBase} px-3 py-2`}>
           {(Object.keys(PERIOD_LABEL) as PeriodKey[]).map((k) => <option key={k} value={k}>{PERIOD_LABEL[k]}</option>)}
         </select>
       </PageHeader>
 
       {/* Contrôle segmenté (pas un 3e niveau d'onglets) : change la vue de cette page */}
-      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 mb-8 overflow-x-auto no-scrollbar">
-        <div role="tablist" aria-label="Vues des investissements" className="inline-flex gap-0.5 rounded-lg bg-gray-100 p-1 min-w-max">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => selectTab(t.id)}
-              className={`text-small px-3 py-1.5 rounded-md whitespace-nowrap transition-colors ${tab === t.id ? "bg-surface text-ink font-medium shadow-sm" : "text-muted hover:text-ink"}`}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <div className="mb-8"><Segmented label={msg("investments.investmentsPage.vues_des_investissements")} items={TABS} value={tab} onChange={selectTab} /></div>
 
       {tab === "synthese" && (
         tx.length === 0 ? (
-          <EmptyState title="Aucun investissement enregistré" hint="Ajoutez une première transaction (achat d'action, d'ETF ou versement d'épargne-pension)." />
+          <EmptyState title={msg("investments.investmentsPage.aucun_investissement_enregistre")} hint={msg("investments.investmentsPage.ajoutez_une_premiere_transaction")} />
         ) : (
           <div className="space-y-10">
             <section>
@@ -168,20 +163,20 @@ export default function InvestmentsPage() {
                 label={`Valeur de marché${current.complete ? "" : " (positions valorisées)"}`}
                 value={current.marketValue}
                 note={<span className="inline-flex flex-wrap items-center gap-1.5">
-                  {oldestPrice ? `Cours au ${new Date(oldestPrice).toLocaleDateString("fr-BE")} (plus ancien cours utilisé)` : "Aucun cours"}
+                  {oldestPrice ? `Cours au ${formatDate(oldestPrice)} (plus ancien cours utilisé)` : "Aucun cours"}
                   {current.stale.length > 0 && <button type="button" onClick={() => selectTab("positions")} className="rounded bg-warning-soft text-warning px-1.5 py-0.5 hover:underline">{current.stale.length} cours périmé{current.stale.length > 1 ? "s" : ""} →</button>}
                   {!current.complete && <button type="button" onClick={() => selectTab("positions")} className="rounded bg-negative-soft text-negative px-1.5 py-0.5 hover:underline">{current.unavailable.length} position{current.unavailable.length > 1 ? "s" : ""} sans cours →</button>}
                 </span>}
               />
               <p className="text-sm mt-2 tabular-nums">
                 <span className="text-muted">Résultat — {PERIOD_LABEL[period].toLowerCase()} : </span>
-                {perf.periodResult == null ? <span className="text-muted">indisponible</span> : (
-                  <span className={perf.periodResult >= 0 ? "text-positive" : "text-negative"}>{perf.periodResult >= 0 ? "+" : "−"}<Money value={Math.abs(perf.periodResult)} /></span>
+                {perf.periodResult == null ? <span className="text-muted">{msg("investments.positionsPanel.indisponible")}</span> : (
+                  <span className={perf.periodResult >= 0 ? "text-positive" : "text-negative"}>{perf.periodResult >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.periodResult)} /></span>
                 )}
-                <InfoTip text="Variation de valeur sur la période, après déduction de vos versements (votre argent) et ajout de vos retraits et dividendes nets. Les actions reçues de votre employeur ne sont pas des versements : elles font partie du résultat. Frais et taxes inclus." />
+                <InfoTip text={msg("investments.investmentsPage.variation_de_valeur_sur")} />
               </p>
               {perf.employerContributions > 0 && (
-                <p className="text-small text-muted mt-1">dont actions reçues de l'employeur sur la période : <Money value={perf.employerContributions} digits={0} /></p>
+                <p className="text-small text-muted mt-1">dont actions reçues de l'employeur sur la période : <Amount value={perf.employerContributions} digits={0} /></p>
               )}
               <div className="mt-5 max-w-3xl">
                 <SplitBar own={split.own} employer={split.employer} reinvested={split.reinvested} gain={split.gain} marketValue={current.marketValue} />
@@ -197,15 +192,15 @@ export default function InvestmentsPage() {
                   </div>
                 ))}
                 <div>
-                  <dt className="text-xs text-muted">Résultat latent<InfoTip text="Valeur de marché actuelle − prix d'acquisition des positions encore détenues (votre argent + valeur à la réception des actions de l'employeur). Rien n'est encore encaissé." /></dt>
+                  <dt className="text-xs text-muted">{msg("investments.positionsPanel.resultat_latent")}<InfoTip text={msg("investments.investmentsPage.valeur_de_marche_actuelle")} /></dt>
                   <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.unrealized == null ? "text-gray-400" : perf.unrealized >= 0 ? "text-positive" : "text-negative"}`}>
-                    {perf.unrealized == null ? "—" : <>{perf.unrealized >= 0 ? "+" : "−"}<Money value={Math.abs(perf.unrealized)} /></>}
+                    {perf.unrealized == null ? "—" : <>{perf.unrealized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.unrealized)} /></>}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Résultat réalisé<InfoTip text="Gains ou pertes des ventes de la période, lot par lot (premiers achetés, premiers vendus) : prix de vente − frais et taxes de la vente − valeur d'acquisition des lots vendus (prix payé et frais d'achat ; valeur à la réception pour les actions de l'employeur)." /></dt>
+                  <dt className="text-xs text-muted">{msg("investments.investmentsPage.resultat_realise")}<InfoTip text={msg("investments.investmentsPage.gains_ou_pertes_des")} /></dt>
                   <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.realized == null ? "text-gray-400" : perf.realized >= 0 ? "text-ink" : "text-negative"}`}>
-                    {perf.realized == null ? "—" : <>{perf.realized >= 0 ? "+" : "−"}<Money value={Math.abs(perf.realized)} /></>}
+                    {perf.realized == null ? "—" : <>{perf.realized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.realized)} /></>}
                   </dd>
                 </div>
               </dl>
@@ -220,19 +215,19 @@ export default function InvestmentsPage() {
                   Performance calculée hors {excludedNames.join(", ")} (prix ou taux indisponible aujourd'hui).
                 </p>
               )}
-              <p className="text-caption text-muted mt-3 inline-flex items-center gap-1">Notes de calcul<InfoTip text={`Montants en devise convertis au taux de change actuel. Rendements avant impôts. ${annual ? "Rendements annualisés (période de plus d'un an)." : "Rendements cumulés sur la période (moins d'un an : pas d'annualisation)."} Période : ${PERIOD_LABEL[period].toLowerCase()}.`} /></p>
+              <p className="text-caption text-muted mt-3 inline-flex items-center gap-1">{msg("investments.investmentsPage.notes_de_calcul")}<InfoTip text={`Montants en devise convertis au taux de change actuel. Rendements avant impôts. ${annual ? "Rendements annualisés (période de plus d'un an)." : "Rendements cumulés sur la période (moins d'un an : pas d'annualisation)."} Période : ${PERIOD_LABEL[period].toLowerCase()}.`} /></p>
             </section>
 
-            <section aria-label="Évolution">
+            <section aria-label={msg("investments.patrimoineEnsemble.evolution")}>
               <div className="flex items-baseline justify-between mb-3">
-                <h2 className="text-base font-semibold">Évolution</h2>
-                <p className="text-xs text-muted">Fin de mois, d'après l'historique des prix</p>
+                <h2 className="text-base font-semibold">{msg("investments.patrimoineEnsemble.evolution")}</h2>
+                <p className="text-xs text-muted">{msg("investments.investmentsPage.fin_de_mois_d")}</p>
               </div>
               <div className="card p-4">
-                <ChartFrame title="Valeur de marché et apports nets" question="Mes placements valent-ils plus que ce que j'y ai mis ?"
-                  actions={<label className="flex items-center gap-1.5 text-caption text-muted"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} /> Résultat latent</label>}
+                <ChartFrame title={msg("investments.investmentsPage.valeur_de_marche_et")} question={msg("investments.investmentsPage.mes_placements_valent_ils")}
+                  actions={<label className="flex items-center gap-1.5 text-caption text-muted"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} />{msg("investments.investmentsPage.resultat_latent")}</label>}
                   summary={history.length ? `Fin ${history[history.length - 1].label} : ${history[history.length - 1]["Valeur de marché"] == null ? "valeur de marché non disponible" : (history[history.length - 1]["Valeur de marché"]! >= history[history.length - 1]["Apports nets"] ? "valeur au-dessus de votre argent investi" : "valeur sous votre argent investi")}. Votre argent investi : ligne en escalier pointillée.` : "Pas de données."}
-                  table={{ columns: [{ label: "Mois" }, { label: "Valeur de marché", numeric: true }, { label: "Votre argent investi", numeric: true }], rows: history.map((h) => [h.label, h["Valeur de marché"], h["Apports nets"]]) }}>
+                  table={{ columns: [{ label: msg("investments.patrimoineEnsemble.mois") }, { label: msg("investments.positionsPanel.valeur_de_marche"), numeric: true }, { label: msg("investments.investmentsPage.votre_argent_investi"), numeric: true }], rows: history.map((h) => [h.label, h["Valeur de marché"], h["Apports nets"]]) }}>
                 <ResponsiveContainer width="100%" height={260}>
                   <ComposedChart data={historyBands}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
@@ -247,7 +242,7 @@ export default function InvestmentsPage() {
                   </ComposedChart>
                 </ResponsiveContainer>
                 {history.some((h) => h["Valeur de marché"] == null) && (
-                  <p className="text-xs text-muted mt-2">Les mois sans prix pour toutes les positions ne sont pas tracés (pas de valeur inventée).</p>
+                  <Note>{msg("investments.investmentsPage.les_mois_sans_prix")}</Note>
                 )}
                 </ChartFrame>
               </div>

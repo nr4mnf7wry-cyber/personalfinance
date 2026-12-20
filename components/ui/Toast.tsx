@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState } from "react";
 import clsx from "clsx";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 
 // Notifications éphémères dans l'application (jamais hors de l'application).
 // Annoncées aux lecteurs d'écran (role=status, ou alert pour une erreur). Pas de montant dans le texte.
@@ -22,7 +22,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div className="fixed z-[60] bottom-20 sm:bottom-6 inset-x-0 flex flex-col items-center gap-2 pointer-events-none px-4">
         {list.map((t) => (
           <div key={t.id} role={t.tone === "error" ? "alert" : "status"}
-            className={clsx("pointer-events-auto rounded-lg px-4 py-2.5 text-small shadow-lg max-w-md",
+            className={clsx("pointer-events-auto rounded-lg px-4 py-2.5 text-small shadow-elev-2 max-w-md",
               t.tone === "error" ? "bg-negative text-white" : "bg-ink text-white")}>
             {t.tone === "success" && <span aria-hidden="true" className="mr-1.5">✓</span>}{t.text}
           </div>

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { formatDayMonth } from "@/lib/format";
 
 // Statut de donnée — même vocabulaire partout. Le texte porte le sens (la couleur ne fait que l'appuyer).
 //  live      : cours du jour (fournisseur)          nav     : valeur liquidative datée (« VNI 18/12 »)
@@ -35,7 +36,7 @@ const HELP: Record<DataStatus, string> = {
 /** Badge de statut. `date` complète le libellé (« VNI 18/12 », « Périmé 02/11 »). */
 export default function StatusBadge({ status, date, className }: { status: DataStatus; date?: string | Date | null; className?: string }) {
   const d = date ? new Date(date) : null;
-  const short = d && !isNaN(d.getTime()) ? d.toLocaleDateString("fr-BE", { day: "2-digit", month: "2-digit" }) : null;
+  const short = d && !isNaN(d.getTime()) ? formatDayMonth(d) : null;
   const text = `${LABEL[status]}${short ? ` ${short}` : ""}`;
   return (
     <span title={HELP[status]} className={clsx("inline-flex items-center rounded px-1.5 py-0.5 text-caption font-medium whitespace-nowrap", STYLE[status], className)}>
