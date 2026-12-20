@@ -14,6 +14,9 @@ const schema = z.object({
   concentrationThreshold: z.number().min(1).max(100).optional(),
   staleDays: z.object({ live: z.number().int().min(1).max(60), daily: z.number().int().min(1).max(60), manual: z.number().int().min(1).max(400) }).optional(),
   pensionRegime: z.record(z.string().regex(/^\d{4}$/), z.enum(["30", "25"])).optional(),
+  // Signaux : activation et seuils par règle ; dernier résultat de simulation (probabilités par objectif)
+  insightRules: z.record(z.string().max(40), z.object({ enabled: z.boolean().optional(), threshold: z.number().min(0).max(1000).optional(), months: z.number().int().min(1).max(24).optional(), days: z.number().int().min(1).max(365).optional() })).optional(),
+  lastSimulation: z.object({ at: z.string().max(40), goals: z.array(z.object({ name: z.string().max(120), probability: z.number().min(0).max(1) })).max(30) }).optional(),
 }).strict();
 
 export async function GET() {
