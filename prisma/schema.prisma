@@ -28,6 +28,8 @@ model User {
   goals         Goal[]
   instruments   Instrument[]
   dividends     Dividend[]
+  interestIncomes InterestIncome[]
+  scenarios     Scenario[]
 
   // Foyer partagé (couple, famille...) — optionnel, chaque donnée reste possédée
   // individuellement, seule la VISIBILITÉ pour les autres membres est décidée ici
@@ -184,6 +186,9 @@ model Transaction {
   fees        Float      @default(0)
   tob         Float      @default(0)
   otherTaxes  Float      @default(0)
+  // Taxes retenues par l'intermédiaire, telles qu'indiquées sur l'avis d'exécution
+  reyndersTax Float      @default(0)
+  cgtWithheld Float      @default(0)
 
   monthEntry  MonthEntry?
 
@@ -340,6 +345,9 @@ model Instrument {
   region         String?
   sector         String?
   isPensionSavings Boolean @default(false)
+  // Fiscalité : catégorie TOB (low = 0,12 % | mid = 0,35 % | high = 1,32 % | none) et taxe Reynders applicable
+  tobClass       String?
+  reyndersApplicable Boolean @default(false)
   createdAt      DateTime @default(now())
   prices         PriceHistory[]
   transactions   Transaction[]
@@ -401,4 +409,35 @@ model TaxParameter {
   note        String?
 
   @@unique([key, incomeYear, region])
+}
+
+// Intérêts perçus (comptes d'épargne réglementés ou non), par titulaire et par année de revenus.
+// Compte joint : une ligne par titulaire avec sa part des intérêts.
+model InterestIncome {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear     Int
+  institution    String
+  accountLabel   String?
+  isRegulated    Boolean  @default(true)
+  holder         String   @default("Moi")
+  grossInterest  Float
+  withholdingTax Float    @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([userId, incomeYear])
+}
+
+// Scénario de planification (Monte Carlo) — paramètres enregistrés, résultats recalculés à la demande
+model Scenario {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  params    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
