@@ -88,3 +88,26 @@ Le build Vercel lance `node scripts/db-deploy.mjs` (et non plus `prisma db push 
 ## Tests
 
 `npm test` exécute les tests des calculs (budget, récurrents, épargne, ratios, prêts, taux de change, export CSV).
+
+## Définitions financières (source unique : `lib/metrics.ts`, `lib/aggregate.ts`)
+
+- **Épargne d'un mois** = (solde fin − solde début) + montant net investi (achats − ventes).
+  Le solde de début manquant est repris du solde de fin du mois précédent. **Sans soldes,
+  l'épargne est inconnue** : le mois est exclu des moyennes et des taux, et signalé.
+  (Les anciennes catégories « épargne » ne sont plus utilisées pour ce calcul.)
+- **Capital investi** = coût d'acquisition des titres encore détenus.
+- **Valeur de marché** = quantité × dernier cours ; un titre sans cours est valorisé au prix
+  d'achat et signalé.
+- **Patrimoine net** = liquidités + investissements (base choisie : prix d'achat par défaut,
+  ou valeur de marché) + non coté − dettes restantes.
+- **Taux de change** : jamais de valeur par défaut silencieuse (voir `lib/rates.ts`).
+
+## Retour arrière des migrations
+
+Chaque migration additive indique sa commande d'annulation en commentaire. En cas de problème
+après un déploiement : revenir au déploiement précédent sur Vercel (« Instant Rollback ») —
+les colonnes et tables ajoutées sont ignorées par l'ancienne version, aucune donnée n'est perdue.
+
+## Variables d'environnement
+
+`ALLOW_DEMO_LOGIN=true` active le compte de démonstration (désactivé par défaut).
