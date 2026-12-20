@@ -7,7 +7,7 @@ export default function RatesNotice() {
   if (issues.length === 0) return null;
   const cached = issues.filter((i) => i.status === "cached");
   const missing = issues.filter((i) => i.status === "missing");
-  const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR") : "date inconnue");
+  const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-BE") : "date inconnue");
   return (
     <div role="status" className="bg-warning-soft border-b border-warning-line text-sm text-warning">
       <div className="max-w-6xl mx-auto px-4 py-1.5 space-y-0.5 text-xs sm:text-sm">

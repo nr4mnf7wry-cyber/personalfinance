@@ -1,5 +1,8 @@
 "use client";
 
+import { num } from "@/lib/format";
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+
 import { useEffect, useMemo, useState } from "react";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
@@ -18,7 +21,7 @@ import {
   movingAverage, ytdCumulative, yearTotals, capToCurrentMonth, Balance, sum,
 } from "@/lib/aggregate";
 import { computeRatios, judgeRatio, computeIncomeAllocation } from "@/lib/ratios";
-import { CATEGORICAL_PALETTE, SLATE, GOLD, POSITIVE, NEGATIVE, INK, axisEuro } from "@/lib/theme";
+import { CATEGORICAL_PALETTE, SLATE, GOLD, POSITIVE, NEGATIVE, INK, VIZ, UNKNOWN, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
 const TOOLTIP_STYLE = { fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", boxShadow: "0 4px 16px rgba(18,35,63,0.08)" };
 const now = new Date();
@@ -296,10 +299,10 @@ export default function DashboardAnalyse() {
             <p className="text-sm text-gray-500 mb-2">Évolution de "{selCategory}" dans le temps</p>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={categoryTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-                <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                <XAxis dataKey="label" tick={AXIS_TICK} />
+                <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+                <Tooltip content={<MoneyTooltip />} />
                 <Line type="monotone" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -317,10 +320,10 @@ export default function DashboardAnalyse() {
               <p className="text-sm text-gray-500 mb-2">Évolution de "#{selTag}" dans le temps</p>
               <ResponsiveContainer width="100%" height={220}>
                 <LineChart data={tagTrend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-                  <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                  <XAxis dataKey="label" tick={AXIS_TICK} />
+                  <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+                  <Tooltip content={<MoneyTooltip />} />
                   <Line type="monotone" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
@@ -351,10 +354,10 @@ export default function DashboardAnalyse() {
               <p className="text-sm text-gray-500 mb-2">Évolution de "{selParentGroup}" dans le temps</p>
               <ResponsiveContainer width="100%" height={220}>
                 <LineChart data={parentGroupTrend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-                  <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                  <XAxis dataKey="label" tick={AXIS_TICK} />
+                  <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+                  <Tooltip content={<MoneyTooltip />} />
                   <Line type="monotone" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
@@ -380,10 +383,15 @@ export default function DashboardAnalyse() {
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <StatTile label="Solde net du mois" value={current?.net ?? 0} />
-            <StatTile label="Taux d'épargne" value={current?.savingsRate ?? 0} isCurrency={false} />
+            <StatTile label="Taux d'épargne" value={current?.savingsRate ?? null} isCurrency={false} />
             <StatTile label="Revenus" value={current?.revenus ?? 0} />
             <StatTile label="Dépenses" value={current?.depenses ?? 0} />
           </div>
+          {current && (current.employerEquity > 0 || current.employerEquityIncomplete) && (
+            <p className="text-small text-muted -mt-2">
+              Actions reçues de l'employeur ce mois : <Money value={current.employerEquity} />{current.employerEquityIncomplete && " au moins (valeur à l'acquisition manquante)"} — affichées à part, hors épargne.
+            </p>
+          )}
 
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">{MONTH_LABELS[(selMonth as number) - 1]} {selYear}</h2>
@@ -392,10 +400,10 @@ export default function DashboardAnalyse() {
                 <p className="text-sm text-gray-500 mb-2">Répartition des dépenses</p>
                 <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
-                    <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} stroke="#fff" strokeWidth={1}>
+                    <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} stroke="var(--surface)" strokeWidth={1}>
                       {donutData.map((_, i) => <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />)}
                     </Pie>
-                    <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                    <Tooltip content={<MoneyTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
                 {/* Légende lisible (et accessible) plutôt que des étiquettes autour de l'anneau */}
@@ -408,7 +416,7 @@ export default function DashboardAnalyse() {
                           <span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length] }} />
                           <span className="truncate text-gray-700">{d.name}</span>
                         </span>
-                        <span className="tabular-nums text-muted whitespace-nowrap"><Money value={d.value} /> · {total > 0 ? ((d.value / total) * 100).toFixed(0) : 0} %</span>
+                        <span className="tabular-nums text-muted whitespace-nowrap"><Money value={d.value} /> · {total > 0 ? num(((d.value / total) * 100), 0) : 0} %</span>
                       </li>
                     ));
                   })()}
@@ -435,10 +443,10 @@ export default function DashboardAnalyse() {
               {yoyData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={Math.max(280, yoyData.length * 36)}>
                   <BarChart data={yoyData} layout="vertical" margin={{ left: 10 }} barGap={4}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#eee" horizontal={false} />
-                    <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={axisEuro} />
-                    <YAxis type="category" dataKey="category" tick={{ fontSize: 12 }} width={120} />
-                    <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={GRID} horizontal={false} />
+                    <XAxis className={MONEY_AXIS} type="number" tick={AXIS_TICK} tickFormatter={axisEuro} />
+                    <YAxis type="category" dataKey="category" tick={AXIS_TICK} width={120} />
+                    <Tooltip content={<MoneyTooltip />} />
                     <Bar dataKey="previous" name={`${selYear - 1}`} fill={SLATE} radius={[0, 3, 3, 0]} />
                     <Bar dataKey="current" name={`${selYear}`} fill={GOLD} radius={[0, 3, 3, 0]} />
                   </BarChart>
@@ -465,10 +473,10 @@ export default function DashboardAnalyse() {
               <p className="text-sm text-gray-500 mb-2">Taux d'épargne (%) — moyenne mobile 3 mois</p>
               <ResponsiveContainer width="100%" height={240}>
                 <LineChart data={savingsRateSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} tickFormatter={(v: number) => `${v} %`} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                  <XAxis dataKey="label" tick={AXIS_TICK} />
+                  <YAxis tick={AXIS_TICK} tickFormatter={(v: number) => `${v} %`} />
+                  <Tooltip content={<MoneyTooltip pctKeys={["rate", "ma3"]} />} />
                   <Line type="monotone" dataKey="rate" stroke={SLATE} dot={false} name="Taux mensuel" />
                   <Line type="monotone" dataKey="ma3" stroke={GOLD} strokeWidth={2} dot={false} name="Moy. mobile 3 mois" />
                 </LineChart>
@@ -482,12 +490,12 @@ export default function DashboardAnalyse() {
             <div className="card p-4 overflow-hidden">
               <ResponsiveContainer width="100%" height={260}>
                 <LineChart data={ytdCombined}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-                  <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                  <XAxis dataKey="label" tick={AXIS_TICK} />
+                  <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+                  <Tooltip content={<MoneyTooltip />} />
                   <Line type="monotone" dataKey={`${selYear}`} stroke={INK} strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey={`${selYear - 1}`} stroke={SLATE} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey={`${selYear - 1}`} stroke={SLATE} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -508,20 +516,20 @@ export default function DashboardAnalyse() {
                 {[
                   { pct: incomeAllocation.fixedPct, color: GROUP_COLORS.fixes },
                   { pct: incomeAllocation.variablePct, color: GROUP_COLORS.variables },
-                  { pct: incomeAllocation.investedPct, color: "#4A6670" },
-                  { pct: incomeAllocation.cashSavingsPct, color: POSITIVE },
-                  { pct: Math.abs(incomeAllocation.remainderPct), color: "#c9c2b4" },
+                  { pct: incomeAllocation.investedPct, color: VIZ[7] },
+                  { pct: incomeAllocation.cashSavingsPct, color: VIZ[2] },
+                  { pct: Math.abs(incomeAllocation.remainderPct), color: UNKNOWN },
                 ].filter((s) => s.pct > 0.3).map((s, i) => (
-                  <div key={i} style={{ width: `${s.pct}%`, backgroundColor: s.color }} title={`${s.pct.toFixed(1)}%`} />
+                  <div key={i} style={{ width: `${s.pct}%`, backgroundColor: s.color }} title={`${num(s.pct, 1)}%`} />
                 ))}
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600">
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GROUP_COLORS.fixes }} /> Fixes {incomeAllocation.fixedPct.toFixed(1)}%</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GROUP_COLORS.variables }} /> Variables {incomeAllocation.variablePct.toFixed(1)}%</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#4A6670" }} /> Investi {incomeAllocation.investedPct.toFixed(1)}%</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: POSITIVE }} /> Épargne cash {incomeAllocation.cashSavingsPct.toFixed(1)}%</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GROUP_COLORS.fixes }} /> Fixes {num(incomeAllocation.fixedPct, 1)} %</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GROUP_COLORS.variables }} /> Variables {num(incomeAllocation.variablePct, 1)} %</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: VIZ[7] }} /> Investi {num(incomeAllocation.investedPct, 1)} %</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: VIZ[2] }} /> Épargne cash {num(incomeAllocation.cashSavingsPct, 1)} %</span>
                 {Math.abs(incomeAllocation.remainderPct) > 0.3 && (
-                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: "#c9c2b4" }} /> Écart {incomeAllocation.remainderPct.toFixed(1)}%</span>
+                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: UNKNOWN }} /> Écart {num(incomeAllocation.remainderPct, 1)} %</span>
                 )}
               </div>
             </>
@@ -546,12 +554,12 @@ export default function DashboardAnalyse() {
                   )}
                 </div>
                 <p className="text-xl font-semibold mt-1">
-                  {value == null ? <span className="text-gray-400">—</span> : r.isPct ? `${value.toFixed(1)}%` : <Money value={value} />}
+                  {value == null ? <span className="text-gray-400">—</span> : r.isPct ? `${num(value, 1)} %` : <Money value={value} />}
                 </p>
                 {value == null && <p className="text-xs text-gray-500 mt-1">Soldes de compte manquants sur la période</p>}
                 {delta != null && Math.abs(delta) > 0.05 && (
                   <p className={`text-xs mt-1 ${deltaFavorable ? "text-positive" : "text-negative"}`}>
-                    {delta >= 0 ? "↑" : "↓"} {r.isPct ? `${Math.abs(delta).toFixed(1)} pt` : <Money value={Math.abs(delta)} />} vs {isWholeYear ? selYear - 1 : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear - 1}`}
+                    {delta >= 0 ? "↑" : "↓"} {r.isPct ? `${num(Math.abs(delta), 1)} pt` : <Money value={Math.abs(delta)} />} vs {isWholeYear ? selYear - 1 : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear - 1}`}
                   </p>
                 )}
               </div>

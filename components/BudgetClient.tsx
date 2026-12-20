@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import { Money } from "@/components/BlurToggle";
 import { PrimaryKpi, KpiRow } from "@/components/ui/Kpi";
@@ -8,14 +9,14 @@ import Button from "@/components/ui/Button";
 import MonthYearPicker from "@/components/MonthYearPicker";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";
 import { MONTH_LABELS } from "@/lib/categories";
-import { POSITIVE, NEGATIVE, GOLD, INK } from "@/lib/theme";
+import { POSITIVE, NEGATIVE, GOLD, INK, UNKNOWN } from "@/lib/theme";
 import { BudgetRow, computeBudgetRows, budgetTotals, suggestBudget } from "@/lib/budget";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
 import { usePeriod } from "@/lib/usePeriod";
 import AccountsClient from "@/components/AccountsClient";
 import { downloadCsv } from "@/lib/csv";
 
-const STATUS_COLOR = { none: "#9aa5b4", ok: POSITIVE, warn: GOLD, over: NEGATIVE } as const;
+const STATUS_COLOR = { none: UNKNOWN, ok: POSITIVE, warn: GOLD, over: NEGATIVE } as const;
 const STATUS_LABEL = { none: "Sans budget", ok: "Dans le budget", warn: "Proche de la limite", over: "Dépassé" } as const;
 
 export default function BudgetClient() {
@@ -94,7 +95,7 @@ export default function BudgetClient() {
             <PrimaryKpi
               label={totals.totalBudget === 0 ? "Dépenses du mois" : totals.remaining >= 0 ? "Reste à dépenser" : "Dépassement du budget"}
               value={totals.totalBudget === 0 ? totals.actualTotal : Math.abs(totals.remaining)}
-              note={totals.totalBudget === 0 ? "Aucun budget défini : saisissez un montant prévu par catégorie ci-dessous." : `sur ${new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(totals.totalBudget)} budgétés`}
+              note={totals.totalBudget === 0 ? "Aucun budget défini : saisissez un montant prévu par catégorie ci-dessous." : `sur ${new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" }).format(totals.totalBudget)} budgétés`}
             />
             <KpiRow items={[
               { label: `Revenus à répartir (${MONTH_LABELS[(month === 1 ? 12 : month - 1) - 1].toLowerCase()})`, value: incomeToAllocate },
@@ -155,7 +156,7 @@ function Row({ r, saving, onSave }: { r: BudgetRow; saving: boolean; onSave: (id
   );
   const bar = (
     <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden" role="img"
-      aria-label={r.pct != null ? `${r.pct.toFixed(0)} % du budget utilisé — ${STATUS_LABEL[r.status]}` : STATUS_LABEL[r.status]}>
+      aria-label={r.pct != null ? `${num(r.pct, 0)} % du budget utilisé — ${STATUS_LABEL[r.status]}` : STATUS_LABEL[r.status]}>
       <div className="h-full rounded-full transition-all duration-500" style={{ width: `${width}%`, background: color }} />
     </div>
   );

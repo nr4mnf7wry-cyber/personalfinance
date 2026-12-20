@@ -5,7 +5,7 @@ const noSecrets = (v: string) => !/(mot de passe|password|wachtwoord|pin\b|code 
 const text = (max: number) => z.string().max(max).refine(noSecrets, "N'enregistrez ni mot de passe, ni code, ni numéro de compte : uniquement des références.").nullable().optional();
 
 export const estateAssetSchema = z.object({
-  kind: z.enum(["bank_account", "investment_account", "insurance", "pension", "real_estate", "debt", "other", "instruction"]),
+  kind: z.enum(["bank_account", "investment_account", "employer_plan", "insurance", "pension", "real_estate", "debt", "other", "instruction"]),
   label: z.string().min(1).max(120).refine(noSecrets, "Pas de numéro de compte ni de mot de passe dans le libellé."),
   institution: z.string().max(120).nullable().optional(),
   linkedType: z.enum(["instrument", "private_investment", "debt"]).nullable().optional(),

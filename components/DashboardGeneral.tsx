@@ -1,11 +1,15 @@
 "use client";
 
+import { num } from "@/lib/format";
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ResponsiveContainer, AreaChart, Area, YAxis, BarChart, Bar, XAxis, Tooltip } from "recharts";
 import { Money } from "@/components/BlurToggle";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import PageHeader from "@/components/ui/PageHeader";
+import { wealthChange, wealthStatus } from "@/lib/wealthKpi";
 import { PrimaryKpi, KpiRow } from "@/components/ui/Kpi";
 import Button, { buttonClass } from "@/components/ui/Button";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/categories";
@@ -18,7 +22,7 @@ import { computeBudgetRows, budgetTotals, detectRecurring } from "@/lib/budget";
 import { savingsSummary } from "@/lib/aggregate";
 import { VALUATION_LABEL } from "@/lib/metrics";
 import { savingsRateTrendInsight, expenseConcentrationInsight, cashflowStreakInsight, Insight } from "@/lib/insights";
-import { INK, GOLD, SLATE, TOOLTIP_STYLE } from "@/lib/theme";
+import { INK, GOLD, SLATE, NEGATIVE, VIZ, CURSOR_FILL, TOOLTIP_STYLE } from "@/lib/theme";
 
 type Goal = { id: string; name: string; targetAmount: number };
 
@@ -30,7 +34,7 @@ const WIDGETS: { id: string; label: string }[] = [
   { id: "wealthTrend", label: "Tendance du patrimoine" },
   { id: "goal", label: "Objectif principal" },
   { id: "recurring", label: "Charges récurrentes" },
-  { id: "insights", label: "Points d'attention" },
+  { id: "insights", label: "Tendances" },
 ];
 const DEFAULT_LAYOUT = WIDGETS.map((w) => ({ id: w.id, visible: w.id !== "recurring" }));
 
@@ -60,8 +64,22 @@ export default function DashboardGeneral() {
   const budgetRows = useMemo(() => computeBudgetRows(s.entries, s.categories, CY, CM), [s.entries, s.categories]);
   const plan = useMemo(() => budgetTotals(budgetRows), [budgetRows]);
   const recurring = useMemo(() => detectRecurring(s.entries, PY, PM), [s.entries]);
-  const wealthSeries = useMemo(() => computeWealthEvolution(s.balancesCapped, s.transactions, s.rates).slice(-12), [s.balancesCapped, s.transactions, s.rates]);
-  const cashflow = useMemo(() => s.monthTotals.slice(-6).map((t) => ({ label: MONTH_SHORT[t.month - 1], Revenus: t.revenus, Dépenses: t.depenses })), [s.monthTotals]);
+  // Tendance : patrimoine net en fin de mois, MÊME définition que l'indicateur principal (snapshot.netWorthAt).
+  // Mois sans solde saisi = trou dans la courbe, jamais zéro.
+  const wealthSeries = useMemo(() => {
+    if (s.loading) return [];
+    const ref = s.referenceDate as Date;
+    return Array.from({ length: 12 }, (_, k) => {
+      const d = new Date(ref.getFullYear(), ref.getMonth() - 11 + k, 1);
+      const v = s.netWorthAt(d.getFullYear(), d.getMonth() + 1);
+      return { label: `${MONTH_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, total: v.value };
+    });
+  }, [s.loading, s.referenceDate, s.netWorthAt]);
+  const cashflow = useMemo(() => Array.from({ length: 6 }, (_, k) => {
+    const d = new Date(CY, CM - 6 + k, 1), y = d.getFullYear(), m = d.getMonth() + 1;
+    const t = s.monthTotals.find((x) => x.year === y && x.month === m);
+    return { label: MONTH_SHORT[m - 1], Revenus: t ? t.revenus : null, Dépenses: t ? t.depenses : null };
+  }), [s.monthTotals]);
   const insights: Insight[] = useMemo(() => {
     const rows = s.entries.filter((e) => e.year === PY && e.month === PM && (e.group === "fixes" || e.group === "variables"));
     return [
@@ -96,7 +114,7 @@ export default function DashboardGeneral() {
             </p>
             <p className="text-xs text-muted">{plan.remaining < 0 ? "de dépassement" : "restant à dépenser"} sur <Money value={plan.totalBudget} /> budgétés</p>
             <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-3" aria-hidden="true">
-              <div className="h-full" style={{ width: `${Math.min((plan.actualBudgeted / plan.totalBudget) * 100, 100)}%`, background: plan.remaining < 0 ? "#9b3b3b" : INK }} />
+              <div className="h-full" style={{ width: `${Math.min((plan.actualBudgeted / plan.totalBudget) * 100, 100)}%`, background: plan.remaining < 0 ? NEGATIVE : INK }} />
             </div>
             {plan.overCount > 0 && <p className="text-xs text-negative mt-2">{plan.overCount} catégorie{plan.overCount > 1 ? "s" : ""} au-delà du budget</p>}
           </>
@@ -107,37 +125,49 @@ export default function DashboardGeneral() {
       <Widget title="Épargne" href="/budget/analyse" linkLabel="Analyser">
         <p className="text-2xl font-semibold tabular-nums">{lastClosed?.epargne != null ? <Money value={lastClosed.epargne} /> : "—"}</p>
         <p className="text-xs text-muted">
-          {lastClosed?.epargne != null ? `en ${MONTH_LABELS[PM - 1].toLowerCase()} · ${lastClosed.savingsRate?.toFixed(1)} % des revenus` : `Soldes de ${MONTH_LABELS[PM - 1].toLowerCase()} manquants`}
+          {lastClosed?.epargne != null ? `en ${MONTH_LABELS[PM - 1].toLowerCase()} · ${num(lastClosed.savingsRate as number, 1)} % des revenus` : `Soldes de ${MONTH_LABELS[PM - 1].toLowerCase()} manquants`}
         </p>
         <p className="text-xs text-muted mt-3">
           Moyenne sur 12 mois : {savings12.avgMonthlySavings != null ? <Money value={savings12.avgMonthlySavings} /> : "—"}
           {savings12.missingMonths.length > 0 && ` (sur ${savings12.monthsWithSavings} mois avec soldes)`}
         </p>
+        {lastClosed && lastClosed.employerEquity > 0 && (
+          <p className="text-xs text-muted mt-1">+ actions reçues de l'employeur : <Money value={lastClosed.employerEquity} digits={0} /> (hors épargne)</p>
+        )}
       </Widget>
     ),
     cashflow: () => (
       <Widget title="Revenus et dépenses" href="/budget/analyse" linkLabel="Historique">
-        {cashflow.length ? (
+        {cashflow.some((c) => c.Revenus != null) ? (
+          <>
+          <p className="sr-only">{chartSummaryFlows(cashflow)}</p>
           <ResponsiveContainer width="100%" height={120}>
             <BarChart data={cashflow} barGap={2}>
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: SLATE }} tickLine={false} axisLine={false} />
-              <Tooltip formatter={(v: number) => `${Math.round(v).toLocaleString("fr-FR")} €`} contentStyle={TOOLTIP_STYLE} cursor={{ fill: "#f8f8f6" }} />
+              <Tooltip content={<MoneyTooltip />} cursor={{ fill: CURSOR_FILL }} />
               <Bar dataKey="Revenus" fill={INK} radius={[2, 2, 0, 0]} />
-              <Bar dataKey="Dépenses" fill="#c9c2b4" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="Dépenses" fill={VIZ[1]} radius={[2, 2, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
+          </>
         ) : <p className="text-sm text-muted">Pas encore de mois saisi.</p>}
       </Widget>
     ),
     wealthTrend: () => (
       <Widget title="Tendance du patrimoine" href="/patrimoine" linkLabel="Détail">
-        {wealthSeries.length > 1 ? (
-          <ResponsiveContainer width="100%" height={110}>
-            <AreaChart data={wealthSeries.map((w) => ({ total: w.total }))}>
-              <YAxis hide domain={["dataMin", "dataMax"]} />
-              <Area type="monotone" dataKey="total" stroke={GOLD} fill={GOLD} fillOpacity={0.12} strokeWidth={1.75} />
-            </AreaChart>
-          </ResponsiveContainer>
+        {wealthSeries.filter((w) => w.total != null).length > 1 ? (
+          <>
+            <p className="sr-only">{chartSummaryWealth(wealthSeries)}</p>
+            <ResponsiveContainer width="100%" height={110}>
+              <AreaChart data={wealthSeries}>
+                <XAxis dataKey="label" hide />
+                <YAxis hide domain={["dataMin", "dataMax"]} />
+                <Tooltip content={<MoneyTooltip />} />
+                <Area type="monotone" dataKey="total" name="Patrimoine net" stroke={GOLD} fill={GOLD} fillOpacity={0.12} strokeWidth={1.75} connectNulls={false} />
+              </AreaChart>
+            </ResponsiveContainer>
+            {wealthSeries.some((w) => w.total == null) && <p className="text-caption text-muted">Trous : mois sans solde saisi.</p>}
+          </>
         ) : <p className="text-sm text-muted">Pas encore assez d'historique.</p>}
       </Widget>
     ),
@@ -146,7 +176,7 @@ export default function DashboardGeneral() {
         {mainGoal ? (
           <>
             <p className="font-medium text-ink">{mainGoal.name}</p>
-            <p className="text-xs text-muted tabular-nums mt-0.5"><Money value={s.grossAssets} /> sur <Money value={mainGoal.targetAmount} /> · {goalPct.toFixed(0)} %</p>
+            <p className="text-xs text-muted tabular-nums mt-0.5"><Money value={s.grossAssets} /> sur <Money value={mainGoal.targetAmount} /> · {num(goalPct, 0)} %</p>
             <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-3" aria-hidden="true"><div className="h-full bg-accent-strong" style={{ width: `${goalPct}%` }} /></div>
           </>
         ) : <p className="text-sm text-muted">Aucun objectif défini.</p>}
@@ -163,7 +193,7 @@ export default function DashboardGeneral() {
       </Widget>
     ),
     insights: () => insights.length ? (
-      <Widget title="Points d'attention">
+      <Widget title="Tendances">
         <ul className="space-y-2">
           {insights.map((ins, i) => (
             <li key={i} className="text-sm flex items-start gap-2">
@@ -220,7 +250,7 @@ export default function DashboardGeneral() {
       )}
 
       <section>
-        <PrimaryKpi label={`Patrimoine net ${VALUATION_LABEL[s.valuationBasis]}`} value={s.totalWealth}
+        <PrimaryKpi label={`Patrimoine net ${VALUATION_LABEL[s.valuationBasis]}${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth} change={wealthChange(s)} status={wealthStatus(s)}
           note={<Link href="/patrimoine" className="hover:text-ink">Voir la composition →</Link>} />
         <KpiRow items={[
           { label: `Revenus de ${MONTH_LABELS[CM - 1].toLowerCase()}`, value: current?.revenus ?? null },
@@ -277,4 +307,18 @@ function Widget({ title, href, linkLabel, children }: { title: string; href?: st
       <div className="flex-1">{children}</div>
     </div>
   );
+}
+
+// Résumés textuels des mini-graphiques (alternative pour lecteurs d'écran).
+// Ils décrivent la tendance sans montant : rien à masquer en mode confidentialité.
+function chartSummaryFlows(rows: { label: string; Revenus: number | null; Dépenses: number | null }[]) {
+  const known = rows.filter((r) => r.Revenus != null);
+  const deficit = known.filter((r) => (r.Dépenses ?? 0) > (r.Revenus ?? 0)).map((r) => r.label);
+  return `Revenus et dépenses sur ${rows.length} mois (${known.length} mois saisis). ${deficit.length ? `Dépenses supérieures aux revenus en ${deficit.join(", ")}.` : "Revenus supérieurs aux dépenses chaque mois saisi."}`;
+}
+function chartSummaryWealth(rows: { label: string; total: number | null }[]) {
+  const known = rows.filter((r) => r.total != null) as { label: string; total: number }[];
+  const first = known[0], last = known[known.length - 1];
+  const dir = last.total > first.total ? "en hausse" : last.total < first.total ? "en baisse" : "stable";
+  return `Patrimoine net ${dir} entre ${first.label} et ${last.label} (${known.length} mois avec solde sur ${rows.length}).`;
 }

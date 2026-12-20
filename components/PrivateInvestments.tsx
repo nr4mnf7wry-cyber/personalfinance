@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState, Fragment } from "react";
 import { Money } from "@/components/BlurToggle";
@@ -188,22 +189,22 @@ export default function PrivateInvestments() {
                       {inv.name}
                       {inv.notes && <div className="text-xs text-gray-400 font-normal">{inv.notes}</div>}
                     </td>
-                    <td className="px-4 py-2 text-right">{inv.amountInvested.toFixed(2)} {inv.currency}</td>
+                    <td className="px-4 py-2 text-right">{num(inv.amountInvested, 2)} {inv.currency}</td>
                     <td className="px-4 py-2 text-right text-gray-500">{inv.expectedReturnPct != null ? `${inv.expectedReturnPct}%/an` : "—"}</td>
-                    <td className="px-4 py-2 text-right text-gray-500">{theoretical != null ? `${theoretical.toFixed(0)} ${inv.currency}` : "—"}</td>
+                    <td className="px-4 py-2 text-right text-gray-500">{theoretical != null ? `${num(theoretical, 0)} ${inv.currency}` : "—"}</td>
                     <td className="px-4 py-2 text-right">
                       <Money value={currentValue} />
-                      {last && <div className="text-xs text-gray-400">{new Date(last.date).toLocaleDateString("fr-FR")}</div>}
+                      {last && <div className="text-xs text-gray-400">{new Date(last.date).toLocaleDateString("fr-BE")}</div>}
                     </td>
                     <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
-                      <Money value={gain} /> ({gainPct.toFixed(1)}%)
+                      <Money value={gain} /> ({num(gainPct, 1)} %)
                     </td>
                     <td className="px-4 py-2 text-right relative">
                       <button onClick={() => setMenuOpenId(menuOpenId === inv.id ? null : inv.id)} className="text-gray-400 hover:text-gray-600 w-6" title="Actions">
                         ⋯
                       </button>
                       {menuOpenId === inv.id && (
-                        <div className="absolute right-4 top-8 z-10 card bg-white shadow-lg py-1 w-44 text-sm text-left">
+                        <div className="absolute right-4 top-8 z-10 card bg-surface shadow-lg py-1 w-44 text-sm text-left">
                           <button
                             onClick={() => { setRevaluing(revaluing === inv.id ? null : inv.id); setRevalForm({ estimatedValue: String(currentValue), note: "" }); setMenuOpenId(null); }}
                             className="w-full text-left px-4 py-2 hover:bg-gray-50"
@@ -243,7 +244,7 @@ export default function PrivateInvestments() {
                           <div className="mt-3 text-xs text-gray-500 space-y-1">
                             <p className="font-medium">Historique :</p>
                             {[...inv.valuations].sort((a, b) => b.date.localeCompare(a.date)).map((v) => (
-                              <p key={v.id}>{new Date(v.date).toLocaleDateString("fr-FR")} — {v.estimatedValue.toFixed(2)} {inv.currency} {v.note ? `(${v.note})` : ""}</p>
+                              <p key={v.id}>{new Date(v.date).toLocaleDateString("fr-BE")} — {num(v.estimatedValue, 2)} {inv.currency} {v.note ? `(${v.note})` : ""}</p>
                             ))}
                           </div>
                         )}
@@ -309,12 +310,12 @@ export default function PrivateInvestments() {
                     return (
                       <tr key={inv.id} className="border-b border-gray-50 text-gray-500">
                         <td className="px-4 py-2">{inv.name}</td>
-                        <td className="px-4 py-2 text-right">{inv.amountInvested.toFixed(2)} {inv.currency}</td>
+                        <td className="px-4 py-2 text-right">{num(inv.amountInvested, 2)} {inv.currency}</td>
                         <td className="px-4 py-2 text-right"><Money value={inv.closedAmount ?? 0} /></td>
                         <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
-                          <Money value={gain} /> ({gainPct.toFixed(1)}%)
+                          <Money value={gain} /> ({num(gainPct, 1)} %)
                         </td>
-                        <td className="px-4 py-2">{inv.closedAt ? new Date(inv.closedAt).toLocaleDateString("fr-FR") : "—"}</td>
+                        <td className="px-4 py-2">{inv.closedAt ? new Date(inv.closedAt).toLocaleDateString("fr-BE") : "—"}</td>
                         <td className="px-4 py-2 text-right">
                           <button onClick={() => handleReopen(inv.id)} className="text-accent-strong text-xs">Rouvrir</button>
                         </td>

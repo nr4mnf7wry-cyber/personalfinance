@@ -4,32 +4,26 @@
 import { rateOf, Rates } from "./rates";
 import { portfolioAt, InstrumentLike, PricePoint, dayKey } from "./valuation";
 import { xirr, twr, annualize, cumulativeFromAnnual, Flow, TwrPoint } from "./performance";
+import { buildLots, lotParts, lotMethods, type LotTx } from "./lots";
 
-export type PerfTx = { id?: string; date: string; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; instrumentId?: string | null; fees?: number; tob?: number; otherTaxes?: number };
+export type PerfTx = LotTx;
 export type PerfDividend = { date: string; instrumentId: string; gross: number; withholdingTax: number; net: number; currency: string };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n));
 const utc = (d: Date) => new Date(Date.parse(dayKey(d) + "T00:00:00Z"));
 
-/** Résultat réalisé de chaque vente (méthode du prix moyen pondéré, coûts déduits). */
-export function realizedResults(transactions: PerfTx[], rates: Rates) {
-  const state = new Map<string, { qty: number; cost: number }>();
-  const out: { date: string; key: string; result: number; costs: number }[] = [];
-  for (const t of [...transactions].sort((a, b) => a.date.localeCompare(b.date))) {
-    const key = t.instrumentId ?? t.ticker;
-    const s = state.get(key) ?? { qty: 0, cost: 0 };
-    const r = rateOf(rates, t.currency);
-    const costs = (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
-    if (t.type === "vente") {
-      const avg = s.qty > 0 ? s.cost / s.qty : 0;
-      const q = Math.min(t.quantity, s.qty);
-      out.push({ date: t.date, key, result: (t.amount - avg * q - costs) * r, costs: costs * r });
-      s.cost -= avg * q; s.qty -= q;
-    } else { s.qty += t.quantity; s.cost += t.amount; }
-    state.set(key, s);
-  }
-  return out;
+/**
+ * Résultat réalisé de chaque vente, lot par lot (FIFO par défaut, LIFO si l'instrument l'exige) :
+ * produit net (après frais et taxes de vente) − valeur d'acquisition des lots vendus
+ * (prix payé + frais d'achat, + apport employeur pour les actions reçues). null si une valeur manque.
+ */
+export function realizedResults(transactions: PerfTx[], rates: Rates, methods?: Record<string, string | undefined>) {
+  const { sales } = buildLots(transactions, { methods });
+  return sales.map((x) => {
+    const r = rateOf(rates, x.currency);
+    return { date: x.date, key: x.key, result: x.result == null ? null : x.result * r, costs: x.costs * r, lots: x.consumed };
+  });
 }
 
 export function computePerformance(input: {
@@ -54,14 +48,25 @@ export function computePerformance(input: {
     const k = d.slice(0, 10); const f = days.get(k) ?? { investor: 0, portfolio: 0 };
     f.investor += inv; f.portfolio += port; days.set(k, f);
   };
-  let costs = 0, contributions = 0, withdrawals = 0;
+  // Flux :
+  //  • investisseur (XIRR, rendement du capital propre) : seulement l'argent réellement payé ou reçu ;
+  //    les actions de l'employeur n'y entrent pas — elles apparaissent comme un gain.
+  //  • portefeuille (TWR, rendement des placements) : la valeur à l'acquisition entre comme apport,
+  //    pour ne mesurer que l'évolution du cours après réception. Dividendes réinvestis : rendement.
+  let costs = 0, contributions = 0, withdrawals = 0, employerContributions = 0;
+  let employerValueMissing = false;
   for (const t of transactions) {
-    if (!inPeriod(t.date)) continue;
+    if (!inPeriod(t.date) || t.lotStatus === "forfeited") continue;
     const r = rateOf(rates, t.currency);
     const c = ((t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * r;
     costs += c;
-    if (t.type === "vente") { const net = t.amount * r - c; add(t.date, net, -net); withdrawals += net; }
-    else { const paid = t.amount * r + c; add(t.date, -paid, paid); contributions += paid; }
+    if (t.type === "vente") { const net = t.amount * r - c; add(t.date, net, -net); withdrawals += net; continue; }
+    const parts = lotParts(t);
+    const own = parts.own * r;
+    if (parts.employer == null) employerValueMissing = true;
+    const employer = (parts.employer ?? 0) * r;
+    add(t.date, -own, own + employer);
+    contributions += own; employerContributions += employer;
   }
   let dividendsNet = 0, dividendsGross = 0, withholding = 0;
   for (const d of dividends) {
@@ -71,7 +76,9 @@ export function computePerformance(input: {
     add(d.date, d.net * r, -d.net * r); // distribué hors du portefeuille
   }
 
-  const realized = realizedResults(transactions, rates).filter((x) => inPeriod(x.date)).reduce((s, x) => s + x.result, 0);
+  const realizedList = realizedResults(transactions, rates, lotMethods(instruments)).filter((x) => inPeriod(x.date));
+  const realizedUnknown = realizedList.some((x) => x.result == null);
+  const realized = realizedList.reduce((s, x) => s + (x.result ?? 0), 0);
   const costOfHeld = endVal.items.reduce((s, i) => s + (i.valueEur != null ? i.costEur ?? 0 : 0), 0);
   const unrealized = endVal.complete ? endVal.marketValue - costOfHeld : null;
   const periodDays = Math.max(Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000), 1);
@@ -80,9 +87,11 @@ export function computePerformance(input: {
   const reasons: string[] = [];
   if (!endVal.complete) reasons.push("Valeur actuelle incomplète (prix ou taux manquants).");
   if (startVal && !startVal.complete) reasons.push("Valeur de début de période indisponible : historique de prix insuffisant.");
+  if (employerValueMissing) reasons.push("Valeur à l'acquisition manquante pour un lot reçu de l'employeur : rendement des placements (TWR) non calculable.");
 
   let xirrAnnual: number | null = null, twrCum: number | null = null;
-  if (reasons.length === 0) {
+  const valuationOk = endVal.complete && (!startVal || startVal.complete);
+  if (valuationOk) {
     const flows: Flow[] = [];
     if (startValue > 0) flows.push({ date: iso(startDay), amount: -startValue });
     days.forEach((f, d) => flows.push({ date: d, amount: f.investor }));
@@ -91,10 +100,10 @@ export function computePerformance(input: {
 
     // TWR : valeur juste avant chaque jour de flux (clôture de la veille)
     const pts: TwrPoint[] = [{ date: iso(startDay), valueBefore: startValue, inflow: 0 }];
-    let twrOk = true;
+    let twrOk = !employerValueMissing;
     for (const d of Array.from(days.keys()).sort()) {
       const before = portfolioAt(transactions, instruments, histories, rates, addDays(new Date(d + "T00:00:00Z"), -1));
-      if (!before.complete) { twrOk = false; reasons.push(`TWR : prix manquant la veille du ${new Date(d).toLocaleDateString("fr-FR")}.`); break; }
+      if (!before.complete) { twrOk = false; reasons.push(`TWR : prix manquant la veille du ${new Date(d).toLocaleDateString("fr-BE")}.`); break; }
       pts.push({ date: d, valueBefore: before.marketValue, inflow: days.get(d)!.portfolio });
     }
     pts.push({ date: iso(endDay), valueBefore: endVal.marketValue, inflow: 0 });
@@ -103,9 +112,10 @@ export function computePerformance(input: {
 
   return {
     startValue: startVal ? startValue : 0, endValue: endVal.marketValue, endComplete: endVal.complete,
-    contributions, withdrawals, costs, dividendsNet, dividendsGross, withholding,
-    realized, unrealized, periodDays,
-    // résultat de la période = variation de valeur − apports nets + revenus distribués
+    contributions, employerContributions, withdrawals, costs, dividendsNet, dividendsGross, withholding,
+    realized: realizedUnknown ? null : realized, unrealized, periodDays,
+    // résultat de la période (sur votre capital) = variation de valeur − apports propres + retraits + revenus distribués.
+    // Il inclut donc les actions reçues de l'employeur (employerContributions), qui sont un gain pour vous.
     periodResult: endVal.complete && (!startVal || startVal.complete) ? endVal.marketValue - startValue - contributions + withdrawals + dividendsNet : null,
     xirrAnnual, xirrCumulative: xirrAnnual != null ? cumulativeFromAnnual(xirrAnnual, periodDays) : null,
     twrCumulative: twrCum, twrAnnual: twrCum != null ? annualize(twrCum, periodDays) : null,

@@ -9,7 +9,7 @@ export default function SimulatorTabs() {
   useEffect(() => { if (new URLSearchParams(window.location.search).get("mode") === "probabiliste") setMode("mc"); }, []);
   const pick = (m: "simple" | "mc") => {
     setMode(m);
-    const u = new URL(window.location.href); u.searchParams.set("mode", m === "mc" ? "probabiliste" : "simple"); window.history.replaceState(null, "", u.toString());
+    const u = new URL(window.location.href); u.searchParams.set("mode", m === "mc" ? "probabiliste" : "simple"); window.history.replaceState(window.history.state, "", u.toString());
   };
   return (
     <div>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+
+import { useEffect, useMemo, useState, cloneElement, useId } from "react";
 import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { Money } from "@/components/BlurToggle";
 import Button from "@/components/ui/Button";
@@ -13,16 +15,23 @@ import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionA
 import { ScenarioParams } from "@/lib/scenarioSchema";
 import { pensionContributionsByYear } from "@/lib/valuation";
 import { getParam } from "@/lib/tax";
-import { INK, GOLD, SLATE, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+import { INK, GOLD, SLATE, GRID, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
 
 type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null };
 type Saved = { id: string; name: string; params: ScenarioParams };
 const KEYS: AssetKey[] = ["equity", "bond", "cash", "real_estate"];
 const NOW_Y = new Date().getFullYear();
-const eur0 = (v: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
+const eur0 = (v: number) => new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
 
-function F({ t, tip, children }: { t: string; tip?: string; children: React.ReactNode }) {
-  return <label className="block"><span className="text-xs text-muted">{t}{tip && <InfoTip text={tip} />}</span><span className="block mt-1">{children}</span></label>;
+// L'infobulle reste hors du <label> : le libellé doit viser le champ, pas le bouton d'aide
+function F({ t, tip, children }: { t: string; tip?: string; children: React.ReactElement }) {
+  const id = useId();
+  return (
+    <div className="min-w-0">
+      <span className="text-xs text-muted inline-flex items-center"><label htmlFor={id}>{t}</label>{tip && <InfoTip text={tip} />}</span>
+      <div className="mt-1">{cloneElement(children, { id })}</div>
+    </div>
+  );
 }
 
 export default function MonteCarloClient() {
@@ -94,6 +103,7 @@ export default function MonteCarloClient() {
     }
     return { input: { startValue, monthlySavings: sp.monthlySavings, savingsGrowthPct: sp.savingsGrowthPct, years: sp.years, allocation: sp.allocation, assumptions: sp.assumptions,
       inflationPct: sp.inflationPct, annualCostPct: sp.annualCostPct, events: sp.events, goals: mcGoals, pensionTax, runs: sp.runs,
+      employerPlan: sp.planMonthlyOwn && sp.planMatchingPct ? { monthlyOwn: sp.planMonthlyOwn, matchingRatioPct: sp.planMatchingPct } : null,
       seed: sp.fixedSeed ? sp.seed : Math.floor(Math.random() * 2 ** 31) }, notes };
   }
 
@@ -163,6 +173,14 @@ export default function MonteCarloClient() {
             <F t="Année de naissance"><input type="number" className={input} value={p.birthYear ?? ""} placeholder="ex. 1990" onChange={(e) => set({ birthYear: e.target.value ? Number(e.target.value) : null })} /></F>
           </div>
 
+          <details className="text-xs" open={!!p.planMonthlyOwn}>
+            <summary className="cursor-pointer text-muted">Plan d'actionnariat de l'employeur (facultatif)</summary>
+            <div className="grid grid-cols-2 gap-3 mt-2">
+              <F t="Dont versé via le plan / mois" tip="Partie de votre épargne mensuelle (ci-dessus) investie via le plan de votre employeur. C'est votre argent : il est déjà compté dans l'épargne / mois."><input type="number" min="0" className={input} value={p.planMonthlyOwn ?? ""} placeholder="0" onChange={(e) => set({ planMonthlyOwn: e.target.value ? Math.max(0, Number(e.target.value)) : undefined })} /></F>
+              <F t="Matching de l'employeur %" tip="Actions offertes en proportion de votre versement (ex. 50 % = 1 action offerte pour 2 achetées). Ajoutées comme apport de l'employeur, pas comme épargne personnelle."><input type="number" min="0" className={input} value={p.planMatchingPct ?? ""} placeholder="0" onChange={(e) => set({ planMatchingPct: e.target.value ? Math.max(0, Number(e.target.value)) : undefined })} /></F>
+            </div>
+          </details>
+
           <fieldset>
             <legend className="text-xs text-muted mb-2">Allocation et hypothèses par classe <InfoTip text="Valeurs par défaut illustratives (rendement nominal annuel moyen, volatilité annuelle), à adapter. Allocation par défaut : votre répartition actuelle." /></legend>
             <div className="grid grid-cols-[minmax(0,1fr)_56px_56px_56px] gap-1.5 items-center text-xs">
@@ -227,10 +245,10 @@ export default function MonteCarloClient() {
               <div className="card p-4">
                 <ResponsiveContainer width="100%" height={300}>
                   <ComposedChart data={series}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#efede8" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: SLATE }} tickLine={false} minTickGap={24} />
-                    <YAxis tick={{ fontSize: 11, fill: SLATE }} tickFormatter={axisEuro} width={60} tickLine={false} axisLine={false} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: any, n: string) => (Array.isArray(v) ? [`${eur0(v[0])} – ${eur0(v[1])}`, "P10 – P90"] : [eur0(v), n])} />
+                    <YAxis className={MONEY_AXIS} tick={{ fontSize: 11, fill: SLATE }} tickFormatter={axisEuro} width={60} tickLine={false} axisLine={false} />
+                    <Tooltip content={<MoneyTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Area dataKey="band" name="Fourchette P10–P90" stroke="none" fill={GOLD} fillOpacity={0.18} isAnimationActive={false} />
                     <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -258,7 +276,8 @@ export default function MonteCarloClient() {
                   <h3 className="text-sm font-semibold text-ink mb-2">Hypothèses utilisées</h3>
                   <p>Départ {eur0(toInput(p).input.startValue)} · épargne {eur0(p.monthlySavings)}/mois{p.savingsGrowthPct ? ` (+${p.savingsGrowthPct} %/an)` : ""} · horizon {p.years} ans</p>
                   <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${p.allocation[k]} % (${p.assumptions[k].expectedReturnPct} % ± ${p.assumptions[k].volatilityPct} %)`).join(" · ")}</p>
-                  <p>Inflation {p.inflationPct} % · frais {p.annualCostPct} %/an · rééquilibrage mensuel · {out.runs.toLocaleString("fr-FR")} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
+                  <p>Inflation {p.inflationPct} % · frais {p.annualCostPct} %/an · rééquilibrage mensuel · {out.runs.toLocaleString("fr-BE")} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
+                  {!!p.planMonthlyOwn && !!p.planMatchingPct && <p>Plan d'entreprise : {eur0(p.planMonthlyOwn)}/mois de votre épargne via le plan + matching {p.planMatchingPct} % (apport de l'employeur, {eur0(out.employerContributionsTotal)} sur la durée, hors rendement)</p>}
                   {p.events.length > 0 && <p>Événements : {p.events.map((e) => `${e.label} ${e.amount > 0 ? "+" : ""}${eur0(e.amount)} dans ${e.yearOffset} ans`).join(" ; ")}</p>}
                   {notes.map((n) => <p key={n}>{n}</p>)}
                   <p className="pt-2 border-t border-line">Simulation fondée sur des hypothèses : ni une prévision ni un conseil financier. Les rendements passés ou supposés ne garantissent rien.</p>

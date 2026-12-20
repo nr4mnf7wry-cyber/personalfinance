@@ -1,5 +1,10 @@
 "use client";
 
+import { num } from "@/lib/format";
+import { fillMonthGaps } from "@/lib/series";
+
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+
 // Historique des flux (revenus, dépenses, épargne) : courbe de cashflow et
 // comparaison année par année. Déplacé de Patrimoine (qui ne montre plus que le stock)
 // vers Budget → Analyse.
@@ -8,15 +13,16 @@ import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tool
 import { Money } from "@/components/BlurToggle";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/categories";
 import { MonthTotals, yearTotals } from "@/lib/aggregate";
-import { GOLD, INK, SLATE, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+import { GOLD, INK, SLATE, TOOLTIP_STYLE, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
 export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals[] }) {
+  // Mois sans aucune saisie : trou explicite (null), jamais 0
   const cashflowSeries = useMemo(
-    () => monthTotals.map((t) => ({
+    () => fillMonthGaps(monthTotals as any[], (y, m) => ({ year: y, month: m, missing: true } as any)).map((t: any) => ({
       label: `${MONTH_SHORT[t.month - 1]} ${t.year}`,
-      Revenus: t.revenus,
-      Dépenses: t.depenses,
-      Net: t.net,
+      Revenus: t.missing ? null : t.revenus as number,
+      Dépenses: t.missing ? null : t.depenses as number,
+      Net: t.missing ? null : t.net as number,
     })),
     [monthTotals]
   );
@@ -46,19 +52,23 @@ export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals
   return (
     <div className="space-y-8">
       <div className="card p-4">
-        <p className="text-sm text-gray-500 mb-2">Évolution du cashflow (revenus, dépenses, net)</p>
+        <ChartFrame title="Revenus, dépenses et solde net" question="Mes revenus couvrent-ils mes dépenses dans la durée ?"
+          summary={`${cashflowSeries.filter((c) => c.Revenus != null).length} mois saisis sur ${cashflowSeries.length} ; solde net négatif ${cashflowSeries.filter((c) => (c.Net ?? 0) < 0).length} mois. Mois non saisis : trous.`}
+          table={{ columns: [{ label: "Mois" }, { label: "Revenus", numeric: true }, { label: "Dépenses", numeric: true }, { label: "Net", numeric: true }],
+            rows: cashflowSeries.map((c) => [c.label, c.Revenus, c.Dépenses, c.Net]) }}>
         <ResponsiveContainer width="100%" height={240}>
           <LineChart data={cashflowSeries}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-            <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-            <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+            <XAxis dataKey="label" tick={AXIS_TICK} />
+            <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+            <Tooltip content={<MoneyTooltip />} />
             <Legend />
             <Line type="monotone" dataKey="Revenus" stroke={INK} strokeWidth={2} dot={false} />
             <Line type="monotone" dataKey="Dépenses" stroke={SLATE} strokeWidth={2} dot={false} />
             <Line type="monotone" dataKey="Net" stroke={GOLD} strokeWidth={2} dot={false} />
           </LineChart>
         </ResponsiveContainer>
+        </ChartFrame>
       </div>
 
       {years.length > 1 && (
@@ -73,10 +83,10 @@ export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals
                     <span className="text-gray-500">Revenus <span className="font-medium text-ink"><Money value={y.revenus} /></span></span>
                     <span className="text-gray-500">Épargne <span className="font-medium" style={{ color: GOLD }}><Money value={y.epargne} /></span></span>
                     <span className={`font-medium ${(y.savingsRate ?? 0) >= 0 ? "text-ink" : "text-negative"}`}>
-                      {y.savingsRate != null ? `${y.savingsRate.toFixed(1)}% épargné` : "Épargne inconnue"}
+                      {y.savingsRate != null ? `${num(y.savingsRate, 1)} % épargné` : "Épargne inconnue"}
                       {y.savingsRateDelta != null && Math.abs(y.savingsRateDelta) > 0.1 && (
                         <span className={y.savingsRateDelta >= 0 ? "text-positive" : "text-negative"}>
-                          {" "}{y.savingsRateDelta >= 0 ? "↑" : "↓"} {Math.abs(y.savingsRateDelta).toFixed(1)} pt
+                          {" "}{y.savingsRateDelta >= 0 ? "↑" : "↓"} {num(Math.abs(y.savingsRateDelta), 1)} pt
                         </span>
                       )}
                     </span>
@@ -88,8 +98,8 @@ export default function FlowsHistory({ monthTotals }: { monthTotals: MonthTotals
                   </p>
                 )}
                 <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-gray-100">
-                  <div style={{ width: `${y.depensesPct}%`, backgroundColor: SLATE }} title={`Dépenses : ${y.depenses.toFixed(0)} €`} />
-                  <div style={{ width: `${y.epargnePct}%`, backgroundColor: GOLD }} title={`Épargne : ${y.epargne.toFixed(0)} €`} />
+                  <div style={{ width: `${y.depensesPct}%`, backgroundColor: SLATE }} title={`Dépenses : ${num(y.depenses, 0)} €`} />
+                  <div style={{ width: `${y.epargnePct}%`, backgroundColor: GOLD }} title={`Épargne : ${num(y.epargne, 0)} €`} />
                 </div>
               </div>
             ))}

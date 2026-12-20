@@ -2,10 +2,11 @@
 // et épargne-pension. Règle : jamais de valeur de marché sans prix valide.
 import { rateOf, Rates } from "./rates";
 import { holdings, Position, Tx } from "./metrics";
+import { lotMethods } from "./lots";
 
 export type InstrumentType = "share" | "etf" | "fund" | "pension_fund" | "pension_insurance" | "bond" | "cash" | "unclassified";
 export type PriceFrequency = "live" | "daily" | "manual";
-export type InstrumentLike = { id: string; type: string; currency: string; priceFrequency: string; ticker?: string | null; name?: string; isin?: string | null };
+export type InstrumentLike = { id: string; type: string; currency: string; priceFrequency: string; ticker?: string | null; name?: string; isin?: string | null; lotMethod?: string | null; isEmployer?: boolean };
 export type PricePoint = { date: string; price: number; currency: string; source: string }; // date = AAAA-MM-JJ
 
 /** Ancienneté maximale (en jours calendaires) avant qu'un prix soit « périmé ». Réglable. */
@@ -72,14 +73,14 @@ export function valueHolding(pos: Position, inst: InstrumentLike | undefined, hi
   const local = inst?.type === "pension_insurance" ? point.price : point.price * pos.quantity;
   const stale = isStale(point, inst?.priceFrequency ?? "live", at, thresholds);
   return { key: pos.key, status: stale ? "stale" : "ok", valueEur: local * r, costEur, price: point,
-    reason: stale ? `Prix du ${new Date(point.date).toLocaleDateString("fr-FR")}, plus ancien que le seuil de fraîcheur.` : undefined };
+    reason: stale ? `Prix du ${new Date(point.date).toLocaleDateString("fr-BE")}, plus ancien que le seuil de fraîcheur.` : undefined };
 }
 
 export function portfolioAt(transactions: Tx[], instruments: InstrumentLike[], histories: Record<string, PricePoint[]>, rates: Rates, at: Date, thresholds = DEFAULT_STALE_DAYS) {
   // positions détenues à la fin de la journée `at`
   const k = dayKey(at);
   const cutoff = new Date(Date.parse(k + "T00:00:00Z") + 86_400_000);
-  const pos = holdings(transactions, cutoff);
+  const pos = holdings(transactions, cutoff, lotMethods(instruments));
   const byId = new Map(instruments.map((i) => [i.id, i]));
   const items = pos.map((p) => valueHolding(p, byId.get(p.key), histories[p.key] ?? [], rates, at, thresholds));
   const valued = items.filter((i) => i.valueEur != null);

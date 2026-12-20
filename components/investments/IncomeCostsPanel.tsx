@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useMemo, useState } from "react";
 import { Money } from "@/components/BlurToggle";
 import Button from "@/components/ui/Button";
@@ -82,10 +83,10 @@ export default function IncomeCostsPanel({ snapshot: s, items, onChanged }: { sn
           <ul className="mt-3 card divide-y divide-line text-sm">
             {s.dividends.map((d: any) => (
               <li key={d.id} className="px-4 py-2 flex flex-wrap gap-x-4 items-center tabular-nums">
-                <span className="w-24 text-muted">{new Date(d.date).toLocaleDateString("fr-FR")}</span>
+                <span className="w-24 text-muted">{new Date(d.date).toLocaleDateString("fr-BE")}</span>
                 <span className="flex-1">{instOf(d.instrumentId)?.name}</span>
-                <span className="text-muted text-xs">brut {d.gross.toFixed(2)} · précompte {d.withholdingTax.toFixed(2)}</span>
-                <span className="font-medium w-24 text-right">{d.net.toFixed(2)} {d.currency}</span>
+                <span className="text-muted text-xs">brut {num(d.gross, 2)} · précompte {num(d.withholdingTax, 2)}</span>
+                <span className="font-medium w-24 text-right">{num(d.net, 2)} {d.currency}</span>
                 <Button variant="ghost" onClick={() => removeDividend(d.id)} aria-label="Supprimer le dividende">Supprimer</Button>
               </li>
             ))}
@@ -99,7 +100,7 @@ export default function IncomeCostsPanel({ snapshot: s, items, onChanged }: { sn
           <div>
             <p className="text-xs text-muted">Coût annuel estimé</p>
             <p className="text-xl font-semibold tabular-nums"><Money value={ongoing.totalEur} /></p>
-            <p className="text-xs text-muted">{ongoing.weightedTerPct != null ? `${ongoing.weightedTerPct.toFixed(2)} % de la valeur concernée` : "Renseignez le TER de vos fonds (onglet Positions)."}</p>
+            <p className="text-xs text-muted">{ongoing.weightedTerPct != null ? `${num(ongoing.weightedTerPct, 2)} % de la valeur concernée` : "Renseignez le TER de vos fonds (onglet Positions)."}</p>
             {ongoing.missingTer.length > 0 && <p className="text-xs text-warning mt-2">TER non renseigné : {ongoing.missingTer.map((k) => instOf(k)?.name ?? k).join(", ")} — non compté.</p>}
           </div>
           {drag && (

@@ -12,12 +12,13 @@ import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
 import { usePreferences } from "@/lib/usePreferences";
 import { pensionContributionsByYear } from "@/lib/valuation";
 import { pensionSavingsStatus } from "@/lib/tax";
-import { tobExpected, regulatedSavings, dividendExemption, capitalGains, TobClass } from "@/lib/belgianTax";
+import { ACQ_LABEL } from "@/lib/lots";
+import { tobExpected, regulatedSavings, dividendExemption, capitalGains, employerEquityTax, TobClass } from "@/lib/belgianTax";
 import { rateOf } from "@/lib/rates";
 import { downloadCsv } from "@/lib/csv";
 
 type Interest = { id: string; incomeYear: number; institution: string; accountLabel: string | null; isRegulated: boolean; holder: string; grossInterest: number; withholdingTax: number };
-const eur = (v: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(v);
+const eur = (v: number) => new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR" }).format(v);
 
 function Section({ title, tip, children, status }: { title: string; tip?: string; children: React.ReactNode; status?: React.ReactNode }) {
   return (
@@ -69,13 +70,14 @@ export default function TaxYearView() {
       const e = tobExpected(params, year, t.amount * r, cls);
       if (!e.ok) { failed = e.reason; continue; }
       expected += e.value;
-      if (Math.abs(e.value - (t.tob ?? 0) * r) > 0.5) gaps.push(`${new Date(t.date).toLocaleDateString("fr-FR")} ${instOf(t.instrumentId)?.name ?? t.ticker}`);
+      if (Math.abs(e.value - (t.tob ?? 0) * r) > 0.5) gaps.push(`${new Date(t.date).toLocaleDateString("fr-BE")} ${instOf(t.instrumentId)?.name ?? t.ticker}`);
     }
     return { paid, expected, unclassified: Array.from(new Set(unclassified)), gaps, failed };
   }, [yearTx, params, year, s.rates, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
   const reynders = yearTx.reduce((a, t) => a + (t.reyndersTax ?? 0) * rateOf(s.rates, t.currency), 0);
   const costs = yearTx.reduce((a, t) => a + ((t.fees ?? 0) + (t.otherTaxes ?? 0)) * rateOf(s.rates, t.currency), 0);
   const cgt = useMemo(() => capitalGains(params, year, tx, s.instruments, s.histories, s.rates), [params, year, tx, s.instruments, s.histories, s.rates]);
+  const emp = useMemo(() => employerEquityTax(params, year, tx, s.dividends, s.employer.instrumentIds, s.rates), [params, year, tx, s.dividends, s.employer.instrumentIds, s.rates]);
 
   const years = useMemo(() => {
     const ys = new Set<number>([new Date().getFullYear()]);
@@ -104,6 +106,8 @@ export default function TaxYearView() {
     rows.push(["Transactions", "TOB payée", tob.paid.toFixed(2), "réel"], ["Transactions", "Taxe Reynders retenue", reynders.toFixed(2), "réel"], ["Transactions", "Frais et autres taxes", costs.toFixed(2), "réel"]);
     rows.push(["Plus-values", "Résultat net estimé", cgt.net.toFixed(2), "estimation"], ["Plus-values", "Taxe retenue", cgt.withheld.toFixed(2), "réel"]);
     if (cgt.ok) rows.push(["Plus-values", "Taxe estimée", cgt.estimatedTax.toFixed(2), "estimation"]);
+    emp.lots.forEach((l) => rows.push(["Actions de l'employeur", `${String(l.date).slice(0, 10)} ${ACQ_LABEL[l.acquisitionType]} — avantage`, (l.recognized ?? l.estimate ?? 0).toFixed(2), l.recognized != null ? "réel (fiche de paie)" : l.estimate != null ? "estimation" : "non estimé"]));
+    if (emp.payrollWithheldTotal > 0) rows.push(["Actions de l'employeur", "Retenu via la paie (déjà imposé)", emp.payrollWithheldTotal.toFixed(2), "réel"]);
     rows.push(["Avertissement", "Aperçu indicatif — pas une déclaration ni un conseil fiscal", "", ""]);
     downloadCsv(`apercu-fiscal-revenus-${year}.csv`, rows);
   }
@@ -114,11 +118,11 @@ export default function TaxYearView() {
 
   return (
     <div>
-      <PageHeader title="Fiscalité" subtitle={`Revenus ${year} · exercice d'imposition ${year + 1}`}>
+      <PageHeader title="Fiscalité" subtitle={`Revenus ${year} · exercice d'imposition ${year + 1}`}
+        menu={[{ label: "Exporter l'année en CSV", onClick: exportYear }, { label: "Paramètres fiscaux et sources", href: "/parametres/fiscalite" }]}>
         <select aria-label="Année de revenus" className="text-sm border border-gray-300 rounded-lg px-3 py-2 bg-surface" value={year} onChange={(e) => setYear(Number(e.target.value))}>
           {years.map((y) => <option key={y} value={y}>Revenus {y}</option>)}
         </select>
-        <Button onClick={exportYear}>Exporter CSV</Button>
       </PageHeader>
       <p className="text-xs text-muted mb-6 max-w-3xl">
         Aperçu pour préparer votre déclaration à partir de vos données : <strong>pas une déclaration ni un conseil fiscal</strong>. Chaque estimation indique ses paramètres ;{" "}
@@ -200,9 +204,40 @@ export default function TaxYearView() {
           </dl>
           {!cgt.ok && <Warn>{cgt.reason}</Warn>}
           {cgt.ok && !cgt.verified && <Warn>Le montant indexé de l'exonération n'est pas encore confirmé : estimation avec le montant de base.</Warn>}
+          {cgt.employerBasisUnknown.length > 0 && <Warn>Ventes d'actions reçues de l'employeur non estimées ({cgt.employerBasisUnknown.map((k) => instOf(k)?.name ?? k).join(", ")}) : {cgt.employerBasisReason ?? "valeur d'acquisition à l'acquisition manquante."}</Warn>}
           {cgt.unknownReference.length > 0 && <Warn>Cours du 31/12/2025 manquant pour {cgt.unknownReference.map((k) => instOf(k)?.name ?? k).join(", ")} : ventes non estimées. Ajoutez ce cours (onglet Positions).</Warn>}
           <p className="text-xs text-muted mt-2">Hypothèses : prix moyen pondéré pour identifier les parts vendues (méthode légale non vérifiée) ; pertes compensées dans l'année seulement ; produits d'épargne-pension exclus ; report d'exonération des années précédentes non calculé.</p>
         </Section>
+
+        {(emp.lots.length > 0 || emp.dividends.count > 0 || emp.sales.length > 0) && (
+          <Section title="Actions de l'employeur" tip="Actions de matching, gratuites, RSU/PSU et décote des achats via le plan : l'avantage est en principe imposé comme revenu professionnel, souvent déjà via la paie." status={<span className="text-xs text-muted">réel et estimation</span>}>
+            <p className="text-xs text-muted mb-3">Le traitement fiscal dépend des conditions de votre plan : vérifiez votre fiche de paie et les documents du plan.</p>
+            {emp.lots.length > 0 && (
+              <ul className="divide-y divide-line text-sm mb-3">
+                {emp.lots.map((l, i) => (
+                  <li key={l.id ?? i} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-1">
+                    <span className="min-w-0">{new Date(l.date).toLocaleDateString("fr-BE")} · {instOf(l.instrumentId ?? "")?.name ?? "—"} · {ACQ_LABEL[l.acquisitionType]} · {l.quantity.toLocaleString("fr-BE")} action{l.quantity > 1 ? "s" : ""}{l.planName ? ` · ${l.planName}` : ""}</span>
+                    <span className="tabular-nums text-right">
+                      {l.recognized != null ? <>Avantage reconnu <Money value={l.recognized} /> <span className="text-caption text-muted">(fiche de paie)</span></>
+                        : l.estimate != null ? <>Avantage estimé <Money value={l.estimate} /> <span className="text-caption text-muted">{l.discountApplied ? "(décote d'indisponibilité, paramètre à vérifier)" : "(valeur − prix payé)"}</span></>
+                        : <span className="text-warning">Non estimé : {l.estimateReason}</span>}
+                      {l.payrollWithheld != null && <span className="block text-caption text-muted">Retenu via la paie : <Money value={l.payrollWithheld} /> — déjà imposé, à titre d'information</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <dl>
+              {emp.recognizedTotal > 0 && <Row l="Avantages reconnus (fiche de paie)" v={<Money value={emp.recognizedTotal} />} />}
+              {emp.estimatedTotal > 0 && <Row l="Avantages estimés (sans montant de la fiche de paie)" v={<Money value={emp.estimatedTotal} />} />}
+              {emp.payrollWithheldTotal > 0 && <Row l="Retenu via la paie (information)" v={<Money value={emp.payrollWithheldTotal} />} />}
+              {emp.dividends.count > 0 && <><Row l="Dividendes des actions de l'employeur (brut)" v={<Money value={emp.dividends.gross} />} /><Row l="Précompte retenu sur ces dividendes" v={<Money value={emp.dividends.withheld} />} /></>}
+              {emp.sales.length > 0 && <><Row l={`Ventes d'actions de l'employeur (${emp.sales.length})`} v={<Money value={emp.sales.reduce((a, x) => a + x.proceeds, 0)} />} /><Row l="Taxes retenues sur ces ventes" v={<Money value={emp.sales.reduce((a, x) => a + x.cgtWithheld + x.reynders, 0)} />} /></>}
+            </dl>
+            {emp.estimateMissing > 0 && <Warn>{emp.estimateMissing} lot{emp.estimateMissing > 1 ? "s" : ""} sans estimation : indiquez l'avantage reconnu sur votre fiche de paie (transaction → Modifier), ou complétez les paramètres manquants.</Warn>}
+            <p className="text-xs text-muted mt-2">Un avantage déjà imposé via la paie n'est jamais compté comme impôt supplémentaire. L'application ne calcule pas l'impôt dû sur ces avantages.</p>
+          </Section>
+        )}
 
         <Section title="Non couvert ici">
           <ul className="text-sm text-muted list-disc pl-5 space-y-1">

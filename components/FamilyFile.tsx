@@ -17,7 +17,7 @@ export default function FamilyFile() {
   const today = new Date().toLocaleDateString("fr-BE", { day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <main className="mx-auto max-w-3xl bg-white px-4 py-6 text-ink print:max-w-none print:px-0 print:py-0">
+    <main className="mx-auto max-w-3xl bg-surface px-4 py-6 text-ink print:max-w-none print:px-0 print:py-0">
       <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
         <Link href="/patrimoine/succession" className="text-sm text-accent-strong underline">← Retour</Link>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={withValues} onChange={(e) => setWithValues(e.target.checked)} /> Inclure les montants</label>
@@ -26,7 +26,7 @@ export default function FamilyFile() {
       </div>
 
       <header className="border-b border-ink pb-3">
-        <h1 className="font-display text-2xl">Dossier familial</h1>
+        <h1 className="text-h1">Dossier familial</h1>
         <p className="text-sm text-muted">Établi le {today}. Inventaire d'organisation : il ne remplace ni un testament ni un acte notarié.</p>
       </header>
 

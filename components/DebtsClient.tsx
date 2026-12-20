@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState, Fragment } from "react";
 import { PageSkeleton } from "@/components/ui/States";
@@ -214,7 +215,7 @@ export default function DebtsClient() {
                   </td>
                   <td className="px-4 py-2 text-gray-500">{DEBT_TYPE_LABELS[d.type] ?? d.type}</td>
                   <td className="px-4 py-2 text-right"><Money value={d.amount} /></td>
-                  <td className="px-4 py-2 text-right text-gray-500">{d.interestRatePct.toFixed(2)}%</td>
+                  <td className="px-4 py-2 text-right text-gray-500">{num(d.interestRatePct, 2)} %</td>
                   <td className="px-4 py-2 text-right"><Money value={d.monthlyPayment} /></td>
                   <td className="px-4 py-2 text-right font-medium">
                     <Money value={s.remainingBalance} />
@@ -268,7 +269,7 @@ export default function DebtsClient() {
                           className="text-xs text-accent-strong underline"
                           title="Remplit le montant avec le solde restant dû actuel"
                         >
-                          Remplir avec le solde restant ({s.remainingBalance.toFixed(0)} €)
+                          Remplir avec le solde restant ({num(s.remainingBalance, 0)} €)
                         </button>
                         <button
                           onClick={() => handleAddPrepayment(d.id, true)}
@@ -283,7 +284,7 @@ export default function DebtsClient() {
                         <div className="mt-3 text-xs text-gray-500 space-y-1">
                           <p className="font-medium">Historique des remboursements anticipés :</p>
                           {d.prepayments.map((p) => (
-                            <p key={p.id}>{new Date(p.date).toLocaleDateString("fr-FR")} — {p.amount.toFixed(2)} € {p.note ? `(${p.note})` : ""}</p>
+                            <p key={p.id}>{new Date(p.date).toLocaleDateString("fr-BE")} — {num(p.amount, 2)} € {p.note ? `(${p.note})` : ""}</p>
                           ))}
                         </div>
                       )}

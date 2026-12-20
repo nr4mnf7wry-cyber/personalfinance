@@ -54,10 +54,10 @@ export default function PensionPanel({ snapshot: s, items, prefs, update }: { sn
             {status.over > 0 && <p className="text-xs text-warning mt-2">Vous dépassez le plafond de <Money value={status.over} /> : ce montant ne donne pas droit à l'avantage fiscal.</p>}
             {best && best.regime !== regime && <p className="text-xs text-muted mt-2">Pour le montant versé, le régime {best.regime} % donnerait un avantage estimé de <Money value={best.regime === "30" ? best.a.estimatedBenefit : best.b.estimatedBenefit} />.</p>}
             {due && daysLeft != null && daysLeft >= 0 && status.remaining > 0 && (
-              <p className={`text-sm mt-3 ${daysLeft <= 30 ? "text-warning" : "text-muted"}`}>Date limite de versement : {due.toLocaleDateString("fr-FR")} ({daysLeft} jour{daysLeft > 1 ? "s" : ""}).</p>
+              <p className={`text-sm mt-3 ${daysLeft <= 30 ? "text-warning" : "text-muted"}`}>Date limite de versement : {due.toLocaleDateString("fr-BE")} ({daysLeft} jour{daysLeft > 1 ? "s" : ""}).</p>
             )}
             <p className="text-xs text-muted mt-3">
-              Paramètres {year} : {status.params.map((p) => `${p.label} — ${p.sourceLabel}, vérifié le ${p.checkedAt ? new Date(p.checkedAt).toLocaleDateString("fr-FR") : "—"}`).join(" ; ")}.{" "}
+              Paramètres {year} : {status.params.map((p) => `${p.label} — ${p.sourceLabel}, vérifié le ${p.checkedAt ? new Date(p.checkedAt).toLocaleDateString("fr-BE") : "—"}`).join(" ; ")}.{" "}
               {!status.verified && <strong>Certains paramètres sont à vérifier. </strong>}
               <Link href="/parametres/fiscalite" className="underline underline-offset-2">Voir tous les paramètres</Link>
             </p>
@@ -75,7 +75,7 @@ export default function PensionPanel({ snapshot: s, items, prefs, update }: { sn
               <li key={h.key} className="px-4 sm:px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 tabular-nums">
                 <span className="col-span-2 sm:col-span-1"><span className="font-medium">{i?.name}</span><span className="block text-xs text-muted">{TYPE_LABEL[(i?.type ?? "unclassified") as InstrumentType]}</span></span>
                 <span><span className="text-xs text-muted block">Capital investi</span>{h.costEur != null ? <Money value={h.costEur} /> : "—"}</span>
-                <span><span className="text-xs text-muted block">Valeur{h.price ? ` au ${new Date(h.price.date).toLocaleDateString("fr-FR")}` : ""}</span>{h.valueEur != null ? <Money value={h.valueEur} /> : <span className="text-gray-400">indisponible</span>}{h.status === "stale" && <span className="text-xs text-warning"> · périmé</span>}</span>
+                <span><span className="text-xs text-muted block">Valeur{h.price ? ` au ${new Date(h.price.date).toLocaleDateString("fr-BE")}` : ""}</span>{h.valueEur != null ? <Money value={h.valueEur} /> : <span className="text-gray-400">indisponible</span>}{h.status === "stale" && <span className="text-xs text-warning"> · périmé</span>}</span>
                 <span><span className="text-xs text-muted block">Résultat latent</span>{res == null ? "—" : <span className={res >= 0 ? "text-positive" : "text-negative"}>{res >= 0 ? "+" : "−"}<Money value={Math.abs(res)} /></span>}</span>
               </li>
             );
@@ -83,7 +83,7 @@ export default function PensionPanel({ snapshot: s, items, prefs, update }: { sn
           {holdings.length === 0 && <li className="px-4 py-3 text-muted">Aucun versement encore enregistré.</li>}
         </ul>
         {Object.keys(byYear).length > 0 && (
-          <p className="text-xs text-muted mt-3">Versements par année : {Object.entries(byYear).sort().reverse().map(([y, v]) => `${y} : ${Math.round(v).toLocaleString("fr-FR")} €`).join(" · ")}.</p>
+          <p className="text-xs text-muted mt-3">Versements par année : {Object.entries(byYear).sort().reverse().map(([y, v]) => `${y} : ${Math.round(v).toLocaleString("fr-BE")} €`).join(" · ")}.</p>
         )}
         {advance.ok && <p className="text-xs text-muted mt-1">À 60 ans, une taxe anticipative de {advance.value} % est prélevée (source : {advance.param.sourceLabel}).</p>}
       </section>

@@ -7,67 +7,9 @@ import { signOut } from "next-auth/react";
 import clsx from "clsx";
 import { BlurToggleButton } from "@/components/BlurToggle";
 import RatesNotice from "@/components/RatesNotice";
+import { CommandPaletteTrigger } from "@/components/CommandPalette";
 
-type Tab = { href: string; label: string };
-type Section = { href: string; label: string; tabs?: Tab[] };
-
-// Architecture : 4 questions, 4 sections.
-//  Vue d'ensemble — où j'en suis ?   Budget — comment je dépense ? (flux)
-//  Patrimoine — qu'est-ce que je possède ? (stock)   Projeter — où je vais ?
-// La Saisie est une action, à part.
-export const SECTIONS: Section[] = [
-  {
-    href: "/dashboard", label: "Vue d'ensemble",
-    tabs: [
-      { href: "/dashboard", label: "Tableau de bord" },
-      { href: "/dashboard/revues", label: "Revues mensuelles" },
-    ],
-  },
-  {
-    href: "/budget", label: "Budget",
-    tabs: [
-      { href: "/budget", label: "Ce mois" },
-      { href: "/budget/analyse", label: "Analyse" },
-      { href: "/budget/recurrents", label: "Récurrents" },
-    ],
-  },
-  {
-    href: "/patrimoine", label: "Patrimoine",
-    tabs: [
-      { href: "/patrimoine", label: "Synthèse" },
-      { href: "/patrimoine/investissements", label: "Investissements" },
-      { href: "/patrimoine/dettes", label: "Dettes" },
-      { href: "/patrimoine/succession", label: "Succession" },
-    ],
-  },
-  {
-    href: "/projeter", label: "Projeter",
-    tabs: [
-      { href: "/projeter", label: "Objectifs" },
-      { href: "/projeter/simulateur", label: "Simulateur" },
-      { href: "/projeter/fiscalite", label: "Fiscalité" },
-    ],
-  },
-];
-const SAISIE: Section = {
-  href: "/input", label: "Saisie",
-  tabs: [
-    { href: "/input", label: "Ce mois-ci" },
-    { href: "/input/historique", label: "Historique" },
-  ],
-};
-
-const SETTINGS: Section = {
-  href: "/parametres", label: "Paramètres",
-  tabs: [
-    { href: "/parametres", label: "Général" },
-    { href: "/parametres/categories", label: "Catégories" },
-    { href: "/parametres/foyer", label: "Foyer" },
-    { href: "/parametres/export", label: "Export" },
-    { href: "/parametres/signaux", label: "Signaux" },
-    { href: "/parametres/fiscalite", label: "Paramètres fiscaux" },
-  ],
-};
+import { SECTIONS, SAISIE, SETTINGS, type Section } from "@/lib/navigation";
 
 const inSection = (path: string, href: string) => path === href || path.startsWith(href + "/");
 
@@ -82,7 +24,7 @@ export default function Nav() {
   }, []);
 
   return (
-    <header className="bg-white shadow-[0_1px_3px_rgba(18,35,63,0.06)] relative z-10">
+    <header className="bg-surface border-b border-line relative z-10">
       <nav aria-label="Navigation principale" className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
         <div className="flex items-center gap-6 min-w-0">
           <Link href="/dashboard" className="font-semibold flex items-center gap-2 tracking-tight shrink-0">
@@ -112,10 +54,11 @@ export default function Nav() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <CommandPaletteTrigger />
           <Link
             href="/input"
             className={clsx(
-              "text-sm px-3 py-1.5 min-h-[36px] rounded-lg border font-medium flex items-center gap-1.5 transition-colors",
+              "hidden sm:flex text-sm px-3 py-1.5 min-h-[36px] rounded-lg border font-medium items-center gap-1.5 transition-colors",
               onSaisie ? "bg-accent-strong text-white border-accent" : "border-accent text-accent-strong hover:bg-cream"
             )}
           >
@@ -154,16 +97,25 @@ export default function Nav() {
       )}
       <RatesNotice />
 
-      {/* Mobile : sections dans une barre d'onglets en bas d'écran (zone du pouce) */}
-      <nav aria-label="Sections" className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line pb-[env(safe-area-inset-bottom)]">
-        <ul className="grid grid-cols-4">
-          {SECTIONS.map((s) => {
+      {/* Mobile : 4 sections + Saisie au centre, dans la zone du pouce */}
+      <nav aria-label="Sections" className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line pb-[env(safe-area-inset-bottom)]">
+        <ul className="grid grid-cols-5 items-end">
+          {[SECTIONS[0], SECTIONS[1], null, SECTIONS[2], SECTIONS[3]].map((s) => {
+            if (!s) return (
+              <li key="saisie" className="flex justify-center">
+                <Link href="/input" aria-current={onSaisie ? "page" : undefined} aria-label="Saisie du mois"
+                  className={clsx("-mt-5 w-14 h-14 rounded-full flex items-center justify-center shadow-md ring-4 ring-surface transition-colors",
+                    onSaisie ? "bg-ink text-white" : "bg-accent-strong text-white")}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                </Link>
+              </li>
+            );
             const isActive = !onSaisie && inSection(pathname, s.href);
             return (
               <li key={s.href}>
                 <Link href={s.href} aria-current={isActive ? "page" : undefined}
                   className={clsx("flex flex-col items-center gap-0.5 py-2 text-[11px] min-h-[56px] justify-center", isActive ? "text-ink font-medium" : "text-muted")}>
-                  <SectionIcon href={s.href} active={isActive} />
+                  <span className={isActive ? "text-accent-strong" : ""}><SectionIcon href={s.href} /></span>
                   {s.label === "Vue d'ensemble" ? "Accueil" : s.label}
                 </Link>
               </li>
@@ -175,8 +127,8 @@ export default function Nav() {
   );
 }
 
-function SectionIcon({ href, active }: { href: string; active: boolean }) {
-  const p = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: active ? "#a8823c" : "currentColor", strokeWidth: 1.8, "aria-hidden": true } as const;
+function SectionIcon({ href }: { href: string }) {
+  const p = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": true } as const;
   if (href === "/dashboard") return <svg {...p}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></svg>;
   if (href === "/budget") return <svg {...p}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14.5h2" /></svg>;
   if (href === "/patrimoine") return <svg {...p}><path d="M4 20V10l8-6 8 6v10" /><path d="M9 20v-6h6v6" /></svg>;
@@ -208,7 +160,7 @@ function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
         </svg>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full mt-2 z-20 card bg-white shadow-lg py-1 min-w-[180px]">
+        <div role="menu" className="absolute right-0 top-full mt-2 z-20 card bg-surface shadow-lg py-1 min-w-[180px]">
           <Link role="menuitem" href="/parametres" className={item} onClick={() => setOpen(false)}>Paramètres</Link>
           <Link role="menuitem" href="/parametres/categories" className={item} onClick={() => setOpen(false)}>Catégories</Link>
           <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>Foyer</Link>

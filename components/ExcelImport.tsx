@@ -87,7 +87,7 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
 
       {open && result && (
         <div className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50 p-4">
-          <div className="card bg-white max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
+          <div className="card bg-surface max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
             <div>
               <h2 className="text-lg font-semibold">
                 Aperçu de l'import — {result.monthCount} mois détectés ({result.lineCount} valeurs)

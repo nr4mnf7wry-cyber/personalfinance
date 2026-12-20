@@ -7,7 +7,7 @@ export type EstateAsset = {
   beneficiaries: { id?: string; name: string; relation: string | null; sharePct: number | null; rank: number }[];
 };
 export const KIND_LABEL: Record<string, string> = {
-  bank_account: "Compte bancaire", investment_account: "Compte-titres", insurance: "Assurance (vie, décès…)", pension: "Épargne-pension",
+  bank_account: "Compte bancaire", investment_account: "Compte-titres", employer_plan: "Plan d'actionnariat salarié", insurance: "Assurance (vie, décès…)", pension: "Épargne-pension",
   real_estate: "Immobilier", debt: "Dette", other: "Autre bien", instruction: "Instruction / information",
 };
 export const OWNERSHIP_LABEL: Record<string, string> = { full: "Pleine propriété", joint: "Indivision / compte joint", usufruct: "Usufruit", bare: "Nue-propriété" };

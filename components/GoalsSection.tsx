@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { Money } from "@/components/BlurToggle";
@@ -105,9 +106,9 @@ export default function GoalsSection({ currentWealth, avgMonthlySavings }: { cur
                   {proj.reached
                     ? "🎉 Objectif atteint"
                     : proj.months != null
-                    ? `Au rythme actuel (${avgMonthlySavings.toFixed(0)} €/mois), atteint vers ${proj.date!.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`
+                    ? `Au rythme actuel (${num(avgMonthlySavings, 0)} €/mois), atteint vers ${proj.date!.toLocaleDateString("fr-BE", { month: "long", year: "numeric" })}`
                     : "Rythme d'épargne nul ou négatif — impossible de projeter une date"}
-                  {g.targetDate && ` · échéance visée : ${new Date(g.targetDate).toLocaleDateString("fr-FR")}`}
+                  {g.targetDate && ` · échéance visée : ${new Date(g.targetDate).toLocaleDateString("fr-BE")}`}
                 </p>
               </div>
             );

@@ -4,8 +4,8 @@ import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import type { TaxParam } from "@/lib/tax";
 
 const fmt = (p: TaxParam) => p.value == null ? "non disponible"
-  : p.unit === "eur" ? `${p.value.toLocaleString("fr-FR")} €`
-  : p.unit === "percent" ? `${p.value.toLocaleString("fr-FR")} %`
+  : p.unit === "eur" ? `${p.value.toLocaleString("fr-BE")} €`
+  : p.unit === "percent" ? `${p.value.toLocaleString("fr-BE")} %`
   : p.unit === "mmdd" ? `${String(Math.round(p.value) % 100).padStart(2, "0")}/${String(Math.floor(p.value / 100)).padStart(2, "0")}`
   : String(p.value);
 
@@ -34,7 +34,7 @@ export default function TaxParameters() {
                   <p className="text-ink">{p.label}</p>
                   <p className="text-xs text-muted">
                     <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{p.sourceLabel}</a>
-                    {p.checkedAt && ` · vérifié le ${new Date(p.checkedAt).toLocaleDateString("fr-FR")}`}{p.note && ` · ${p.note}`}
+                    {p.checkedAt && ` · vérifié le ${new Date(p.checkedAt).toLocaleDateString("fr-BE")}`}{p.note && ` · ${p.note}`}
                   </p>
                 </div>
                 <div className="sm:text-right">

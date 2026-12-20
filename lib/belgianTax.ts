@@ -1,6 +1,7 @@
 // Fiscalité belge des placements — estimations traçables (paramètre, année, source).
 // Aide à la lecture de la déclaration, PAS un calcul d'impôt ni un conseil fiscal.
 import { getParam, TaxParam, ParamResult } from "./tax";
+import { asAcq, EMPLOYER_ACQ } from "./lots";
 import { rateOf, Rates } from "./rates";
 import { priceAt, PricePoint } from "./valuation";
 
@@ -68,7 +69,8 @@ export function dividendExemption(params: TaxParam[], year: number, dividends: D
   return { ok: true as const, exemption: ex.value, ratePct: rate.value, recoverable, totals, verified: ex.verified && rate.verified };
 }
 
-export type CgtTx = { date: string; instrumentId?: string | null; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; fees?: number; tob?: number; otherTaxes?: number; cgtWithheld?: number };
+export type CgtTx = { date: string; instrumentId?: string | null; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; fees?: number; tob?: number; otherTaxes?: number; cgtWithheld?: number;
+  acquisitionType?: string | null; fmvAtAcquisition?: number | null; lotStatus?: string | null };
 
 /**
  * Plus-values sur actifs financiers (depuis 2026) — ESTIMATION.
@@ -76,6 +78,9 @@ export type CgtTx = { date: string; instrumentId?: string | null; ticker: string
  * • Identification des parts vendues : prix moyen pondéré (HYPOTHÈSE : la méthode légale n'a pas été vérifiée).
  * • Pertes : déduites des gains de la même année uniquement.
  * • Produits d'épargne-pension exclus (traitement non vérifié).
+ * • Actions reçues de l'employeur : valeur d'acquisition selon le paramètre
+ *   « employer.cgt_basis_benefit_value » (1 = valeur imposée comme avantage, 0 = prix payé).
+ *   Paramètre absent : les ventes concernées sont signalées, sans estimation.
  */
 export function capitalGains(params: TaxParam[], year: number, transactions: CgtTx[], instruments: { id: string; isPensionSavings?: boolean; name?: string }[], histories: Record<string, PricePoint[]>, rates: Rates, carriedForward = 0) {
   const rate = getParam(params, "cgt.rate", year);
@@ -83,15 +88,18 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
   const cap = getParam(params, "cgt.exemption_max", year);
   const excluded = new Set<string>();
   const unknownRef = new Set<string>();
+  const employerBasisUnknown = new Set<string>();
+  const empBasis = getParam(params, "employer.cgt_basis_benefit_value", year);
   const sales: { date: string; key: string; gain: number }[] = [];
-  const pools = new Map<string, { qty: number; basis: number; refApplied: boolean; unknown: boolean }>();
+  const pools = new Map<string, { qty: number; basis: number; refApplied: boolean; unknown: boolean; empUnknown: boolean }>();
   const ordered = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   const instOf = (k: string) => instruments.find((i) => i.id === k);
   for (const t of ordered) {
     const key = t.instrumentId ?? t.ticker;
     if (instOf(key)?.isPensionSavings) { excluded.add(key); continue; }
+    if (t.lotStatus === "forfeited" || Date.parse(t.date) > Date.now()) continue; // lot perdu ou pas encore acquis
     const r = rateOf(rates, t.currency);
-    const p = pools.get(key) ?? { qty: 0, basis: 0, refApplied: false, unknown: false };
+    const p = pools.get(key) ?? { qty: 0, basis: 0, refApplied: false, unknown: false, empUnknown: false };
     // franchissement du 31/12/2025 : la base des titres détenus devient leur valeur à cette date
     if (!p.refApplied && t.date.slice(0, 10) > "2025-12-31") {
       if (p.qty > 1e-9) {
@@ -106,11 +114,19 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
       const avg = p.qty > 0 ? p.basis / p.qty : 0;
       const proceeds = (t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0)) * r;
       if (new Date(t.date).getFullYear() === year) {
-        if (p.unknown) unknownRef.add(key); else sales.push({ date: t.date, key, gain: proceeds - avg * q });
+        if (p.unknown) unknownRef.add(key);
+        else if (p.empUnknown) employerBasisUnknown.add(key);
+        else sales.push({ date: t.date, key, gain: proceeds - avg * q });
       }
       p.basis -= avg * q; p.qty -= q;
     } else {
-      p.qty += t.quantity; p.basis += (t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * r;
+      const costs = (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
+      let acquisition = t.amount;
+      if (EMPLOYER_ACQ.has(asAcq(t.acquisitionType))) {
+        if (!empBasis.ok || t.fmvAtAcquisition == null) p.empUnknown = true;
+        else if (empBasis.value === 1) acquisition = Math.max(t.fmvAtAcquisition * t.quantity, t.amount);
+      }
+      p.qty += t.quantity; p.basis += (acquisition + costs) * r;
     }
     pools.set(key, p);
   }
@@ -118,7 +134,8 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
   const losses = sales.filter((s) => s.gain < 0).reduce((a, s) => a - s.gain, 0);
   const net = gains - losses;
   const withheld = ordered.filter((t) => new Date(t.date).getFullYear() === year).reduce((a, t) => a + (t.cgtWithheld ?? 0) * rateOf(rates, t.currency), 0);
-  const base = { sales, gains, losses, net, withheld, excluded: Array.from(excluded), unknownReference: Array.from(unknownRef) };
+  const base = { sales, gains, losses, net, withheld, excluded: Array.from(excluded), unknownReference: Array.from(unknownRef),
+    employerBasisUnknown: Array.from(employerBasisUnknown), employerBasisReason: empBasis.ok ? null : empBasis.reason };
   if (year < 2026) return { ...base, ok: false as const, reason: "Pas de taxe sur les plus-values avant 2026." };
   if (!rate.ok) return { ...base, ...fail(rate) };
   if (!ex.ok) return { ...base, ...fail(ex) };
@@ -126,4 +143,50 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
   const taxable = Math.max(net - exemption, 0);
   return { ...base, ok: true as const, exemption, taxable, estimatedTax: taxable * rate.value / 100, ratePct: rate.value,
     unusedExemption: Math.max(exemption - Math.max(net, 0), 0), verified: rate.verified && ex.verified };
+}
+
+export type EmpTaxTx = CgtTx & { id?: string; taxableBenefit?: number | null; benefitTaxYear?: number | null; payrollTaxWithheld?: number | null; lockUntil?: string | null; planName?: string | null; reyndersTax?: number };
+
+/**
+ * Actions de l'employeur — section de l'année de revenus.
+ * • Avantage imposable : montant reconnu (fiche de paie) = chiffre RÉEL ; à défaut, ESTIMATION
+ *   = valeur à l'acquisition − prix payé, réduite de la décote d'indisponibilité si les paramètres
+ *   de l'année existent et que la période de blocage atteint la durée minimale.
+ * • Un avantage déjà imposé via la paie est affiché à titre d'information : aucun impôt supplémentaire n'est calculé.
+ */
+export function employerEquityTax(params: TaxParam[], year: number, transactions: EmpTaxTx[], dividends: { date: string; instrumentId: string; gross: number; withholdingTax: number; currency: string }[], employerIds: Set<string>, rates: Rates) {
+  const disc = getParam(params, "employer.lockup_discount_pct", year);
+  const minY = getParam(params, "employer.lockup_min_years", year);
+  const lots = transactions.filter((t) => t.type !== "vente" && t.lotStatus !== "forfeited" && EMPLOYER_ACQ.has(asAcq(t.acquisitionType))
+    && Date.parse(t.date) <= Date.now() && (t.benefitTaxYear ?? new Date(t.date).getFullYear()) === year).map((t) => {
+    const r = rateOf(rates, t.currency);
+    const gross = t.fmvAtAcquisition != null ? Math.max(t.fmvAtAcquisition * t.quantity - t.amount, 0) * r : null;
+    const lockYears = t.lockUntil ? (Date.parse(t.lockUntil) - Date.parse(t.date)) / (365.25 * 86_400_000) : 0;
+    let estimate: number | null = null, estimateReason: string | null = null, discountApplied = false;
+    if (t.taxableBenefit == null) {
+      if (gross == null) estimateReason = "Valeur à l'acquisition manquante.";
+      else if (lockYears > 0 && (!disc.ok || !minY.ok)) estimateReason = (!disc.ok ? disc.reason : (minY as any).reason) as string;
+      else if (lockYears > 0 && disc.ok && minY.ok && lockYears >= minY.value) { estimate = gross * (1 - disc.value / 100); discountApplied = true; }
+      else estimate = gross;
+    }
+    return {
+      id: t.id, date: t.date, instrumentId: t.instrumentId, acquisitionType: asAcq(t.acquisitionType), planName: t.planName ?? null, quantity: t.quantity,
+      recognized: t.taxableBenefit != null ? t.taxableBenefit * r : null,
+      payrollWithheld: t.payrollTaxWithheld != null ? t.payrollTaxWithheld * r : null,
+      grossBenefit: gross, estimate, estimateReason, discountApplied,
+    };
+  });
+  const divs = dividends.filter((d) => employerIds.has(d.instrumentId) && new Date(d.date).getFullYear() === year);
+  const sales = transactions.filter((t) => t.type === "vente" && t.instrumentId && employerIds.has(t.instrumentId) && new Date(t.date).getFullYear() === year);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  return {
+    lots,
+    recognizedTotal: sum(lots.map((l) => l.recognized ?? 0)),
+    payrollWithheldTotal: sum(lots.map((l) => l.payrollWithheld ?? 0)),
+    estimatedTotal: sum(lots.filter((l) => l.recognized == null).map((l) => l.estimate ?? 0)),
+    estimateMissing: lots.filter((l) => l.recognized == null && l.estimate == null).length,
+    dividends: { gross: sum(divs.map((d) => d.gross * rateOf(rates, d.currency))), withheld: sum(divs.map((d) => d.withholdingTax * rateOf(rates, d.currency))), count: divs.length },
+    sales: sales.map((t) => ({ date: t.date, quantity: t.quantity, proceeds: t.amount * rateOf(rates, t.currency), cgtWithheld: (t.cgtWithheld ?? 0) * rateOf(rates, t.currency), reynders: (t.reyndersTax ?? 0) * rateOf(rates, t.currency) })),
+    params: [disc, minY],
+  };
 }

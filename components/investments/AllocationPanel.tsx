@@ -1,11 +1,14 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useMemo, useState } from "react";
 import { Money } from "@/components/BlurToggle";
 import Button from "@/components/ui/Button";
 import { allocate, driftFromTarget, concentrations } from "@/lib/allocation";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/valuation";
-import { CATEGORICAL_PALETTE } from "@/lib/theme";
+import { CATEGORICAL_PALETTE, UNKNOWN, EMPLOYER } from "@/lib/theme";
+import { ruleConfig } from "@/lib/insightsEngine";
+import { concentrationPct } from "@/lib/employerEquity";
 import type { Preferences } from "@/lib/usePreferences";
 
 const DIMS = [
@@ -17,6 +20,24 @@ const DIMS = [
 ] as const;
 const CLASS_LABEL: Record<string, string> = { equity: "Actions", bond: "Obligations", mixed: "Mixte", real_estate: "Immobilier", cash: "Liquidités", other: "Autre" };
 
+const colorOf = (bucket: string, i: number) => bucket === "Non renseigné" ? UNKNOWN : bucket === "Actions de l'employeur" ? EMPLOYER : CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length];
+
+/** Indicateur de concentration : part des actions de l'employeur (seuil = règle de signal « Concentration sur l'employeur »). */
+export function EmployerConcentration({ s, valuedTotal, prefs }: { s: any; valuedTotal: number | null; prefs: Preferences }) {
+  const t = ruleConfig("employer_concentration", prefs.insightRules as any).threshold ?? 10;
+  const ofWealth = concentrationPct(s.employer.vestedValue, s.totalWealth);
+  const ofPortfolio = concentrationPct(s.employer.vestedValue, valuedTotal);
+  const over = ofWealth != null && ofWealth > t;
+  return (
+    <div className={`mt-4 rounded-lg px-3 py-2.5 text-sm ${over ? "bg-warning-soft border border-warning-line" : "bg-gray-50"}`}>
+      <p className={over ? "text-warning font-medium" : "text-ink"}>
+        Actions de l'employeur : {ofPortfolio == null ? "—" : `${num(ofPortfolio, 1)} %`} du portefeuille coté · {ofWealth == null ? "—" : `${num(ofWealth, 1)} %`} du patrimoine net
+      </p>
+      <p className="text-xs text-muted mt-0.5">Seuil d'alerte : {t} % du patrimoine net (réglable dans Paramètres → Signaux). Votre revenu et ce placement dépendent de la même entreprise.</p>
+    </div>
+  );
+}
+
 export default function AllocationPanel({ snapshot: s, items, prefs, update }: { snapshot: any; items: HoldingValue[]; prefs: Preferences; update: (p: Preferences) => void }) {
   const [dim, setDim] = useState<(typeof DIMS)[number]["id"]>("assetClass");
   const [editTargets, setEditTargets] = useState(false);
@@ -25,14 +46,17 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
   const instOf = (id: string) => s.instruments.find((i: any) => i.id === id);
   const valued = items.filter((i) => i.valueEur != null) as (HoldingValue & { valueEur: number })[];
 
-  const bucketOf = (key: string, d: string) => {
+  const employerIds: Set<string> = s.employer?.instrumentIds ?? new Set();
+  const bucketOf = (key: string, d: string, separateEmployer = false) => {
     const i = instOf(key);
+    // Les actions de l'employeur forment un groupe à part (même entreprise que votre salaire)
+    if (separateEmployer && employerIds.has(key)) return "Actions de l'employeur";
     if (d === "type") return TYPE_LABEL[(i?.type ?? "unclassified") as InstrumentType];
     if (d === "currency") return i?.currency ?? "—";
     if (d === "assetClass") return i?.assetClass ? CLASS_LABEL[i.assetClass] ?? i.assetClass : "Non renseigné";
     return (i as any)?.[d] || "Non renseigné";
   };
-  const rows = useMemo(() => allocate(valued.map((v) => ({ key: v.key, valueEur: v.valueEur, bucket: bucketOf(v.key, dim) }))), [valued, dim, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => allocate(valued.map((v) => ({ key: v.key, valueEur: v.valueEur, bucket: bucketOf(v.key, dim, dim === "assetClass" || dim === "type") }))), [valued, dim, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
   const classRows = useMemo(() => allocate(valued.map((v) => ({ key: v.key, valueEur: v.valueEur, bucket: bucketOf(v.key, "assetClass") }))), [valued, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
   const targets = prefs.targetAllocation ?? {};
   const drift = Object.keys(targets).length ? driftFromTarget(classRows, targets) : [];
@@ -51,18 +75,19 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
         </div>
         <div className="card p-5">
           <div className="h-2.5 rounded-full overflow-hidden flex bg-gray-100" aria-hidden="true">
-            {rows.map((r, i) => <div key={r.bucket} style={{ width: `${r.pct}%`, background: r.bucket === "Non renseigné" ? "#d6d2c8" : CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length] }} />)}
+            {rows.map((r, i) => <div key={r.bucket} style={{ width: `${r.pct}%`, background: colorOf(r.bucket, i) }} />)}
           </div>
           <ul className="mt-4 divide-y divide-line text-sm">
             {rows.map((r, i) => (
               <li key={r.bucket} className="flex items-center justify-between py-2 gap-3">
-                <span className="flex items-center gap-2 min-w-0"><span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0" style={{ background: r.bucket === "Non renseigné" ? "#d6d2c8" : CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length] }} /><span className="truncate">{r.bucket}</span></span>
-                <span className="tabular-nums text-muted whitespace-nowrap"><Money value={r.value} /> · {r.pct.toFixed(1)} %</span>
+                <span className="flex items-center gap-2 min-w-0"><span aria-hidden="true" className="w-2 h-2 rounded-full shrink-0" style={{ background: colorOf(r.bucket, i) }} /><span className="truncate">{r.bucket}</span></span>
+                <span className="tabular-nums text-muted whitespace-nowrap"><Money value={r.value} /> · {num(r.pct, 1)} %</span>
               </li>
             ))}
           </ul>
-          {unknown && <p className="text-xs text-muted mt-3">{unknown.pct.toFixed(0)} % de la valeur n'est pas encore classée : complétez les instruments dans l'onglet Positions.</p>}
+          {unknown && <p className="text-xs text-muted mt-3">{num(unknown.pct, 0)} % de la valeur n'est pas encore classée : complétez les instruments dans l'onglet Positions.</p>}
           {items.length > valued.length && <p className="text-xs text-muted mt-1">Positions sans prix exclues de la répartition.</p>}
+          {employerIds.size > 0 && <EmployerConcentration s={s} valuedTotal={valued.reduce((a, v) => a + v.valueEur, 0)} prefs={prefs} />}
         </div>
       </section>
 
@@ -79,7 +104,7 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
                   <input type="number" min="0" max="100" className="mt-1 w-full text-sm border border-gray-300 rounded-lg px-2.5 py-1.5" value={draft[l] ?? ""} onChange={(e) => setDraft({ ...draft, [l]: e.target.value })} /></label>
               ))}
             </div>
-            <p className={`text-xs mt-3 ${Math.abs(sumDraft - 100) < 0.01 ? "text-positive" : "text-warning"}`}>Total : {sumDraft.toFixed(0)} % {Math.abs(sumDraft - 100) >= 0.01 && "— doit faire 100 %"}</p>
+            <p className={`text-xs mt-3 ${Math.abs(sumDraft - 100) < 0.01 ? "text-positive" : "text-warning"}`}>Total : {num(sumDraft, 0)} % {Math.abs(sumDraft - 100) >= 0.01 && "— doit faire 100 %"}</p>
             <Button className="mt-3" variant="primary" disabled={Math.abs(sumDraft - 100) >= 0.01} onClick={() => {
               update({ targetAllocation: Object.fromEntries(Object.entries(draft).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)])) }); setEditTargets(false);
             }}>Enregistrer</Button>
@@ -89,8 +114,8 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
             {drift.map((d) => (
               <li key={d.bucket} className="px-4 sm:px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 tabular-nums">
                 <span className="font-medium col-span-2 sm:col-span-1">{d.bucket}</span>
-                <span><span className="text-xs text-muted">Actuel </span>{d.pct.toFixed(1)} %</span>
-                <span><span className="text-xs text-muted">Cible </span>{d.target.toFixed(0)} % <span className={`text-xs ${Math.abs(d.drift) >= 5 ? "text-warning" : "text-muted"}`}>({d.drift >= 0 ? "+" : "−"}{Math.abs(d.drift).toFixed(1)} pt)</span></span>
+                <span><span className="text-xs text-muted">Actuel </span>{num(d.pct, 1)} %</span>
+                <span><span className="text-xs text-muted">Cible </span>{num(d.target, 0)} % <span className={`text-xs ${Math.abs(d.drift) >= 5 ? "text-warning" : "text-muted"}`}>({d.drift >= 0 ? "+" : "−"}{num(Math.abs(d.drift), 1)} pt)</span></span>
                 <span className="text-xs text-muted sm:text-right">{Math.abs(d.rebalance) < 1 ? "à l'équilibre" : <>{d.rebalance > 0 ? "manque " : "excédent "}<Money value={Math.abs(d.rebalance)} /></>}</span>
               </li>
             ))}
@@ -110,7 +135,7 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
           <ul className="space-y-2">
             {conc.map((c) => (
               <li key={c.key} className="text-sm border border-warning-line bg-warning-soft text-warning rounded-lg px-4 py-2">
-                <strong>{instOf(c.key)?.name ?? c.key}</strong> représente {c.pct.toFixed(1)} % du portefeuille coté (seuil : {threshold} %).
+                <strong>{instOf(c.key)?.name ?? c.key}</strong> représente {num(c.pct, 1)} % du portefeuille coté (seuil : {threshold} %).
                 {(instOf(c.key)?.type === "etf" || instOf(c.key)?.type === "fund") && " C'est un fonds diversifié : la concentration réelle par émetteur peut être plus faible."}
               </li>
             ))}

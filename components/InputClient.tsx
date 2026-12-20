@@ -1,5 +1,6 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useConfirm } from "@/components/ui/Dialog";
 import { loadRate, toRates, rateOf } from "@/lib/rates";
 import { useEffect, useMemo, useState } from "react";
@@ -161,11 +162,11 @@ export default function InputClient() {
 
           setInvestedDetail([
             ...listedTx.map((t) => ({
-              label: `${t.type === "vente" ? "Vente" : "Achat"} ${t.ticker} (${new Date(t.date).toLocaleDateString("fr-FR")})`,
+              label: `${t.type === "vente" ? "Vente" : "Achat"} ${t.ticker} (${new Date(t.date).toLocaleDateString("fr-BE")})`,
               amount: cash(t),
             })),
-            ...newPI.map((p) => ({ label: `Nouvel investissement "${p.name}" (${new Date(p.startDate).toLocaleDateString("fr-FR")})`, amount: p.amountInvested * rateOf(rates, p.currency) })),
-            ...closedPI.map((p) => ({ label: `Clôture "${p.name}" (${new Date(p.closedAt).toLocaleDateString("fr-FR")})`, amount: -(p.closedAmount ?? 0) * rateOf(rates, p.currency) })),
+            ...newPI.map((p) => ({ label: `Nouvel investissement "${p.name}" (${new Date(p.startDate).toLocaleDateString("fr-BE")})`, amount: p.amountInvested * rateOf(rates, p.currency) })),
+            ...closedPI.map((p) => ({ label: `Clôture "${p.name}" (${new Date(p.closedAt).toLocaleDateString("fr-BE")})`, amount: -(p.closedAmount ?? 0) * rateOf(rates, p.currency) })),
           ]);
           setInvestedThisMonth(listed + nonListedNew + nonListedClosed);
         });
@@ -382,7 +383,7 @@ export default function InputClient() {
         </div>
         <details className="relative">
           <summary className={buttonClass("ghost", "sm", "list-none cursor-pointer")} aria-label="Autres actions">⋯</summary>
-          <div className="absolute right-0 mt-1 z-20 card bg-white shadow-lg p-2 w-64">
+          <div className="absolute right-0 mt-1 z-20 card bg-surface shadow-lg p-2 w-64">
             <ExcelImport onImported={() => refetchCategories()} />
             <p className="text-xs text-muted px-2 pt-2">Crée les catégories et les montants à partir d'un fichier Excel.</p>
           </div>
@@ -477,7 +478,7 @@ export default function InputClient() {
                           </button>
 
                           {menuOpenId === c.id && (
-                            <div className="absolute right-2 top-11 z-10 card bg-white shadow-lg py-1 w-72 text-sm">
+                            <div className="absolute right-2 top-11 z-10 card bg-surface shadow-lg py-1 w-72 text-sm">
                               {(g === "fixes" || g === "variables") && (
                                 <>
                                   <button onClick={() => handleSwitchFixedVariable(c)} className="w-full text-left px-4 py-2 hover:bg-gray-50">
@@ -510,7 +511,7 @@ export default function InputClient() {
                           )}
 
                           {stoppingCategoryId === c.id && (
-                            <div className="absolute left-2 right-2 top-11 z-10 card bg-white shadow-lg p-3 flex flex-wrap items-center gap-3 text-sm">
+                            <div className="absolute left-2 right-2 top-11 z-10 card bg-surface shadow-lg p-3 flex flex-wrap items-center gap-3 text-sm">
                               <label htmlFor={`stop-${c.id}`} className="text-ink">Ne plus afficher à partir de</label>
                               <input id={`stop-${c.id}`} type="month" value={stopMonthValue} onChange={(e) => setStopMonthValue(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1" />
                               <Button variant="primary" onClick={() => { const [y, m] = stopMonthValue.split("-").map(Number); if (y && m) handleStopCategory(c, y, m); }}>Confirmer</Button>
@@ -578,7 +579,7 @@ export default function InputClient() {
                 </details>
               )}
               <p className={`mt-3 font-medium ${controlOk ? "text-positive" : "text-warning"}`}>
-                {controlOk ? "✓ Le solde saisi correspond au solde attendu." : `Écart de ${ecart > 0 ? "+" : ""}${ecart.toFixed(2)} € entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}
+                {controlOk ? "✓ Le solde saisi correspond au solde attendu." : `Écart de ${ecart > 0 ? "+" : ""}${num(ecart, 2)} € entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}
               </p>
             </section>
           )}
@@ -609,7 +610,7 @@ export default function InputClient() {
             <div className="mt-5 pt-4 border-t border-line text-sm">
               {hasBalances ? (
                 <p className={controlOk ? "text-positive" : "text-warning"}>
-                  {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="tabular-nums">{ecart > 0 ? "+" : ""}{ecart.toFixed(2)} €</span></>}
+                  {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
                 </p>
               ) : (
                 <p className="text-muted">Renseignez les deux soldes pour calculer l'épargne et contrôler le mois.</p>

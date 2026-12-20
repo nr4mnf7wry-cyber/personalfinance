@@ -1,3 +1,4 @@
+import { num } from "@/lib/format";
 import { MonthTotals, sum } from "./aggregate";
 
 export type Insight = { text: string; tone: "positive" | "negative" | "neutral" };
@@ -16,10 +17,10 @@ export function savingsRateTrendInsight(monthTotals: MonthTotals[]): Insight | n
   const delta = avgLast3 - avgPrev3;
 
   if (Math.abs(delta) < 1) {
-    return { text: `Taux d'épargne stable autour de ${avgLast3.toFixed(0)}% sur les 3 derniers mois.`, tone: "neutral" };
+    return { text: `Taux d'épargne stable autour de ${num(avgLast3, 0)} % sur les 3 derniers mois.`, tone: "neutral" };
   }
   return {
-    text: `Taux d'épargne moyen de ${avgLast3.toFixed(0)}% sur les 3 derniers mois, ${delta > 0 ? "en hausse" : "en baisse"} de ${Math.abs(delta).toFixed(1)} pt vs le trimestre précédent.`,
+    text: `Taux d'épargne moyen de ${num(avgLast3, 0)} % sur les 3 derniers mois, ${delta > 0 ? "en hausse" : "en baisse"} de ${num(Math.abs(delta), 1)} pt vs le trimestre précédent.`,
     tone: delta > 0 ? "positive" : "negative",
   };
 }
@@ -34,7 +35,7 @@ export function expenseConcentrationInsight(
   const top = sorted[0];
   const share = (top.amount / totalExpenses) * 100;
   return {
-    text: `"${top.category}" représente ${share.toFixed(0)}% des dépenses de ce mois — le poste le plus significatif.`,
+    text: `"${top.category}" représente ${num(share, 0)} % des dépenses de ce mois — le poste le plus significatif.`,
     tone: share > 40 ? "negative" : "neutral",
   };
 }

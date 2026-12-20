@@ -56,13 +56,13 @@ export default function MonthYearPicker({
         <button onClick={() => setOpen((o) => !o)} className="px-3 py-2 font-medium text-ink hover:bg-gray-50 border-x border-gray-200 min-w-[130px] text-center">
           {MONTH_LABELS[month - 1]} {year}
         </button>
-        <button onClick={() => step(1)} disabled={atMax} className="px-2.5 py-2 hover:bg-gray-50 text-gray-500 disabled:opacity-30 disabled:hover:bg-white" title="Mois suivant">
+        <button onClick={() => step(1)} disabled={atMax} className="px-2.5 py-2 hover:bg-gray-50 text-gray-500 disabled:opacity-30 disabled:hover:bg-surface" title="Mois suivant">
           ›
         </button>
       </div>
 
       {open && (
-        <div className="absolute z-20 mt-1 card bg-white shadow-lg p-3 w-64">
+        <div className="absolute z-20 mt-1 card bg-surface shadow-lg p-3 w-64">
           <div className="flex items-center justify-between mb-2">
             <button onClick={() => setPanelYear((y) => y - 1)} className="px-2 py-1 text-gray-500 hover:bg-gray-50 rounded">‹</button>
             <span className="text-sm font-medium">{panelYear}</span>

@@ -119,7 +119,7 @@ export default function HistoryTable({
           <thead>
             <tr className="border-b border-[var(--border)]">
               {(onReorder || onDeleteRow) && <th className="px-1 py-2 whitespace-nowrap"></th>}
-              <th className="text-left px-4 py-2 sticky left-0 bg-white">Catégorie</th>
+              <th className="text-left px-4 py-2 sticky left-0 bg-surface">Catégorie</th>
               <th className="text-left px-4 py-2 whitespace-nowrap">Groupe</th>
               {months.map((m) => (
                 <th key={`${m.year}-${m.month}`} className="text-right px-4 py-2 whitespace-nowrap">
@@ -168,13 +168,13 @@ export default function HistoryTable({
                       </div>
                     </td>
                   )}
-                  <td className="px-4 py-2 sticky left-0 bg-white text-gray-700 whitespace-nowrap">{category}</td>
+                  <td className="px-4 py-2 sticky left-0 bg-surface text-gray-700 whitespace-nowrap">{category}</td>
                   <td className="px-2 py-1">
                     {onGroupChange && cat ? (
                       <select
                         value={group}
                         onChange={(e) => onGroupChange(cat.id, e.target.value as Group)}
-                        className="text-xs border border-gray-200 rounded px-1 py-1 text-gray-600 bg-white"
+                        className="text-xs border border-gray-200 rounded px-1 py-1 text-gray-600 bg-surface"
                       >
                         {GROUPS.map((g) => <option key={g} value={g}>{GROUP_LABELS[g]}</option>)}
                       </select>

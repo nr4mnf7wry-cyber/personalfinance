@@ -16,7 +16,7 @@ export default function GeneralSettings() {
         <p className="text-sm text-muted mt-1">Base utilisée pour le patrimoine net sur toutes les pages. Les deux valeurs restent visibles dans Patrimoine.</p>
         <fieldset className="mt-4 space-y-3">
           <legend className="sr-only">Base de valorisation</legend>
-          {([["cost", "Prix d'achat", "Capital investi : coût d'acquisition des titres détenus. Stable, ne dépend pas des cours."],
+          {([["cost", "Prix d'acquisition", "Ce que vous avez payé (frais compris) + la valeur à la réception des actions offertes par votre employeur. Stable, ne dépend pas des cours."],
              ["market", "Valeur de marché", "Quantité × dernier cours. Reflète la valeur actuelle, varie chaque jour."]] as const).map(([v, l, d]) => (
             <label key={v} className="flex items-start gap-3 cursor-pointer">
               <input type="radio" name="basis" checked={basis === v} onChange={() => setValuationBasis(v)} className="mt-1 w-4 h-4 accent-[var(--accent)]" />

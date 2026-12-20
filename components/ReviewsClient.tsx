@@ -55,7 +55,7 @@ export default function ReviewsClient() {
             <article className="card p-6 space-y-6">
               <header className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg font-semibold capitalize">{MONTHS[cur.month - 1]} {cur.year}</h2>
-                <p className="text-xs text-muted">Générée le {new Date(cur.content.generatedAt).toLocaleDateString("fr-FR")}{cur.version > 1 ? ` · version ${cur.version}` : ""}</p>
+                <p className="text-xs text-muted">Générée le {new Date(cur.content.generatedAt).toLocaleDateString("fr-BE")}{cur.version > 1 ? ` · version ${cur.version}` : ""}</p>
               </header>
               {cur.content.sections.map((sec) => (
                 <section key={sec.title}>

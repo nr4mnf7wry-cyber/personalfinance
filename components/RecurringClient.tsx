@@ -1,10 +1,11 @@
 "use client";
 
+import { num } from "@/lib/format";
 import { useMemo } from "react";
 import { Money } from "@/components/BlurToggle";
 import MonthYearPicker from "@/components/MonthYearPicker";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
-import { POSITIVE, NEGATIVE } from "@/lib/theme";
+import DataTable from "@/components/ui/DataTable";
 import { detectRecurring } from "@/lib/budget";
 import { MONTH_LABELS } from "@/lib/categories";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
@@ -43,37 +44,30 @@ export default function RecurringClient() {
             {recurring.length === 0 ? (
               <p className="text-sm text-gray-500">Pas encore assez d'historique pour détecter des charges récurrentes (3 mois minimum).</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs text-gray-500">
-                    <tr>
-                      <th className="text-left font-normal py-2">Catégorie</th>
-                      <th className="text-right font-normal py-2">Montant type</th>
-                      <th className="text-right font-normal py-2">Dernier mois</th>
-                      <th className="text-right font-normal py-2">Par an</th>
-                      <th className="text-right font-normal py-2 hidden sm:table-cell">Présence</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recurring.map((r) => (
-                      <tr key={r.group + r.name} className="border-t border-[var(--border)]">
-                        <td className="py-2">{r.name}</td>
-                        <td className="py-2 text-right"><Money value={r.typical} /></td>
-                        <td className="py-2 text-right">
-                          <Money value={r.lastAmount} />
-                          {Math.abs(r.changePct) >= 5 && (
-                            <span className="ml-2 text-xs" style={{ color: r.changePct > 0 ? NEGATIVE : POSITIVE }}>
-                              {r.changePct > 0 ? "▲" : "▼"} {Math.abs(r.changePct).toFixed(0)} %
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 text-right"><Money value={r.annual} /></td>
-                        <td className="py-2 text-right text-gray-500 hidden sm:table-cell">{r.monthsSeen}/{r.span} mois</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                caption="Charges récurrentes détectées"
+                rows={recurring}
+                rowKey={(r) => r.group + r.name}
+                defaultSort={{ key: "annual", dir: "desc" }}
+                columns={[
+                  { key: "name", header: "Catégorie", primary: true, sortValue: (r) => r.name, render: (r) => r.name },
+                  { key: "typical", header: "Montant type", numeric: true, sortValue: (r) => r.typical, render: (r) => <Money value={r.typical} /> },
+                  { key: "last", header: "Dernier mois", numeric: true, sortValue: (r) => r.lastAmount, render: (r) => (
+                    <>
+                      <Money value={r.lastAmount} />
+                      {Math.abs(r.changePct) >= 5 && (
+                        <span className={`ml-2 text-caption ${r.changePct > 0 ? "text-negative" : "text-positive"}`}>
+                          <span aria-hidden="true">{r.changePct > 0 ? "▲" : "▼"}</span>
+                          <span className="sr-only">{r.changePct > 0 ? "hausse de" : "baisse de"}</span> {num(Math.abs(r.changePct), 0)} %
+                        </span>
+                      )}
+                    </>
+                  ) },
+                  { key: "annual", header: "Par an", numeric: true, sortValue: (r) => r.annual, render: (r) => <Money value={r.annual} /> },
+                  { key: "seen", header: "Présence", numeric: true, hideOnMobile: true, sortValue: (r) => r.monthsSeen / r.span, render: (r) => <span className="text-muted">{r.monthsSeen}/{r.span} mois</span> },
+                ]}
+                total={{ label: "Total", cells: { typical: <Money value={recurring.reduce((x, r) => x + r.typical, 0)} />, annual: <Money value={recurringAnnual} /> } }}
+              />
             )}
           </section>
     </div>

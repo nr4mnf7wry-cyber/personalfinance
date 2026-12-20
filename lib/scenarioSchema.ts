@@ -19,5 +19,8 @@ export const scenarioParamsSchema = z.object({
   runs: z.number().int().min(100).max(50000),
   seed: z.number().int().min(0).max(2 ** 31),
   fixedSeed: z.boolean(),
+  // Plan d'actionnariat salarié (facultatif, absent des anciens scénarios)
+  planMonthlyOwn: z.number().min(0).max(1e5).optional(),
+  planMatchingPct: z.number().min(0).max(500).optional(),
 });
 export type ScenarioParams = z.infer<typeof scenarioParamsSchema>;

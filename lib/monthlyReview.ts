@@ -1,11 +1,12 @@
 // Revue mensuelle : phrases courtes, chaque chiffre accompagné de son calcul (« trace »).
+import { num } from "@/lib/format";
 import type { MonthTotals } from "./aggregate";
 
 export type ReviewLine = { text: string; trace: string; tone?: "positive" | "negative" | "neutral" };
 export type ReviewSection = { title: string; lines: ReviewLine[] };
 export type MonthlyReviewContent = { year: number; month: number; generatedAt: string; sections: ReviewSection[] };
 
-const eur = (v: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
+const eur = (v: number) => new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${eur(Math.abs(v))}`;
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
@@ -41,7 +42,11 @@ export function buildMonthlyReview(i: ReviewInput): MonthlyReviewContent {
   const avgRev = avg((m) => m.revenus), avgDep = avg((m) => m.depenses), avgSav = avg((m) => m.epargne);
   lines.push({ text: `Revenus : ${eur(t.revenus)}${avgRev != null ? ` (${signed(t.revenus - avgRev)} par rapport à la moyenne des ${prev.length} mois précédents)` : ""}.`, trace: `Somme des catégories « revenus » de ${label}${avgRev != null ? ` ; moyenne = ${eur(avgRev)}` : ""}.` });
   lines.push({ text: `Dépenses : ${eur(t.depenses)}${avgDep != null ? ` (${signed(t.depenses - avgDep)} par rapport à la moyenne)` : ""}.`, trace: `Fixes ${eur(t.fixes)} + variables ${eur(t.variables)}.`, tone: avgDep != null && t.depenses > avgDep * 1.1 ? "negative" : "neutral" });
-  if (t.epargne != null) lines.push({ text: `Épargne : ${eur(t.epargne)}, soit ${t.savingsRate?.toFixed(1)} % des revenus${avgSav != null ? ` (moyenne : ${eur(avgSav)})` : ""}.`, trace: `Variation des soldes du compte + investi net (${eur(t.netInvested)}) ; taux = épargne ÷ revenus.`, tone: t.epargne >= 0 ? "positive" : "negative" });
+  if (t.epargne != null) lines.push({ text: `Épargne : ${eur(t.epargne)}, soit ${num(t.savingsRate as number, 1)} % des revenus${avgSav != null ? ` (moyenne : ${eur(avgSav)})` : ""}.`, trace: `Variation des soldes du compte + investi net (${eur(t.netInvested)}) ; taux = épargne ÷ revenus.`, tone: t.epargne >= 0 ? "positive" : "negative" });
+  if ((t.employerEquity ?? 0) > 0 || t.employerEquityIncomplete) lines.push({
+    text: t.employerEquityIncomplete ? `Actions reçues de l'employeur : ${eur(t.employerEquity ?? 0)} au moins (une valeur à l'acquisition manque).` : `Actions reçues de l'employeur : ${eur(t.employerEquity)}.`,
+    trace: "Valeur à l'acquisition des actions de matching, gratuites et RSU acquises ce mois, + décote des achats via le plan. Ligne séparée : elles ne comptent pas dans votre épargne.",
+  });
   if (i.budget && i.budget.totalBudget > 0) {
     const d = i.budget.totalBudget - i.budget.actualBudgeted;
     lines.push({ text: d >= 0 ? `Budget respecté : ${eur(d)} non dépensés sur ${eur(i.budget.totalBudget)} prévus.` : `Budget dépassé de ${eur(-d)} sur ${eur(i.budget.totalBudget)} prévus.`, trace: "Catégories ayant un budget : prévu − réel.", tone: d >= 0 ? "positive" : "negative" });
@@ -70,7 +75,7 @@ export function buildMonthlyReview(i: ReviewInput): MonthlyReviewContent {
 
   // 4. Objectifs
   if (i.goals.length) sections.push({ title: "Objectifs", lines: i.goals.map((g) => ({
-    text: `${g.name} : ${Math.min(100, (g.current / g.target) * 100).toFixed(0)} % atteint (${eur(g.current)} sur ${eur(g.target)}).`, trace: "Actifs hors dettes en fin de mois (liquidités + coté selon la base de valorisation choisie + non coté) ÷ cible : même définition que le tableau de bord." })) });
+    text: `${g.name} : ${num(Math.min(100, (g.current / g.target) * 100), 0)} % atteint (${eur(g.current)} sur ${eur(g.target)}).`, trace: "Actifs hors dettes en fin de mois (liquidités + coté selon la base de valorisation choisie + non coté) ÷ cible : même définition que le tableau de bord." })) });
 
   // 5. Fiscalité
   if (i.pension && i.pension.remaining > 0) sections.push({ title: "Fiscalité", lines: [{

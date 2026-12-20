@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+
 import { useConfirm } from "@/components/ui/Dialog";
 import { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
@@ -349,7 +351,7 @@ export default function AccountsClient({
               <Pie data={balanceData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
                 {balanceData.map((_, i) => <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />)}
               </Pie>
-              <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+              <Tooltip content={<MoneyTooltip />} />
               <Legend />
             </PieChart>
           </ResponsiveContainer>

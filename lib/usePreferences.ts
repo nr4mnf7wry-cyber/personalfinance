@@ -10,6 +10,16 @@ export type Preferences = {
   pensionRegime?: Record<string, "30" | "25">;
   insightRules?: Record<string, { enabled?: boolean; threshold?: number; months?: number; days?: number }>;
   lastSimulation?: { at: string; goals: { name: string; probability: number }[] };
+  // Actions de l'employeur
+  includeUnvested?: boolean;            // compter les lots non acquis dans le patrimoine net (désactivé par défaut)
+  employerPlans?: EmployerPlan[];
+};
+
+export type EmployerPlan = {
+  id: string; name: string; employer: string; administrator?: string; contact?: string;
+  nextWindow?: string;        // prochaine fenêtre de souscription (AAAA-MM-JJ)
+  matchingRatioPct?: number;  // ratio de matching annoncé (pour la simulation)
+  notes?: string;             // règles de vesting / perte en cas de départ ou de décès
 };
 
 // Préférences d'interface enregistrées côté serveur (suivent l'utilisateur sur tous ses appareils).

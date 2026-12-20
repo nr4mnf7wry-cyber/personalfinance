@@ -10,6 +10,10 @@ import Button, { buttonClass } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";
 import InfoTip from "@/components/ui/InfoTip";
+import Drawer from "@/components/ui/Drawer";
+import CurrencyInput from "@/components/ui/CurrencyInput";
+import { useToast } from "@/components/ui/Toast";
+import { usePreferences } from "@/lib/usePreferences";
 
 type Ben = EstateAsset["beneficiaries"][number];
 type Draft = Omit<EstateAsset, "id"> & { id?: string };
@@ -28,7 +32,7 @@ export function useLinkedValues() {
     return { instruments, privates, debts };
   }, [s.portfolio, s.privateInvestments, s.debts, s.rates]);
   const options = useMemo(() => ({
-    instrument: s.positions.filter((p) => p.quantity > 0).map((p) => { const ins: any = s.instruments.find((i: any) => i.id === p.key); return { id: p.key, name: ins?.name ?? p.ticker, pension: ins?.type === "pension_fund" || ins?.type === "pension_insurance" }; }),
+    instrument: s.positions.filter((p) => p.quantity > 0).map((p) => { const ins: any = s.instruments.find((i: any) => i.id === p.key); return { id: p.key, name: ins?.name ?? p.ticker, pension: ins?.type === "pension_fund" || ins?.type === "pension_insurance", employer: s.employer.instrumentIds.has(p.key) }; }),
     private_investment: s.privateInvestments.filter((p: any) => !p.closedAt).map((p: any) => ({ id: p.id, name: p.name })),
     debt: s.debts.map((d: any) => ({ id: d.id, name: d.name })),
   }), [s.positions, s.instruments, s.privateInvestments, s.debts]);
@@ -50,6 +54,7 @@ export function RegionalNotice() {
 
 export default function EstateClient() {
   const confirm = useConfirm();
+  const toast = useToast();
   const { snapshot, linked, options } = useLinkedValues();
   const [assets, setAssets] = useState<EstateAsset[]>([]);
   const [encryption, setEncryption] = useState(true);
@@ -81,18 +86,30 @@ export default function EstateClient() {
     const { id, ...body } = draft;
     const r = await fetch(id ? `/api/estate/${id}` : "/api/estate", { method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { setSaveError((await r.json().catch(() => ({}))).error ?? "Enregistrement impossible."); return; }
+    toast(id ? "Élément mis à jour." : "Élément ajouté.");
     setDraft(null); load();
   };
   const remove = async (a: EstateAsset) => {
     if (!(await confirm({ title: `Supprimer « ${a.label} » ?`, message: "Le bien et ses bénéficiaires seront supprimés de l'inventaire.", confirmLabel: "Supprimer", danger: true }))) return;
-    await fetch(`/api/estate/${a.id}`, { method: "DELETE" }); load();
+    const r = await fetch(`/api/estate/${a.id}`, { method: "DELETE" });
+    toast(r.ok ? "Élément supprimé." : "Suppression impossible.", r.ok ? "success" : "error"); load();
+  };
+
+  // Plan d'actionnariat : administrateur et règles de vesting / perte saisis dans les plans (références seulement)
+  const { prefs } = usePreferences();
+  const planDefaults = (instrumentId: string) => {
+    const lot = (snapshot.employer.lots as any[]).find((l) => l.key === instrumentId && l.planName);
+    const plan = (prefs.employerPlans ?? []).find((p) => p.name === lot?.planName) ?? (prefs.employerPlans ?? [])[0];
+    if (!plan) return {};
+    return { institution: plan.administrator ?? null, contact: plan.contact ?? null,
+      notes: [`Plan : ${plan.name}${plan.employer ? ` (${plan.employer})` : ""}.`, plan.notes ? `Règles en cas de départ ou de décès : ${plan.notes}` : "Règles de vesting / perte en cas de départ ou de décès : à vérifier dans le règlement du plan."].join("\n") };
   };
 
   // Ajout rapide : éléments de l'application pas encore repris dans l'inventaire
   const suggestions = useMemo(() => {
     const used = new Set(assets.map((a) => `${a.linkedType}:${a.linkedId}`));
     const out: { linkedType: "instrument" | "private_investment" | "debt"; id: string; name: string; kind: string }[] = [];
-    options.instrument.forEach((o) => !used.has(`instrument:${o.id}`) && out.push({ linkedType: "instrument", id: o.id, name: o.name, kind: (o as any).pension ? "pension" : "investment_account" }));
+    options.instrument.forEach((o) => !used.has(`instrument:${o.id}`) && out.push({ linkedType: "instrument", id: o.id, name: o.name, kind: (o as any).employer ? "employer_plan" : (o as any).pension ? "pension" : "investment_account" }));
     options.private_investment.forEach((o) => !used.has(`private_investment:${o.id}`) && out.push({ linkedType: "private_investment", id: o.id, name: o.name, kind: "other" }));
     options.debt.forEach((o) => !used.has(`debt:${o.id}`) && out.push({ linkedType: "debt", id: o.id, name: o.name, kind: "debt" }));
     return out;
@@ -116,7 +133,7 @@ export default function EstateClient() {
 
       <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg text-ink">Aperçu de vos quotes-parts <InfoTip text="Somme de votre quote-part de chaque bien (valeur × % détenu). Biens liés : valeur reprise de l'application (cours, valorisation, capital restant dû). Usufruit / nue-propriété : non chiffrés, car leur valeur dépend de l'âge de l'usufruitier et de barèmes régionaux. Ce n'est pas une base imposable." /></h2>
+          <h2 className="text-h2 text-ink">Aperçu de vos quotes-parts <InfoTip text="Somme de votre quote-part de chaque bien (valeur × % détenu). Biens liés : valeur reprise de l'application (cours, valorisation, capital restant dû). Usufruit / nue-propriété : non chiffrés, car leur valeur dépend de l'âge de l'usufruitier et de barèmes régionaux. Ce n'est pas une base imposable." /></h2>
           <span className="text-xs text-muted">Estimation indicative</span>
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -131,16 +148,24 @@ export default function EstateClient() {
         </div>
       </section>
 
-      {draft && <AssetForm draft={draft} setDraft={setDraft} options={options} onSave={save} onCancel={() => setDraft(null)} error={saveError} />}
+      <Drawer open={!!draft} title={draft?.id ? "Modifier l'élément" : "Nouvel élément"} onClose={() => setDraft(null)}
+        footer={draft && (
+          <>
+            <Button onClick={() => setDraft(null)}>Annuler</Button>
+            <Button variant="primary" onClick={save} disabled={!draft.label.trim() || draft.beneficiaries.some((b) => !b.name.trim())}>Enregistrer</Button>
+          </>
+        )}>
+        {draft && <AssetForm draft={draft} setDraft={setDraft} options={options} error={saveError} />}
+      </Drawer>
 
       {suggestions.length > 0 && encryption && (
         <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
-          <h2 className="font-display text-lg text-ink">Repris de l'application</h2>
+          <h2 className="text-h2 text-ink">Repris de l'application</h2>
           <p className="text-sm text-muted">Ces éléments existent dans vos investissements ou dettes mais ne figurent pas encore dans l'inventaire.</p>
           <ul className="mt-3 flex flex-wrap gap-2">
             {suggestions.map((s) => (
               <li key={`${s.linkedType}:${s.id}`}>
-                <button type="button" className={buttonClass("secondary")} onClick={() => { setSaveError(null); setDraft({ ...EMPTY, kind: s.kind, label: s.name, linkedType: s.linkedType, linkedId: s.id }); }}>+ {s.name}</button>
+                <button type="button" className={buttonClass("secondary")} onClick={() => { setSaveError(null); setDraft({ ...EMPTY, kind: s.kind, label: s.name, linkedType: s.linkedType, linkedId: s.id, ...(s.kind === "employer_plan" ? planDefaults(s.id) : {}) }); }}>+ {s.name}</button>
               </li>
             ))}
           </ul>
@@ -195,7 +220,7 @@ export default function EstateClient() {
 
       {household.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-lg text-ink">Foyer</h2>
+          <h2 className="text-h2 text-ink">Foyer</h2>
           <p className="text-sm text-muted">Inventaires que d'autres membres ont choisi de partager avec vous (lecture seule).</p>
           {household.map((m) => (
             <details key={m.id} className="rounded-xl border border-line bg-surface p-4">
@@ -218,17 +243,16 @@ function Field({ label, children, hint }: { label: string; children: React.React
   return <label className="block min-w-0 text-sm"><span className="mb-1 block text-muted">{label}</span>{children}{hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}</label>;
 }
 
-function AssetForm({ draft, setDraft, options, onSave, onCancel, error }: {
+function AssetForm({ draft, setDraft, options, error }: {
   draft: Draft; setDraft: (d: Draft) => void; options: Record<string, { id: string; name: string }[]>;
-  onSave: () => void; onCancel: () => void; error: string | null;
+  error: string | null;
 }) {
   const set = (p: Partial<Draft>) => setDraft({ ...draft, ...p });
   const txt = (v: string) => (v.trim() === "" ? null : v);
   const setBen = (i: number, p: Partial<Ben>) => set({ beneficiaries: draft.beneficiaries.map((b, j) => (j === i ? { ...b, ...p } : b)) });
   return (
-    <section className="rounded-2xl border border-accent/40 bg-surface p-4 sm:p-5" aria-label="Formulaire de l'élément">
-      <h2 className="font-display text-lg text-ink">{draft.id ? "Modifier l'élément" : "Nouvel élément"}</h2>
-      <p className="mt-1 text-xs text-muted">Références uniquement : jamais de mot de passe, code PIN, identifiant bancaire ni numéro de compte. Les champs marqués 🔒 sont chiffrés.</p>
+    <div>
+      <p className="text-xs text-muted">Références uniquement : jamais de mot de passe, code PIN, identifiant bancaire ni numéro de compte. Les champs marqués 🔒 sont chiffrés.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="Type"><select className={field} value={draft.kind} onChange={(e) => set({ kind: e.target.value })}>{Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Libellé"><input className={field} value={draft.label} onChange={(e) => set({ label: e.target.value })} maxLength={120} placeholder="ex. Assurance-vie branche 21" /></Field>
@@ -244,9 +268,8 @@ function AssetForm({ draft, setDraft, options, onSave, onCancel, error }: {
           </select>
         </Field>
         {!draft.linkedType && draft.kind !== "instruction" && (
-          <Field label="Valeur estimée (€)" hint={draft.kind === "debt" ? "Montant restant dû (positif)." : undefined}>
-            <input className={field} type="number" inputMode="decimal" step="any" value={draft.valueEstimate ?? ""} onChange={(e) => set({ valueEstimate: e.target.value === "" ? null : Number(e.target.value) })} />
-          </Field>
+          <CurrencyInput label="Valeur estimée" value={draft.valueEstimate} onChange={(v) => set({ valueEstimate: v })}
+            hint={draft.kind === "debt" ? "Montant restant dû (positif). Vide = inconnu." : "Vide = valeur inconnue (non comptée, différent de 0 €)."} />
         )}
         <Field label="Régime de propriété">
           <select className={field} value={draft.ownershipType} onChange={(e) => { const t = e.target.value as Draft["ownershipType"]; set({ ownershipType: t, ownershipPct: t === "joint" ? (draft.ownershipPct === 100 ? 50 : draft.ownershipPct) : 100 }); }}>
@@ -278,10 +301,6 @@ function AssetForm({ draft, setDraft, options, onSave, onCancel, error }: {
       </fieldset>
 
       {error && <p role="alert" className="mt-3 text-sm text-negative">{error}</p>}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onSave} disabled={!draft.label.trim() || draft.beneficiaries.some((b) => !b.name.trim())}>Enregistrer</Button>
-        <Button onClick={onCancel}>Annuler</Button>
-      </div>
-    </section>
+    </div>
   );
 }

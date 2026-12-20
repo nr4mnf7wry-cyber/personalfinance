@@ -3,6 +3,7 @@
 // mensuel vers l'allocation cible, frais annuels, inflation constante, événements ponctuels.
 // C'est une SIMULATION sous hypothèses, pas une prévision ni un conseil.
 
+import { num } from "@/lib/format";
 export type AssetKey = "equity" | "bond" | "cash" | "real_estate";
 export const ASSET_LABEL: Record<AssetKey, string> = { equity: "Actions", bond: "Obligations", cash: "Liquidités", real_estate: "Immobilier" };
 export type Assumption = { expectedReturnPct: number; volatilityPct: number };
@@ -42,6 +43,9 @@ export type McInput = {
   events: McEvent[];
   goals: McGoal[];
   pensionTax?: PensionTax;
+  // Plan d'actionnariat salarié (optionnel) : votre part est DANS monthlySavings (c'est votre argent) ;
+  // le matching de l'employeur s'ajoute à part = versement plan × ratio. Ce n'est pas de l'épargne personnelle.
+  employerPlan?: { monthlyOwn: number; matchingRatioPct: number } | null;
   runs: number;
   seed: number;
 };
@@ -53,6 +57,7 @@ export type McOutput = {
   deterministic: { nominal: number[]; real: number[] };
   goals: { name: string; target: number; yearOffset: number; probability: number }[];
   depletionProbability: number;
+  employerContributionsTotal: number; // somme nominale des apports de l'employeur simulés (hors rendement)
   runs: number;
   warnings: string[];
 };
@@ -88,7 +93,7 @@ function quantile(sorted: Float64Array, q: number) {
 export function validateInput(i: McInput): string[] {
   const w: string[] = [];
   const sum = KEYS.reduce((s, k) => s + (i.allocation[k] ?? 0), 0);
-  if (Math.abs(sum - 100) > 0.01) w.push(`L'allocation totalise ${sum.toFixed(1)} % au lieu de 100 %.`);
+  if (Math.abs(sum - 100) > 0.01) w.push(`L'allocation totalise ${num(sum, 1)} % au lieu de 100 %.`);
   if (i.years < 1 || i.years > 70) w.push("Horizon hors limites (1 à 70 ans).");
   if (i.runs < 100 || i.runs > 50000) w.push("Nombre de simulations hors limites (100 à 50 000).");
   return w;
@@ -114,11 +119,16 @@ export function runMonteCarlo(input: McInput): McOutput {
     eventsByMonth.set(m, (eventsByMonth.get(m) ?? 0) + e.amount * Math.pow(1 + input.inflationPct / 100, e.yearOffset)); // en euros courants
   }
   const taxMonth = input.pensionTax ? Math.round(input.pensionTax.yearOffset * 12) : -1;
+  const employerMonthly = input.employerPlan ? Math.max(input.employerPlan.monthlyOwn, 0) * Math.max(input.employerPlan.matchingRatioPct, 0) / 100 : 0;
+  let employerContributionsTotal = 0;
+  for (let m = 1; m <= months; m++) employerContributionsTotal += employerMonthly * Math.pow(1 + input.savingsGrowthPct / 100, Math.floor((m - 1) / 12));
 
   const step = (value: number, m: number, gross: number) => {
     let v = value * gross * costM;
     const year = Math.floor((m - 1) / 12);
-    v += input.monthlySavings * Math.pow(1 + input.savingsGrowthPct / 100, year);
+    const growth = Math.pow(1 + input.savingsGrowthPct / 100, year);
+    v += input.monthlySavings * growth;
+    if (employerMonthly) v += employerMonthly * growth; // apport de l'employeur, distinct de votre épargne
     const ev = eventsByMonth.get(m); if (ev) v += ev;
     if (m === taxMonth && input.pensionTax) v -= input.pensionTax.amount;
     return v;
@@ -183,7 +193,7 @@ export function runMonteCarlo(input: McInput): McOutput {
   return {
     years, nominal, real,
     deterministic: { nominal: det, real: det.map((v, y) => v / Math.pow(1 + input.inflationPct / 100, y)) },
-    goals, depletionProbability: depleted / input.runs, runs: input.runs, warnings: [],
+    goals, depletionProbability: depleted / input.runs, runs: input.runs, warnings: [], employerContributionsTotal,
   };
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
-import { GOLD, SLATE } from "@/lib/theme";
+import { GOLD, SLATE, GRID, AXIS_TICK } from "@/lib/theme";
 
 type UserRow = {
   id: string;
@@ -115,9 +115,9 @@ export default function AdminDashboard() {
             <p className="text-sm text-gray-500 mb-2">Distribution du taux d'épargne ({stats.financialStats.sampleSize} utilisateurs)</p>
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={stats.financialStats.savingsRateDistribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                <XAxis dataKey="label" tick={AXIS_TICK} />
+                <YAxis tick={AXIS_TICK} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
                 <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -127,9 +127,9 @@ export default function AdminDashboard() {
             <p className="text-sm text-gray-500 mb-2">Distribution du patrimoine net (approximatif)</p>
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={stats.financialStats.netWorthDistribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+                <XAxis dataKey="label" tick={AXIS_TICK} />
+                <YAxis tick={AXIS_TICK} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
                 <Bar dataKey="count" fill={SLATE} radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -147,9 +147,9 @@ export default function AdminDashboard() {
         <p className="text-sm text-gray-500 mb-2">Inscriptions par mois (12 derniers mois)</p>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={stats.signupsByMonth}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-            <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+            <XAxis dataKey="label" tick={AXIS_TICK} />
+            <YAxis tick={AXIS_TICK} allowDecimals={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -176,7 +176,7 @@ export default function AdminDashboard() {
                   <div className="font-medium">{u.name || "—"}</div>
                   <div className="text-xs text-gray-400">{u.email}</div>
                 </td>
-                <td className="px-4 py-2 text-gray-500">{new Date(u.createdAt).toLocaleDateString("fr-FR")}</td>
+                <td className="px-4 py-2 text-gray-500">{new Date(u.createdAt).toLocaleDateString("fr-BE")}</td>
                 <td className="px-4 py-2 text-right">{u.entryCount}</td>
                 <td className="px-4 py-2 text-right">{u.monthsTracked}</td>
                 <td className="px-4 py-2 text-xs text-gray-500">
@@ -188,7 +188,7 @@ export default function AdminDashboard() {
                   ].filter(Boolean).join(", ") || "—"}
                 </td>
                 <td className="px-4 py-2 text-gray-500">
-                  {u.lastActivity ? new Date(u.lastActivity).toLocaleDateString("fr-FR") : "Jamais"}
+                  {u.lastActivity ? new Date(u.lastActivity).toLocaleDateString("fr-BE") : "Jamais"}
                 </td>
                 <td className="px-4 py-2">
                   <span className={`text-xs px-2 py-0.5 rounded ${u.activeLast30Days ? "bg-positive-soft text-positive" : "bg-gray-100 text-gray-500"}`}>

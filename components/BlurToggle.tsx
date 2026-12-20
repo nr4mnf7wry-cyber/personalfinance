@@ -1,16 +1,40 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { formatEur } from "@/lib/format";
 
 const BlurContext = createContext<{ blurred: boolean; toggle: () => void }>({
   blurred: false,
   toggle: () => {},
 });
 
+// Mode confidentialité : conservé d'une page à l'autre (session) et visible dans l'adresse (?prive=1).
+const KEY = "prive";
+function reflect(on: boolean) {
+  const u = new URL(window.location.href);
+  if (on) u.searchParams.set(KEY, "1"); else u.searchParams.delete(KEY);
+  if (u.toString() !== window.location.href) window.history.replaceState(window.history.state, "", u.toString());
+}
+
 export function BlurProvider({ children }: { children: React.ReactNode }) {
   const [blurred, setBlurred] = useState(false);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get(KEY);
+    let on = fromUrl === "1";
+    if (fromUrl == null) { try { on = sessionStorage.getItem(KEY) === "1"; } catch { /* indisponible */ } }
+    setBlurred(on);
+    if (on) reflect(true);
+  }, []);
+  // Classe posée sur <html> : couvre aussi les panneaux rendus hors de la page (portails)
+  useEffect(() => { document.documentElement.classList.toggle("blur-numbers", blurred); }, [blurred]);
+  const toggle = useCallback(() => setBlurred((b) => {
+    const n = !b;
+    try { sessionStorage.setItem(KEY, n ? "1" : "0"); } catch { /* indisponible */ }
+    reflect(n);
+    return n;
+  }), []);
   return (
-    <BlurContext.Provider value={{ blurred, toggle: () => setBlurred((b) => !b) }}>
+    <BlurContext.Provider value={{ blurred, toggle }}>
       <div className={blurred ? "blur-numbers" : ""}>{children}</div>
     </BlurContext.Provider>
   );
@@ -42,11 +66,6 @@ export function BlurToggleButton() {
 
 // Wrapper à utiliser autour de tout montant affiché à l'écran
 export function Money({ value, className = "", digits = 2 }: { value: number; className?: string; digits?: number }) {
-  const formatted = new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
+  const formatted = formatEur(value, digits);
   return <span className={`money ${className}`}>{formatted}</span>;
 }

@@ -1,11 +1,14 @@
 "use client";
 
+import { num } from "@/lib/format";
+import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+
 import { useEffect, useMemo, useState } from "react";
 import { PageSkeleton } from "@/components/ui/States";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { Money } from "@/components/BlurToggle";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
-import { INK, GOLD, SLATE, POSITIVE, NEGATIVE, axisEuro } from "@/lib/theme";
+import { INK, GOLD, SLATE, POSITIVE, NEGATIVE, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
 const TOOLTIP_STYLE = { fontSize: 13, borderRadius: 8, border: "1px solid var(--border)", boxShadow: "0 4px 16px rgba(18,35,63,0.08)" };
 
@@ -51,7 +54,7 @@ export default function DashboardSimulator() {
   }, [startWealth, monthlySavings, returnRate, years]);
 
   const chartData = scenarios.realiste.map((p, i) => ({
-    label: p.month === 0 ? "Aujourd'hui" : `${(p.month / 12).toFixed(p.month % 12 === 0 ? 0 : 1)} ans`,
+    label: p.month === 0 ? "Aujourd'hui" : `${num((p.month / 12), p.month % 12 === 0 ? 0 : 1)} ans`,
     Prudent: scenarios.prudent[i]?.value,
     Réaliste: scenarios.realiste[i]?.value,
     Optimiste: scenarios.optimiste[i]?.value,
@@ -102,7 +105,7 @@ export default function DashboardSimulator() {
               <button
                 key={y}
                 onClick={() => setYears(y)}
-                className={`flex-1 min-w-0 px-1 py-2 whitespace-nowrap ${years === y ? "bg-ink text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+                className={`flex-1 min-w-0 px-1 py-2 whitespace-nowrap ${years === y ? "bg-ink text-white" : "bg-surface text-gray-600 hover:bg-gray-50"}`}
               >
                 {y} ans
               </button>
@@ -113,7 +116,7 @@ export default function DashboardSimulator() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-5">
-          <p className="text-sm text-gray-500">Scénario prudent ({Math.max(returnRate - 3, 0)}%/an)</p>
+          <p className="text-sm text-gray-500">Scénario prudent ({Math.max(returnRate - 3, 0)} %/an)</p>
           <p className="text-xl font-semibold text-gray-600 tabular-nums"><Money value={finalPrudent} /></p>
         </div>
         <div className="card p-5 border-accent/40">
@@ -130,10 +133,10 @@ export default function DashboardSimulator() {
         <p className="text-sm text-gray-500 mb-2">Trajectoire projetée sur {years} ans</p>
         <ResponsiveContainer width="100%" height={320}>
           <LineChart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-            <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={Math.max(Math.floor(chartData.length / 8), 0)} />
-            <YAxis tick={{ fontSize: 10 }} tickFormatter={axisEuro} width={56} />
-            <Tooltip formatter={(v: number) => `${v.toFixed(0)} €`} contentStyle={TOOLTIP_STYLE} />
+            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
+            <XAxis dataKey="label" tick={AXIS_TICK} interval={Math.max(Math.floor(chartData.length / 8), 0)} />
+            <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
+            <Tooltip content={<MoneyTooltip />} />
             <Legend />
             <Line type="monotone" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
             <Line type="monotone" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
