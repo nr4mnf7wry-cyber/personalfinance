@@ -33,6 +33,10 @@ model User {
   insightStates InsightState[]
   monthlyReviews MonthlyReview[]
   estateAssets  EstateAsset[]
+  taxProfiles   TaxProfile[]
+  taxRuns       TaxCalculationRun[]
+  taxScenarios  TaxScenario[]
+  taxOpportunityStates TaxOpportunityState[]
 
   // Foyer partagé (couple, famille...) — optionnel, chaque donnée reste possédée
   // individuellement, seule la VISIBILITÉ pour les autres membres est décidée ici
@@ -429,8 +433,63 @@ model TaxParameter {
   checkedAt   DateTime?
   status      String    @default("to_check") // checked|to_check
   note        String?
+  municipality  String    @default("")   // commune (taux additionnels communaux), "" = toutes
+  effectiveFrom DateTime?                // date d'effet si différente du 1er janvier
 
-  @@unique([key, incomeYear, region])
+  @@unique([key, incomeYear, region, municipality])
+}
+
+// Profil fiscal d'une personne pour une année de revenus. Document structuré (validé par
+// lib/taxProfile.ts) entièrement chiffré : données fiscales = hautement sensibles.
+model TaxProfile {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear Int
+  dataEnc    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, incomeYear])
+}
+
+// Historique des calculs : empreinte des données d'entrée + résultat chiffré (pour le « ce qui a changé »).
+model TaxCalculationRun {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear Int
+  inputHash  String
+  resultEnc  String
+  createdAt  DateTime @default(now())
+
+  @@index([userId, incomeYear, createdAt])
+}
+
+// Scénario « et si » : modifications appliquées à une copie du profil, jamais aux données réelles.
+model TaxScenario {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear   Int
+  name         String
+  overridesEnc String
+  createdAt    DateTime @default(now())
+
+  @@index([userId, incomeYear])
+}
+
+// Statut d'une opportunité fiscale choisi par l'utilisateur (fait / ignoré).
+model TaxOpportunityState {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear Int
+  key        String
+  status     String   // done|ignored
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, incomeYear, key])
 }
 
 // Intérêts perçus (comptes d'épargne réglementés ou non), par titulaire et par année de revenus.
