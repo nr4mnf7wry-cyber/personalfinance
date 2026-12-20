@@ -16,17 +16,19 @@ const tx = [
 
 describe("capital investi et valeur de marché", () => {
   const pos = holdings(tx);
-  it("positions : prix moyen pondéré, positions soldées retirées", () => {
+  // Définition par lots (FIFO) : la vente de 5 parts consomme le premier lot (10 × 500) ;
+  // restent 5 × 500 + 10 × 600 = 8 500 (avant : prix moyen pondéré, 8 250).
+  it("positions : lots FIFO, positions soldées retirées", () => {
     expect(pos.map((p) => p.ticker)).toEqual(["CSSPX.MI", "NVDA"]);
     const c = pos[0];
     expect(c.quantity).toBe(15);
-    expect(c.avgPrice).toBe(550);
-    expect(c.cost).toBe(8250);
+    expect(c.cost).toBe(8500);
+    expect(c.avgPrice).toBeCloseTo(8500 / 15);
   });
   it("capital investi converti, devise sans taux exclue et signalée", () => {
-    expect(investedCapital(pos, { EUR: 1, USD: 0.9 }).total).toBeCloseTo(8250 + 360);
+    expect(investedCapital(pos, { EUR: 1, USD: 0.9 }).total).toBeCloseTo(8500 + 360);
     const r = investedCapital(pos, { EUR: 1 });
-    expect(r.total).toBe(8250);
+    expect(r.total).toBe(8500);
     expect(r.excluded).toEqual(["NVDA"]);
   });
   it("valeur de marché : cours manquant → prix d'achat + avertissement", () => {

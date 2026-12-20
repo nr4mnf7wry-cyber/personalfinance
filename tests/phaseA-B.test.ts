@@ -91,19 +91,20 @@ describe("performance d'un portefeuille", () => {
   ];
   const hist = { A: [P("2025-01-01", 100), P("2025-06-30", 120), P("2026-12-18", 130)] };
   const perf = computePerformance({ transactions: tx, dividends: [{ date: "2025-09-01", instrumentId: "A", gross: 20, withholdingTax: 6, net: 14, currency: "EUR" }], instruments: inst, histories: hist, rates: { EUR: 1 }, start: null, end: new Date(2026, 11, 20) });
-  it("résultat réalisé : prix moyen, coûts déduits", () => {
-    expect(realizedResults(tx, { EUR: 1 })[0].result).toBeCloseTo(600 - 500 - 5.72);
-    expect(perf.realized).toBeCloseTo(94.28);
+  // Valeur d'acquisition = prix payé + frais d'achat (capital propre) : le lot de 10 a coûté 1 006,20.
+  it("résultat réalisé : par lot, frais d'achat et de vente déduits", () => {
+    expect(realizedResults(tx, { EUR: 1 })[0].result!).toBeCloseTo(600 - 5.72 - 503.1);
+    expect(perf.realized!).toBeCloseTo(91.18);
   });
   it("latent, coûts, dividendes, résultat de période cohérent", () => {
     expect(perf.endValue).toBeCloseTo(650);
-    expect(perf.unrealized).toBeCloseTo(150);
+    expect(perf.unrealized).toBeCloseTo(650 - 503.1);
     expect(perf.costs).toBeCloseTo(11.92);
     expect(perf.dividendsNet).toBe(14);
     expect(perf.withholding).toBe(6);
-    // résultat = valeur finale − apports + retraits + revenus = réalisé + latent + dividendes − coûts d'achat
+    // résultat = valeur finale − apports + retraits + revenus = réalisé + latent + dividendes (frais d'achat inclus dans le coût)
     expect(perf.periodResult!).toBeCloseTo(650 - 1006.2 + 594.28 + 14);
-    expect(perf.periodResult!).toBeCloseTo(perf.realized + perf.unrealized! + perf.dividendsNet - 6.2);
+    expect(perf.periodResult!).toBeCloseTo(perf.realized! + perf.unrealized! + perf.dividendsNet);
   });
   it("XIRR et TWR calculés (> 1 an : annualisé)", () => {
     expect(perf.xirrAnnual).not.toBeNull();

@@ -193,6 +193,21 @@ model Transaction {
   reyndersTax Float      @default(0)
   cgtWithheld Float      @default(0)
 
+  // Actions reçues de l'employeur — un enregistrement = un lot.
+  // `date` = date d'acquisition effective (date de vesting pour une RSU/PSU) ; future = pas encore acquis.
+  // acquisitionType : purchase | plan_purchase | matching | free_grant | rsu_vest | dividend_reinvest
+  // unitPrice = prix payé par l'employé (0 pour des actions gratuites / matching / RSU).
+  acquisitionType    String    @default("purchase")
+  grantDate          DateTime?
+  lockUntil          DateTime? // fin de la période d'indisponibilité
+  fmvAtAcquisition   Float?    // valeur de marché unitaire à l'acquisition (devise de la transaction)
+  planName           String?
+  employer           String?
+  lotStatus          String?   // null = selon les dates ; "forfeited" = perdu (départ, conditions non remplies)
+  taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie), en devise de la transaction
+  benefitTaxYear     Int?
+  payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage
+
   monthEntry  MonthEntry?
 
   createdAt   DateTime   @default(now())
@@ -351,6 +366,10 @@ model Instrument {
   // Fiscalité : catégorie TOB (low = 0,12 % | mid = 0,35 % | high = 1,32 % | none) et taxe Reynders applicable
   tobClass       String?
   reyndersApplicable Boolean @default(false)
+  // Action de l'employeur : regroupée à part dans l'allocation et suivie pour la concentration
+  isEmployer     Boolean  @default(false)
+  // Identification des lots vendus : fifo (défaut) | lifo
+  lotMethod      String   @default("fifo")
   createdAt      DateTime @default(now())
   prices         PriceHistory[]
   transactions   Transaction[]
