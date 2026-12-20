@@ -2,36 +2,49 @@
 // Toutes les pages (Vue d'ensemble, Patrimoine, Budget, Projeter, Saisie) passent par ici.
 //
 // Définitions :
-//  • Capital investi  = coût d'acquisition de ce qui est encore détenu (prix moyen × quantité restante)
+//  • Capital investi  = valeur d'acquisition de ce qui est encore détenu, lot par lot (FIFO) :
+//                       capital propre (prix payé + frais) + apport employeur + revenus réinvestis (lib/lots)
 //  • Valeur de marché = quantité restante × dernier cours connu
 //  • Patrimoine net   = liquidités + investissements (sur la base choisie) + non coté − dettes restantes
 import { rateOf, Rates } from "./rates";
 import { computeLoanState } from "./loan";
+import { buildLots, heldLots, type LotTx } from "./lots";
 
 export type ValuationBasis = "cost" | "market";
-export const VALUATION_LABEL: Record<ValuationBasis, string> = { cost: "au prix d'achat", market: "en valeur de marché" };
+export const VALUATION_LABEL: Record<ValuationBasis, string> = { cost: "au prix d'acquisition", market: "en valeur de marché" };
 
-export type Tx = { date: string; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; instrumentId?: string | null };
+export type Tx = LotTx;
 // key = instrumentId (ou ticker pour l'historique non relié)
-export type Position = { key: string; ticker: string; currency: string; quantity: number; avgPrice: number; cost: number };
+// cost = valeur d'acquisition (capital propre + apport employeur + revenus réinvestis) des lots détenus.
+export type Position = {
+  key: string; ticker: string; currency: string; quantity: number; avgPrice: number; cost: number;
+  own?: number; employer?: number; reinvested?: number;
+  /** false si un lot reçu de l'employeur n'a pas de valeur à l'acquisition (apport inconnu, exclu de `cost`) */
+  acquisitionComplete?: boolean;
+};
 
-/** Positions détenues (optionnellement à une date : transactions strictement avant `cutoff`). */
-export function holdings(transactions: Tx[], cutoff?: Date): Position[] {
-  const by = new Map<string, { buyQty: number; buyAmount: number; sellQty: number; currency: string; ticker: string }>();
-  for (const t of transactions) {
-    if (cutoff && new Date(t.date) >= cutoff) continue;
-    const key = t.instrumentId ?? t.ticker;
-    const cur = by.get(key) ?? { buyQty: 0, buyAmount: 0, sellQty: 0, currency: (t.currency ?? "EUR").toUpperCase(), ticker: t.ticker };
-    if (t.type === "vente") cur.sellQty += t.quantity;
-    else { cur.buyQty += t.quantity; cur.buyAmount += t.amount; }
-    by.set(key, cur);
+/**
+ * Positions détenues (optionnellement à une date : opérations strictement avant `cutoff`).
+ * Construites lot par lot (lib/lots) : les lots non encore acquis ou perdus sont exclus.
+ */
+export function holdings(transactions: Tx[], cutoff?: Date, methods?: Record<string, string | undefined>): Position[] {
+  const { lots } = buildLots(transactions, { before: cutoff, methods });
+  const by = new Map<string, Position>();
+  for (const l of heldLots(lots)) {
+    const share = l.remaining / l.quantity;
+    const p = by.get(l.key) ?? { key: l.key, ticker: l.ticker, currency: l.currency, quantity: 0, avgPrice: 0, cost: 0, own: 0, employer: 0, reinvested: 0, acquisitionComplete: true };
+    p.quantity += l.remaining;
+    p.own = (p.own ?? 0) + l.own * share;
+    p.reinvested = (p.reinvested ?? 0) + l.reinvested * share;
+    if (l.employer == null) p.acquisitionComplete = false; else p.employer = (p.employer ?? 0) + l.employer * share;
+    by.set(l.key, p);
   }
   const out: Position[] = [];
-  by.forEach((v, key) => {
-    const avgPrice = v.buyQty > 0 ? v.buyAmount / v.buyQty : 0;
-    const quantity = Math.max(v.buyQty - v.sellQty, 0);
-    // la base de coût ne devient jamais négative après une revente totale
-    if (quantity > 1e-9) out.push({ key, ticker: v.ticker, currency: v.currency, quantity, avgPrice, cost: avgPrice * quantity });
+  by.forEach((p) => {
+    if (p.quantity <= 1e-9) return;
+    p.cost = (p.own ?? 0) + (p.employer ?? 0) + (p.reinvested ?? 0);
+    p.avgPrice = p.cost / p.quantity;
+    out.push(p);
   });
   return out.sort((a, b) => a.ticker.localeCompare(b.ticker));
 }
@@ -66,7 +79,7 @@ export function marketValue(positions: Position[], prices: Record<string, number
   return { total, unpriced, excluded, complete: unpriced.length === 0 && excluded.length === 0 };
 }
 
-export type PrivateInv = { amountInvested: number; currency?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
+export type PrivateInv = { amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
 
 /** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus. */
 export function privateValue(list: PrivateInv[], rates: Rates) {
@@ -77,6 +90,21 @@ export function privateValue(list: PrivateInv[], rates: Rates) {
 }
 
 export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number }[] };
+
+/** Non coté à une date : placements ouverts à cette date, dernière valorisation ≤ date (sinon montant investi). */
+export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
+  const iso = at.toISOString();
+  return list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)).reduce((s, i) => {
+    const last = [...(i.valuations ?? [])].filter((v) => v.date <= iso).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    return s + (last?.estimatedValue ?? i.amountInvested) * rateOf(rates, i.currency);
+  }, 0);
+}
+
+/** Solde de fin de mois EXACT du mois demandé (pas de repli sur un mois antérieur). */
+export function liquidBalanceOfMonth(balances: BalanceLike[], year: number, month: number): number | null {
+  const b = balances.find((x) => x.year === year && x.month === month && x.endBalance != null);
+  return b ? (b.endBalance as number) : null;
+}
 
 export function debtRemaining(debts: DebtLike[], asOf: Date = new Date()) {
   return debts.reduce((s, d) => {

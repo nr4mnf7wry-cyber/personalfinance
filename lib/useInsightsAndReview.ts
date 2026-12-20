@@ -8,6 +8,7 @@ import { portfolioAt, pensionContributionsByYear } from "@/lib/valuation";
 import { debtRemaining, holdings, investedCapital, privateValue } from "@/lib/metrics";
 import { pensionSavingsStatus, deadline } from "@/lib/tax";
 import { rateOf } from "@/lib/rates";
+import { concentrationPct } from "@/lib/employerEquity";
 import type { Preferences } from "@/lib/usePreferences";
 
 const CLASS_LABEL: Record<string, string> = { equity: "Actions", bond: "Obligations", mixed: "Mixte", real_estate: "Immobilier", cash: "Liquidités", other: "Autre" };
@@ -58,7 +59,7 @@ export function useInsightsAndReview(s: any, prefs: Preferences, prefsReady: boo
     fetch("/api/goals").then((r) => (r.ok ? r.json() : [])).then(setGoals).catch(() => {});
   }, []);
 
-  const insights: Insight[] = useMemo(() => {
+  const all: Insight[] = useMemo(() => {
     if (s.loading || !prefsReady) return [];
     const y = now.getFullYear(), m = now.getMonth() + 1;
     const closed = s.monthTotals.filter((t: any) => t.year < y || (t.year === y && t.month < m))
@@ -76,13 +77,31 @@ export function useInsightsAndReview(s: any, prefs: Preferences, prefsReady: boo
       drift: Object.keys(targets).length ? driftFromTarget(classRows, targets) : [],
       pension: ps && ps.ok ? { remaining: ps.remaining, deadline: deadline(s.taxParams, "pension.deadline_mmdd", y) } : null,
       simulatedGoals: (prefs.lastSimulation?.goals ?? []).map((g) => ({ ...g, at: prefs.lastSimulation!.at })),
+      employer: s.employer.instrumentIds.size || (prefs.employerPlans ?? []).length ? {
+        events: s.employer.timeline,
+        concentrationPct: concentrationPct(s.employer.vestedValue, s.totalWealth),
+        windows: (prefs.employerPlans ?? []).filter((p) => p.nextWindow).map((p) => ({ plan: p.name, date: p.nextWindow! })),
+        missingValue: s.employer.missingAcquisitionValue,
+      } : undefined,
     }, prefs.insightRules as any);
-    return applyStates(list, states, now);
-  }, [s, prefs, prefsReady, states, now]);
+    return list;
+  }, [s, prefs, prefsReady, now]);
+  const insights = useMemo(() => applyStates(all, states, now), [all, states, now]);
+  // Signaux masqués (ignorés ou reportés), avec leur état — pour pouvoir les réactiver
+  const hidden = useMemo(() => {
+    const shown = new Set(insights.map((i) => `${i.ruleKey}:${i.subjectKey}`));
+    return all.filter((i) => !shown.has(`${i.ruleKey}:${i.subjectKey}`))
+      .map((i) => ({ ...i, state: states.find((r) => r.ruleKey === i.ruleKey && r.subjectKey === i.subjectKey) ?? null }));
+  }, [all, insights, states]);
 
   const act = useCallback(async (i: Insight, action: "dismiss" | "snooze") => {
     setStates((x) => [...x.filter((r) => !(r.ruleKey === i.ruleKey && r.subjectKey === i.subjectKey)), { ruleKey: i.ruleKey, subjectKey: i.subjectKey, status: action === "dismiss" ? "dismissed" : "snoozed", snoozedUntil: action === "snooze" ? new Date(Date.now() + 7 * 86_400_000).toISOString() : null }]);
     await fetch("/api/insights/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ruleKey: i.ruleKey, subjectKey: i.subjectKey, action, days: 7 }) }).catch(() => {});
+  }, []);
+
+  const reset = useCallback(async (i: Insight) => {
+    setStates((x) => x.filter((r) => !(r.ruleKey === i.ruleKey && r.subjectKey === i.subjectKey)));
+    await fetch("/api/insights/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ruleKey: i.ruleKey, subjectKey: i.subjectKey, action: "reset" }) }).catch(() => {});
   }, []);
 
   // Revue du dernier mois clos : générée et archivée automatiquement une fois le mois complet
@@ -96,5 +115,5 @@ export function useInsightsAndReview(s: any, prefs: Preferences, prefsReady: boo
       .then((r) => (r.ok ? setLastReview({ year: y, month: m }) : null)).catch(() => {});
   }, [s.loading, s.pricesReady, prefsReady, goals]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { insights, act, lastReview };
+  return { insights, hidden, ready: !s.loading && prefsReady, act, reset, lastReview };
 }

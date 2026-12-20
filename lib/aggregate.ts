@@ -1,5 +1,6 @@
 import { rateOf } from "./rates";
 import { Group } from "./categories";
+import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "./lots";
 
 export type Entry = {
   year: number;
@@ -24,10 +25,13 @@ export type MonthTotals = {
   net: number; // revenus - depenses (avant épargne investie)
   savingsRate: number | null; // epargne / revenus, en % (null si épargne inconnue)
   hasBalances: boolean; // soldes de début et de fin connus pour ce mois
+  // Actions reçues de l'employeur ce mois-ci (valeur à l'acquisition) — JAMAIS comptées dans l'épargne
+  employerEquity: number;
+  employerEquityIncomplete: boolean; // un lot reçu n'a pas de valeur à l'acquisition
 };
 
 export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null };
-export type InvestmentTx = { date: string; amount: number; currency: string; type: string };
+export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number };
 
 export function monthKey(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
@@ -55,6 +59,7 @@ export function computeMonthTotals(
         year: e.year, month: e.month,
         revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0,
         depenses: 0, net: 0, savingsRate: null, hasBalances: false,
+        employerEquity: 0, employerEquityIncomplete: false,
       });
     }
     const t = groups.get(key)!;
@@ -65,10 +70,23 @@ export function computeMonthTotals(
   const balanceMap = new Map(balances.map((b) => [monthKey(b.year, b.month), b]));
 
   // Montant net investi (achats - ventes) par mois, converti en EUR
+  // Seul l'argent propre compte : achats (y compris via le plan) − ventes. Les actions reçues de
+  // l'employeur (prix payé 0) et les dividendes réinvestis ne passent pas par votre compte.
   const investedByMonth = new Map<string, number>();
+  const employerByMonth = new Map<string, { value: number; incomplete: boolean }>();
+  const nowMs = Date.now();
   for (const tx of transactions) {
+    if (Date.parse(tx.date) > nowMs || tx.lotStatus === "forfeited") continue; // lots non encore acquis ou perdus
     const d = new Date(tx.date);
     const key = monthKey(d.getFullYear(), d.getMonth() + 1);
+    const acq = asAcq(tx.acquisitionType);
+    if (tx.type !== "vente" && EMPLOYER_ACQ.has(acq)) {
+      const e = lotParts({ ...tx, ticker: tx.ticker ?? "", quantity: tx.quantity ?? 0 }).employer;
+      const cur = employerByMonth.get(key) ?? { value: 0, incomplete: false };
+      if (e == null) cur.incomplete = true; else cur.value += e * rateOf(rates, tx.currency);
+      employerByMonth.set(key, cur);
+    }
+    if (tx.type !== "vente" && acq === "dividend_reinvest") continue;
     const signed = tx.type === "vente" ? -tx.amount : tx.amount;
     investedByMonth.set(key, (investedByMonth.get(key) ?? 0) + signed * rateOf(rates, tx.currency));
   }
@@ -77,7 +95,7 @@ export function computeMonthTotals(
   for (const key of investedByMonth.keys()) {
     if (!groups.has(key)) {
       const [y, m] = key.split("-").map(Number);
-      groups.set(key, { year: y, month: m, revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0, depenses: 0, net: 0, savingsRate: null, hasBalances: false });
+      groups.set(key, { year: y, month: m, revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0, depenses: 0, net: 0, savingsRate: null, hasBalances: false, employerEquity: 0, employerEquityIncomplete: false });
     }
   }
 
@@ -85,6 +103,9 @@ export function computeMonthTotals(
     t.depenses = t.fixes + t.variables;
     t.net = t.revenus - t.depenses;
     t.netInvested = investedByMonth.get(monthKey(t.year, t.month)) ?? 0;
+    const emp = employerByMonth.get(monthKey(t.year, t.month));
+    t.employerEquity = emp?.value ?? 0;
+    t.employerEquityIncomplete = emp?.incomplete ?? false;
 
     const b = balanceMap.get(monthKey(t.year, t.month));
     const prev = balanceMap.get(monthKey(t.month === 1 ? t.year - 1 : t.year, t.month === 1 ? 12 : t.month - 1));

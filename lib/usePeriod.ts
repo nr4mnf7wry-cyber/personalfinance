@@ -18,7 +18,11 @@ export function usePeriod() {
 
   useEffect(() => {
     let p = parse(new URLSearchParams(window.location.search).get(KEY));
-    if (!p) { try { p = parse(sessionStorage.getItem(KEY)); } catch { /* indisponible */ } }
+    if (!p) {
+      try { p = parse(sessionStorage.getItem(KEY)); } catch { /* indisponible */ }
+      // période reprise de la session : reflétée dans l'adresse pour rester partageable
+      if (p) { const u = new URL(window.location.href); u.searchParams.set(KEY, `${p.year}-${String(p.month).padStart(2, "0")}`); window.history.replaceState(window.history.state, "", u.toString()); }
+    }
     if (p) setPeriodState(p);
   }, []);
 
@@ -28,7 +32,7 @@ export function usePeriod() {
     try { sessionStorage.setItem(KEY, v); } catch { /* indisponible */ }
     const url = new URL(window.location.href);
     url.searchParams.set(KEY, v);
-    window.history.replaceState(null, "", url.toString());
+    window.history.replaceState(window.history.state, "", url.toString());
   }, []);
 
   return { ...period, setPeriod };
