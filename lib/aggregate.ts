@@ -144,9 +144,37 @@ export function topExpenses(entries: Entry[], year: number, month: number, n = 5
 }
 
 export function expensesByCategory(entries: Entry[], year: number, month: number) {
-  return entries.filter(
-    (e) => e.year === year && e.month === month && (e.group === "fixes" || e.group === "variables")
-  );
+  // une ligne par catégorie (plusieurs saisies d'une même catégorie sont additionnées)
+  const by = new Map<string, Entry>();
+  for (const e of entries) {
+    if (e.year !== year || e.month !== month || (e.group !== "fixes" && e.group !== "variables")) continue;
+    const k = `${e.group}:${e.category}`;
+    const cur = by.get(k);
+    by.set(k, cur ? { ...cur, amount: cur.amount + e.amount } : { ...e });
+  }
+  return Array.from(by.values());
+}
+
+/**
+ * Répartition des dépenses d'un mois : une ligne par catégorie, triée du plus grand au plus petit,
+ * avec la moyenne des 3 mois précédents (mois saisis uniquement ; null si aucun).
+ * Les catégories connues sans dépense ce mois apparaissent à 0 (masquées par défaut à l'écran).
+ */
+export function spendingBreakdown(entries: Entry[], categoryNames: { name: string; group: string }[], year: number, month: number) {
+  const isExp = (g: string) => g === "fixes" || g === "variables";
+  const prev = [1, 2, 3].map((k) => { const d = new Date(year, month - 1 - k, 1); return { y: d.getFullYear(), m: d.getMonth() + 1 }; });
+  const monthsWithData = prev.filter((p) => entries.some((e) => e.year === p.y && e.month === p.m && isExp(e.group)));
+  const names = new Map<string, string>();
+  for (const c of categoryNames) if (isExp(c.group)) names.set(c.name, c.group);
+  for (const e of entries) if (isExp(e.group) && ((e.year === year && e.month === month) || monthsWithData.some((p) => p.y === e.year && p.m === e.month))) names.set(e.category, e.group);
+  const total = entries.filter((e) => e.year === year && e.month === month && isExp(e.group)).reduce((a, e) => a + e.amount, 0);
+  return Array.from(names.entries()).map(([category, group]) => {
+    const amount = entries.filter((e) => e.year === year && e.month === month && e.category === category && isExp(e.group)).reduce((a, e) => a + e.amount, 0);
+    const avg3 = monthsWithData.length
+      ? monthsWithData.reduce((a, p) => a + entries.filter((e) => e.year === p.y && e.month === p.m && e.category === category && isExp(e.group)).reduce((x, e) => x + e.amount, 0), 0) / monthsWithData.length
+      : null;
+    return { category, group, amount, pct: total > 0 ? (amount / total) * 100 : 0, avg3 };
+  }).sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category, "fr"));
 }
 
 export function yearTotals(monthTotals: MonthTotals[], year: number) {
@@ -196,15 +224,18 @@ export function momByCategory(entries: Entry[], year: number, month: number) {
 
 // Compare un mois donné au même mois de l'année précédente, par catégorie
 export function yoyByCategory(entries: Entry[], year: number, month: number) {
-  const current = entries.filter((e) => e.year === year && e.month === month);
-  const previous = entries.filter((e) => e.year === year - 1 && e.month === month);
+  // dépenses uniquement ; plusieurs saisies d'une même catégorie sont additionnées
+  const isExp = (e: Entry) => e.group === "fixes" || e.group === "variables";
+  const current = entries.filter((e) => e.year === year && e.month === month && isExp(e));
+  const previous = entries.filter((e) => e.year === year - 1 && e.month === month && isExp(e));
 
   const categories = Array.from(new Set([...current, ...previous].map((e) => e.category)));
+  const total = (list: Entry[], c: string) => list.filter((e) => e.category === c).reduce((a, e) => a + e.amount, 0);
 
   return categories
     .map((category) => {
-      const cur = current.find((e) => e.category === category)?.amount ?? 0;
-      const prev = previous.find((e) => e.category === category)?.amount ?? 0;
+      const cur = total(current, category);
+      const prev = total(previous, category);
       const deltaPct = prev !== 0 ? ((cur - prev) / prev) * 100 : cur !== 0 ? 100 : 0;
       return { category, current: cur, previous: prev, deltaPct };
     })

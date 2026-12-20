@@ -12,7 +12,8 @@ const nf = (key: string, opts: Intl.NumberFormatOptions) => {
 /** 12 345,67 € — évite « −0,00 € ». */
 export function formatEur(v: number, digits = 2, currency = "EUR"): string {
   const r = Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v;
-  return nf(`c${digits}${currency}`, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(r);
+  // vrai signe moins (U+2212), comme dans formatPct
+  return nf(`c${digits}${currency}`, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(r).replace(/^-/, "−");
 }
 
 /** +1 234 € / −1 234 € (variation signée). */
@@ -23,6 +24,20 @@ export function formatEurSigned(v: number, digits = 0): string {
 }
 
 /** 12,5 % ; signed → +12,5 % */
+/** Pourcentage sans décimale inutile : 0 % (pas « 0,00 % »), 12,5 %. */
+export function formatPctSmart(v: number, maxDigits = 1): string {
+  const r = Math.round(v * 10 ** maxDigits) / 10 ** maxDigits;
+  const s = nf(`ps${maxDigits}`, { minimumFractionDigits: 0, maximumFractionDigits: maxDigits }).format(Math.abs(r)) + " %";
+  return (r < 0 ? "−" : "") + s;
+}
+
+/** Points de pourcentage : « −4,5 pt » */
+export function formatPt(v: number, digits = 1, signed = true): string {
+  const s = nf(`p${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v)) + " pt";
+  if (Math.abs(v) < 0.5 * 10 ** -digits) return s;
+  return (v < 0 ? "−" : signed ? "+" : "") + s;
+}
+
 export function formatPct(v: number, digits = 1, signed = false): string {
   const s = nf(`p${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v)) + " %";
   if (!signed) return (v < 0 ? "−" : "") + s;
@@ -33,9 +48,9 @@ export function formatPct(v: number, digits = 1, signed = false): string {
 /** Axes de graphiques uniquement : 36 000 → « 36 k€ ». */
 export function axisEuro(v: number): string {
   const a = Math.abs(v);
-  if (a >= 1_000_000) return `${nf("m", { maximumFractionDigits: 1 }).format(v / 1_000_000)} M€`;
-  if (a >= 1_000) return `${nf("k", { maximumFractionDigits: 1 }).format(v / 1_000)} k€`;
-  return `${Math.round(v)} €`;
+  if (a >= 1_000_000) return `${nf("m", { maximumFractionDigits: 1 }).format(v / 1_000_000)}\u202fM€`;
+  if (a >= 1_000) return `${nf("k", { maximumFractionDigits: 1 }).format(v / 1_000)}\u202fk€`;
+  return `${Math.round(v)}\u202f€`;
 }
 
 /** 20/12/2026 */
@@ -46,5 +61,5 @@ export function formatDate(d: Date | string): string {
 
 /** Nombre au format fr-BE (virgule décimale) : num(29.04, 1) → « 29,0 ». À utiliser à la place de toFixed dans les textes. */
 export function num(v: number, digits = 0): string {
-  return nf(`n${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+  return nf(`n${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v).replace(/^-/, "−");
 }

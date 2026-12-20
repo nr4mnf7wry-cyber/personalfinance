@@ -2,6 +2,7 @@
 // son calcul avec les chiffres utilisés, renvoie vers la page concernée et peut être
 // ignoré ou reporté. L'utilisateur active les règles et règle leurs seuils.
 import { num } from "@/lib/format";
+import { displayCategory } from "@/lib/categoryNames";
 export type Severity = "info" | "attention" | "action";
 export type Insight = { ruleKey: string; subjectKey: string; severity: Severity; title: string; explanation: string; href: string; linkLabel: string };
 
@@ -53,7 +54,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       if (!r.budget || r.budget <= 0) continue;
       const over = (r.actual / r.budget - 1) * 100;
       if (over > t) out.push({ ruleKey: "budget_overrun", subjectKey: `${ym}:${r.name}`, severity: over > 2 * t ? "action" : "attention",
-        title: `${r.name} : budget dépassé de ${num(over, 0)} %`,
+        title: `${displayCategory(r.name)} : budget dépassé de ${num(over, 0)} %`,
         explanation: `Dépensé ${eur(r.actual)} pour un budget de ${eur(r.budget)} ce mois-ci (seuil d'alerte : +${t} %).`, href: "/budget", linkLabel: "Voir le budget" });
     }
   }
@@ -75,7 +76,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
     if (bad.length) out.push({ ruleKey: "stale_price", subjectKey: bad.map((b) => b.name).sort().join("|"), severity: bad.some((b) => b.status !== "stale") ? "attention" : "info",
       title: `${bad.length} prix à mettre à jour`,
       explanation: bad.map((b) => `${b.name} : ${b.status === "stale" ? `prix du ${b.priceDate ? new Date(b.priceDate).toLocaleDateString("fr-BE") : "?"}` : b.status === "missing_rate" ? "taux de change manquant" : "aucun prix"}`).join(" ; ") + ".",
-      href: "/patrimoine/investissements?onglet=positions", linkLabel: "Voir les positions" });
+      href: "/patrimoine/investissements?vue=positions", linkLabel: "Voir les positions" });
   }
 
   if (cfg("entry_incomplete").enabled) {
@@ -92,7 +93,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
     const t = cfg("allocation_drift").threshold ?? 5;
     for (const d of ctx.drift) if (Math.abs(d.drift) > t) out.push({ ruleKey: "allocation_drift", subjectKey: `${ym}:${d.bucket}`, severity: "info",
       title: `${d.bucket} : ${d.drift > 0 ? "+" : "−"}${num(Math.abs(d.drift), 1)} pt par rapport à la cible`,
-      explanation: `${num(d.pct, 1)} % du portefeuille pour une cible de ${d.target} % (seuil : ${t} pt).`, href: "/patrimoine/investissements?onglet=allocation", linkLabel: "Voir l'allocation" });
+      explanation: `${num(d.pct, 1)} % du portefeuille pour une cible de ${d.target} % (seuil : ${t} pt).`, href: "/patrimoine/investissements?vue=allocation", linkLabel: "Voir l'allocation" });
   }
 
   if (cfg("tax_deadline").enabled && ctx.pension?.deadline && ctx.pension.remaining > 0) {
@@ -125,26 +126,26 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
         out.push({ ruleKey: rule, subjectKey: `${e.lotId}:${e.date}`, severity: "info",
           title: kind === "vesting" ? `${qty(e.quantity)} action${e.quantity > 1 ? "s" : ""} ${e.name} deviennent les vôtres le ${fmt(e.date)}` : `Fin de la période de blocage de ${qty(e.quantity)} action${e.quantity > 1 ? "s" : ""} ${e.name} dans ${d} jour${d > 1 ? "s" : ""}`,
           explanation: kind === "vesting" ? "À cette date, elles entrent dans votre patrimoine. Pensez à indiquer leur valeur à l'acquisition (visible sur votre fiche de paie ou le relevé du plan)." : `Le ${fmt(e.date)}, ces actions deviennent disponibles à la vente.`,
-          href: "/patrimoine/investissements?onglet=employeur", linkLabel: "Voir les actions de l'employeur" });
+          href: "/patrimoine/actions-employeur", linkLabel: "Voir les actions de l'employeur" });
       }
     }
     if (cfg("employer_concentration").enabled && emp.concentrationPct != null) {
       const t = cfg("employer_concentration").threshold ?? 10;
       if (emp.concentrationPct > t) out.push({ ruleKey: "employer_concentration", subjectKey: `conc:${Math.floor(emp.concentrationPct / 5) * 5}`, severity: "attention",
         title: `Les actions de votre employeur pèsent ${num(emp.concentrationPct, 1)} % de votre patrimoine net`,
-        explanation: `Seuil : ${t} %. Votre salaire et une partie de votre patrimoine dépendent alors de la même entreprise.`, href: "/patrimoine/investissements?onglet=employeur", linkLabel: "Voir la concentration" });
+        explanation: `Seuil : ${t} %. Votre salaire et une partie de votre patrimoine dépendent alors de la même entreprise.`, href: "/patrimoine/actions-employeur", linkLabel: "Voir la concentration" });
     }
     if (cfg("employer_window").enabled) {
       const lim = cfg("employer_window").days ?? 30;
       for (const w of emp.windows) {
         const d = daysTo(w.date);
         if (d >= 0 && d <= lim) out.push({ ruleKey: "employer_window", subjectKey: `${w.plan}:${w.date}`, severity: "info",
-          title: `Fenêtre de souscription « ${w.plan} » le ${fmt(w.date)}`, explanation: "Date saisie dans vos plans d'entreprise.", href: "/patrimoine/investissements?onglet=employeur", linkLabel: "Voir le plan" });
+          title: `Fenêtre de souscription « ${w.plan} » le ${fmt(w.date)}`, explanation: "Date saisie dans vos plans d'entreprise.", href: "/patrimoine/actions-employeur", linkLabel: "Voir le plan" });
       }
     }
     if (emp.missingValue.length) out.push({ ruleKey: "stale_price", subjectKey: `emp-missing:${emp.missingValue.join(",")}`, severity: "attention",
       title: `Valeur à l'acquisition à compléter : ${emp.missingValue.join(", ")}`,
-      explanation: "Sans elle, l'apport de votre employeur et le rendement des placements (TWR) ne peuvent pas être calculés.", href: "/patrimoine/investissements?onglet=transactions", linkLabel: "Compléter" });
+      explanation: "Sans elle, l'apport de votre employeur et le rendement des placements (TWR) ne peuvent pas être calculés.", href: "/patrimoine/investissements?vue=transactions", linkLabel: "Compléter" });
   }
 
   const order: Record<Severity, number> = { action: 0, attention: 1, info: 2 };

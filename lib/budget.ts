@@ -101,6 +101,10 @@ export function suggestBudget(entries: Entry[], cat: BudgetCategory, year: numbe
 export type RecurringItem = {
   name: string;
   group: string;
+  presence: boolean[];        // 12 mois de la fenêtre, du plus ancien au plus récent
+  lastIndex: { year: number; month: number };   // dernier mois avec ce montant
+  previousAmount: number | null;                // montant du mois précédant le dernier (null si absent)
+  nextExpected: { year: number; month: number }; // mois suivant le dernier vu (rythme mensuel)
   typical: number;     // médiane
   lastAmount: number;
   monthsSeen: number;
@@ -146,8 +150,12 @@ export function detectRecurring(entries: Entry[], asOfYear: number, asOfMonth: n
     const med = median(vals);
     const lastAmount = months.get(last)!;
     const [group, name] = key.split("::");
+    const ym = (i: number) => ({ year: Math.floor(i / 12), month: (i % 12) + 1 });
     out.push({
-      name, group, typical: med, lastAmount, monthsSeen: idxs.length, span, variation,
+      name, group,
+      presence: Array.from({ length: windowMonths }, (_, k) => months.has(start + k)),
+      lastIndex: ym(last), previousAmount: months.get(last - 1) ?? null, nextExpected: ym(last + 1),
+      typical: med, lastAmount, monthsSeen: idxs.length, span, variation,
       changePct: med > 0 ? ((lastAmount - med) / med) * 100 : 0,
       annual: med * 12,
     });

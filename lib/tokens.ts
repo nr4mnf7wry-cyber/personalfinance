@@ -19,6 +19,7 @@ export const light: Palette = {
   positive: "#2f6f52", "positive-soft": "#eef5f1",
   negative: "#9b3b3b", "negative-soft": "#fbf1f1",
   warning: "#6b5426", "warning-soft": "#fbf6ec", "warning-line": "#e9dcc0",
+  caution: "#a8650f",   // ambre des barres de statut (≥ 3:1), distinct de l'or de la marque
   info: "#36526f", "info-soft": "#eef2f6",
   employer: "#5a3591", "employer-soft": "#f1ecf8",   // lots reçus de l'employeur (accent neutre, pas un gain)
   "gray-50": "#f8f8f6", "gray-100": "#efede8", "gray-200": "#e6e4de", "gray-300": "#d6d2c8",
@@ -34,6 +35,7 @@ export const dark: Palette = {
   positive: "#71c29b", "positive-soft": "#14291f",
   negative: "#ec9a9a", "negative-soft": "#2e1818",
   warning: "#e2c27f", "warning-soft": "#2a2312", "warning-line": "#4a3d1f",
+  caution: "#e0a24a",
   info: "#9fbad6", "info-soft": "#16233a",
   employer: "#c3a6ec", "employer-soft": "#24183a",
   "gray-50": "#111a29", "gray-100": "#18233a", "gray-200": "#22304a", "gray-300": "#2f3f5a",
