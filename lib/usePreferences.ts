@@ -8,6 +8,8 @@ export type Preferences = {
   concentrationThreshold?: number;
   staleDays?: { live: number; daily: number; manual: number };
   pensionRegime?: Record<string, "30" | "25">;
+  insightRules?: Record<string, { enabled?: boolean; threshold?: number; months?: number; days?: number }>;
+  lastSimulation?: { at: string; goals: { name: string; probability: number }[] };
 };
 
 // Préférences d'interface enregistrées côté serveur (suivent l'utilisateur sur tous ses appareils).

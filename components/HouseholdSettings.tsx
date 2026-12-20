@@ -13,6 +13,7 @@ const MODULE_LABELS: Record<string, string> = {
   entries: "Saisie mensuelle (revenus, dépenses, épargne)",
   investments: "Investissements cotés (actions, ETF)",
   private_investments: "Investissements non cotés",
+  estate: "Succession et bénéficiaires",
   debts: "Dettes",
   accounts: "Comptes bancaires",
   goals: "Objectifs patrimoniaux",

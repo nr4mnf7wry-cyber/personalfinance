@@ -16,7 +16,13 @@ type Section = { href: string; label: string; tabs?: Tab[] };
 //  Patrimoine — qu'est-ce que je possède ? (stock)   Projeter — où je vais ?
 // La Saisie est une action, à part.
 export const SECTIONS: Section[] = [
-  { href: "/dashboard", label: "Vue d'ensemble" },
+  {
+    href: "/dashboard", label: "Vue d'ensemble",
+    tabs: [
+      { href: "/dashboard", label: "Tableau de bord" },
+      { href: "/dashboard/revues", label: "Revues mensuelles" },
+    ],
+  },
   {
     href: "/budget", label: "Budget",
     tabs: [
@@ -31,6 +37,7 @@ export const SECTIONS: Section[] = [
       { href: "/patrimoine", label: "Synthèse" },
       { href: "/patrimoine/investissements", label: "Investissements" },
       { href: "/patrimoine/dettes", label: "Dettes" },
+      { href: "/patrimoine/succession", label: "Succession" },
     ],
   },
   {
@@ -57,6 +64,7 @@ const SETTINGS: Section = {
     { href: "/parametres/categories", label: "Catégories" },
     { href: "/parametres/foyer", label: "Foyer" },
     { href: "/parametres/export", label: "Export" },
+    { href: "/parametres/signaux", label: "Signaux" },
     { href: "/parametres/fiscalite", label: "Paramètres fiscaux" },
   ],
 };

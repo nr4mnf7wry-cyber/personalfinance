@@ -12,6 +12,8 @@ import { MONTH_LABELS, MONTH_SHORT } from "@/lib/categories";
 import { computeWealthEvolution } from "@/lib/wealth";
 import { useWealthSnapshot } from "@/lib/useWealthSnapshot";
 import { usePreferences } from "@/lib/usePreferences";
+import { useInsightsAndReview } from "@/lib/useInsightsAndReview";
+import InsightsPanel from "@/components/InsightsPanel";
 import { computeBudgetRows, budgetTotals, detectRecurring } from "@/lib/budget";
 import { savingsSummary } from "@/lib/aggregate";
 import { VALUATION_LABEL } from "@/lib/metrics";
@@ -41,6 +43,7 @@ export default function DashboardGeneral() {
   const { prefs, ready: prefsReady, update } = usePreferences();
   const [goals, setGoals] = useState<Goal[]>([]);
   const [customizing, setCustomizing] = useState(false);
+  const signals = useInsightsAndReview(s, prefs, prefsReady);
   useEffect(() => { fetch("/api/goals").then((r) => (r.ok ? r.json() : [])).then(setGoals).catch(() => {}); }, []);
 
   // Mise en page : préférences enregistrées + nouveaux modules éventuels ajoutés à la fin
@@ -226,6 +229,8 @@ export default function DashboardGeneral() {
           { label: "Liquidités", value: s.liquidBalance, note: s.liquidAsOf ? `fin ${MONTH_LABELS[s.liquidAsOf.month - 1].toLowerCase()}` : undefined },
         ]} />
       </section>
+
+      <InsightsPanel insights={signals.insights} onAct={signals.act} lastReview={signals.lastReview} />
 
       {customizing && (
         <section className="card p-5" aria-label="Personnaliser la vue d'ensemble">

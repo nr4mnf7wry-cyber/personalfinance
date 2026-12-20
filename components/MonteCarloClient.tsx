@@ -100,7 +100,12 @@ export default function MonteCarloClient() {
   async function simulate(sp = p) {
     if (!sp) return;
     setBusy(true); setErr(null);
-    try { setOut(await run(toInput(sp).input)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try {
+      const o = await run(toInput(sp).input); setOut(o);
+      // mémorise les probabilités par objectif pour le signal « objectif compromis »
+      if (o.goals.length) fetch("/api/preferences", { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lastSimulation: { at: new Date().toISOString(), goals: o.goals.map((g) => ({ name: g.name, probability: g.probability })) } }) }).catch(() => {});
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
   // première simulation une fois les objectifs chargés (sinon leurs probabilités manqueraient)
   useEffect(() => { if (p && goalsReady && !out && !busy) simulate(p); }, [p, goalsReady]); // eslint-disable-line react-hooks/exhaustive-deps
