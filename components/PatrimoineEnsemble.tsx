@@ -57,7 +57,7 @@ export default function PatrimoineEnsemble() {
       const prevSavingsRate = prevYear
         ? (() => { const pt = yearTotals(monthTotals, prevYear); return pt.revenus > 0 ? (pt.epargne / pt.revenus) * 100 : 0; })()
         : null;
-      return { year: y, ...t, savingsRate, depensesPct, epargnePct, savingsRateDelta: prevSavingsRate != null ? savingsRate - prevSavingsRate : null };
+      return { ...t, year: y, savingsRate, depensesPct, epargnePct, savingsRateDelta: prevSavingsRate != null ? savingsRate - prevSavingsRate : null };
     }),
     [years, monthTotals]
   );
