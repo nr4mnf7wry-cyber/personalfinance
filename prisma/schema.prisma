@@ -15,6 +15,8 @@ model User {
   email         String        @unique
   passwordHash  String
   createdAt     DateTime      @default(now())
+  // Préférences d'interface (disposition du tableau de bord, etc.) — jamais de données financières
+  preferences   Json?
 
   entries       MonthEntry[]
   transactions  Transaction[]
@@ -301,4 +303,13 @@ model Goal {
   createdAt    DateTime @default(now())
 
   @@index([userId])
+}
+
+// Tentatives de connexion échouées (limitation anti force brute) — purgées après 24 h
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
 }

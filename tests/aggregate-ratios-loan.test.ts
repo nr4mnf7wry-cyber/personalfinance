@@ -20,9 +20,16 @@ describe("totaux mensuels et définition de l'épargne", () => {
     expect(computeMonthTotals(entries, [], tx, { EUR: 1, USD: 0.9 })[0].netInvested).toBeCloseTo(90);
     expect(computeMonthTotals(entries, [], tx, { EUR: 1 })[0].netInvested).toBe(0);
   });
-  it("sans soldes : repli sur les catégories d'épargne", () => {
+  it("sans soldes : épargne INCONNUE (plus de repli sur les catégories « épargne »)", () => {
     const [t] = computeMonthTotals([...entries, E(2026, 3, "epargne", "Livret", 500)]);
-    expect(t.epargne).toBe(500);
+    expect(t.epargne).toBeNull();
+    expect(t.savingsRate).toBeNull();
+    expect(t.hasBalances).toBe(false);
+  });
+  it("solde de début repris du solde de fin du mois précédent", () => {
+    const mt = computeMonthTotals([E(2026, 2, "revenus", "S", 3000), ...entries],
+      [{ year: 2026, month: 2, startBalance: 1000, endBalance: 2000 }, { year: 2026, month: 3, startBalance: null, endBalance: 2600 }]);
+    expect(mt.find((t) => t.month === 3)!.epargne).toBe(600);
   });
 });
 
