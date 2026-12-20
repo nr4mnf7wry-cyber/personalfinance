@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
-import TaxYearView from "@/components/TaxYearView";
+import TaxSheet from "@/components/tax/TaxSheet";
+import { PageSkeleton } from "@/components/ui/States";
 
 export default function FiscalitePage() {
   return (
     <AppShell>
-      <TaxYearView />
+      <Suspense fallback={<PageSkeleton rows={6} />}><TaxSheet /></Suspense>
     </AppShell>
   );
 }
