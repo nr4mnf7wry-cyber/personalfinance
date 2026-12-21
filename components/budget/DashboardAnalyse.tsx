@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
+import { PieChart, Pie, Cell, Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   LineChart, Line,
 } from "recharts";
 import { PeriodLine, SpendingBars, RatioRow, ThresholdEditor } from "@/components/budget/AnalyseParts";
 import { RATIO_GROUPS } from "@/components/budget/RatioDefs";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import { fieldBase } from "@/components/ui/Field";
@@ -311,7 +311,7 @@ export default function DashboardAnalyse() {
           ]} />
           <div className="card p-4 overflow-hidden">
             <p className="text-sm text-gray-500 mb-2">Évolution de {displayCategory(selCategory)} dans le temps</p>
-            <ResponsiveContainer width="100%" height={220}>
+            <LazyChart width="100%" height={220}>
               <LineChart data={categoryTrend}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
                 <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -319,7 +319,7 @@ export default function DashboardAnalyse() {
                 <Tooltip content={<MoneyTooltip />} />
                 <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
               </LineChart>
-            </ResponsiveContainer>
+            </LazyChart>
           </div>
         </section>
       )}
@@ -332,7 +332,7 @@ export default function DashboardAnalyse() {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Évolution de "#{selTag}" dans le temps</p>
-              <ResponsiveContainer width="100%" height={220}>
+              <LazyChart width="100%" height={220}>
                 <LineChart data={tagTrend}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
                   <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -340,7 +340,7 @@ export default function DashboardAnalyse() {
                   <Tooltip content={<MoneyTooltip />} />
                   <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
-              </ResponsiveContainer>
+              </LazyChart>
             </div>
             <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">{msg("budget.dashboardAnalyse.repartition_par_categorie")}</p>
@@ -366,7 +366,7 @@ export default function DashboardAnalyse() {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">Évolution de "{selParentGroup}" dans le temps</p>
-              <ResponsiveContainer width="100%" height={220}>
+              <LazyChart width="100%" height={220}>
                 <LineChart data={parentGroupTrend}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
                   <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -374,7 +374,7 @@ export default function DashboardAnalyse() {
                   <Tooltip content={<MoneyTooltip />} />
                   <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
-              </ResponsiveContainer>
+              </LazyChart>
             </div>
             <div className="card p-4 overflow-hidden">
               <p className="text-sm text-gray-500 mb-2">{msg("budget.dashboardAnalyse.repartition_par_categorie")}</p>
@@ -419,7 +419,7 @@ export default function DashboardAnalyse() {
                 <ChartFrame title={msg("budget.dashboardAnalyse.depenses_par_categorie_d")} question={`Les 8 postes principaux, ${MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} ${selYear - 1} et ${selYear}`}
                   summary={`${yoyData.filter((r) => r.current > r.previous).length} poste(s) en hausse, ${yoyData.filter((r) => r.current < r.previous).length} en baisse.`}
                   table={{ columns: [{ label: msg("budget.budgetClient.categorie") }, { label: `${selYear - 1}`, numeric: true }, { label: `${selYear}`, numeric: true }], rows: yoyData.map((r) => [displayCategory(r.category), r.previous, r.current]) }}>
-                  <ResponsiveContainer width="100%" height={Math.max(240, yoyTop.length * 40)}>
+                  <LazyChart width="100%" height={Math.max(240, yoyTop.length * 40)}>
                     <BarChart data={yoyTop} layout="vertical" margin={{ left: 10 }} barGap={2}>
                       <CartesianGrid strokeDasharray="3 3" stroke={GRID} horizontal={false} />
                       <XAxis className={MONEY_AXIS} type="number" tick={AXIS_TICK} tickFormatter={axisEuro} />
@@ -429,7 +429,7 @@ export default function DashboardAnalyse() {
                       <Bar dataKey="previous" name={`${selYear - 1}`} fill={VIZ[3]} radius={[0, 3, 3, 0]} />
                       <Bar dataKey="current" name={`${selYear}`} fill={VIZ[1]} radius={[0, 3, 3, 0]} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </LazyChart>
                 </ChartFrame>
               ) : <p className="text-sm text-muted py-6 text-center">Pas de dépenses à comparer pour {MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} {selYear - 1}.</p>}
             </div>
@@ -455,7 +455,7 @@ export default function DashboardAnalyse() {
             <div className="card p-4 overflow-hidden">
               <ChartFrame title={msg("budget.analyseParts.taux_d_epargne")} question={msg("budget.dashboardAnalyse.mois_par_mois_et")} summary={msg("budget.dashboardAnalyse.les_mois_sans_soldes")}
                 table={{ columns: [{ label: msg("budget.patrimoineEnsemble.mois") }, { label: msg("budget.debtsClient.taux"), numeric: true, pct: true }, { label: msg("budget.dashboardAnalyse.moyenne_3_mois"), numeric: true, pct: true }], rows: savingsRateSeries.map((r) => [r.label, r.rate, r.ma3]) }}>
-                <ResponsiveContainer width="100%" height={240}>
+                <LazyChart width="100%" height={240}>
                   <LineChart data={savingsRateSeries}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                     <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -465,7 +465,7 @@ export default function DashboardAnalyse() {
                     <Line type="linear" dataKey="rate" stroke={VIZ[3]} dot={{ r: 2 }} name="Taux mensuel" />
                     <Line type="linear" dataKey="ma3" stroke={VIZ[1]} strokeWidth={2} dot={false} name="Moyenne mobile 3 mois" />
                   </LineChart>
-                </ResponsiveContainer>
+                </LazyChart>
               </ChartFrame>
             </div>
           </section>
@@ -475,7 +475,7 @@ export default function DashboardAnalyse() {
             <div className="card p-4 overflow-hidden">
               <ChartFrame title={msg("budget.dashboardAnalyse.epargne_cumulee_depuis_janvier")} question={`${selYear} (trait plein) et ${selYear - 1} (pointillés)`} summary={msg("budget.dashboardAnalyse.un_mois_sans_soldes")}
                 table={{ columns: [{ label: msg("budget.patrimoineEnsemble.mois") }, { label: `${selYear}`, numeric: true }, { label: `${selYear - 1}`, numeric: true }], rows: ytdCombined.map((r: any) => [r.label, r[`${selYear}`], r[`${selYear - 1}`]]) }}>
-                <ResponsiveContainer width="100%" height={260}>
+                <LazyChart width="100%" height={260}>
                   <LineChart data={ytdCombined}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                     <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -485,7 +485,7 @@ export default function DashboardAnalyse() {
                     <Line type="linear" dataKey={`${selYear}`} stroke={VIZ[0]} strokeWidth={2} dot={false} />
                     <Line type="linear" dataKey={`${selYear - 1}`} stroke={VIZ[3]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
                   </LineChart>
-                </ResponsiveContainer>
+                </LazyChart>
               </ChartFrame>
             </div>
           </section>

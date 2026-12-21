@@ -67,7 +67,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
       for (const c of data.categories) add({ id: `c-${c.id}`, group: "Catégories", label: displayCategory(c.name), hint: c.group, action: "Analyser", href: `/budget/analyse` }, [c.name, c.group]);
       for (const a of data.accounts) add({ id: `ac-${a.id}`, group: "Comptes", label: a.name, action: "Ouvrir", href: "/budget#comptes" }, [a.bank ?? a.institution]);
       for (const i of data.instruments) add({ id: `i-${i.id}`, group: "Placements", label: i.name, hint: i.ticker ?? i.isin ?? undefined, action: "Voir la position", href: "/patrimoine/investissements?vue=positions" }, [i.ticker, i.isin, i.type]);
-      for (const g of data.goals) add({ id: `g-${g.id}`, group: "Objectifs", label: g.name, action: "Ouvrir", href: "/projeter" }, ["objectif doel goal"]);
+      for (const g of data.goals) add({ id: `g-${g.id}`, group: "Objectifs", label: g.name, action: "Ouvrir", href: `/objectifs/${g.id}` }, ["objectif doel goal"]);
       for (const t of data.transactions.slice(0, 300)) add({ id: `tx-${t.id}`, group: "Transactions", label: `${t.type === "vente" ? "Vente" : "Achat"} ${t.label ?? t.ticker ?? ""}`, hint: formatDate(t.date), action: "Ouvrir", href: "/patrimoine/investissements?vue=transactions" }, [t.ticker, formatDate(t.date)], -1);
     }
     return it;

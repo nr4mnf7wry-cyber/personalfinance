@@ -20,9 +20,10 @@ const TaxYearView = lazyView(() => import("@/components/tax/TaxYearView"));
 const TaxProfileWizard = lazyView(() => import("@/components/tax/TaxProfileWizard"));
 const TaxOpportunities = lazyView(() => import("@/components/tax/TaxOpportunities"));
 const TaxScenarios = lazyView(() => import("@/components/tax/TaxScenarios"));
+const TaxSalary = lazyView(() => import("@/components/tax/TaxSalary"));
 
 const VIEWS = [
-  { id: "synthese", label: msg("tax.taxSheet.synthese") }, { id: "revenus", label: msg("tax.taxSheet.revenus") }, { id: "deductions", label: msg("tax.taxSheet.deductions_reductions") },
+  { id: "synthese", label: msg("tax.taxSheet.synthese") }, { id: "revenus", label: msg("tax.taxSheet.revenus") }, { id: "salaire", label: "Salaire" }, { id: "deductions", label: msg("tax.taxSheet.deductions_reductions") },
   { id: "placements", label: msg("tax.taxSheet.patrimoine_placements") }, { id: "autres", label: msg("tax.taxSheet.autres_taxes") }, { id: "opportunites", label: msg("tax.taxSummary.opportunites") },
   { id: "scenarios", label: msg("tax.monteCarloClient.scenarios") }, { id: "profil", label: msg("tax.taxSheet.profil_fiscal") },
 ] as const;
@@ -68,6 +69,7 @@ export default function TaxSheet() {
             {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mb-4">{msg("tax.taxSheet.chiffrement_non_configure_le")}</p>}
             {view === "synthese" && <Synthese t={t} year={year} go={go} />}
             {view === "revenus" && <Detail t={t} section="revenus" />}
+            {view === "salaire" && <TaxSalary t={t} year={year} />}
             {view === "deductions" && <Detail t={t} section="deductions" />}
             {view === "placements" && (
               <div className="space-y-8">

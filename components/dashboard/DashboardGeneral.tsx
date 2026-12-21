@@ -1,10 +1,11 @@
 "use client";
-
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ResponsiveContainer, AreaChart, Area, YAxis, BarChart, Bar, XAxis, Tooltip, Legend } from "recharts";
+import { AreaChart, Area, YAxis, BarChart, Bar, XAxis, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import { Kpi, SeverityIcon, Widget, chartSummaryFlows, chartSummaryWealth } from "@/components/dashboard/widgets";
+import { FeasBadge, fmtMonth } from "@/components/goals/GoalBits";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
@@ -20,6 +21,7 @@ import { savingsSummary } from "@/lib/finance/aggregate";
 import { savingsRateTrendInsight, expenseConcentrationInsight, cashflowStreakInsight, Insight } from "@/lib/finance/insights";
 import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
 import { formatDate, formatPct, formatPctSmart, axisEuro } from "@/lib/format";
+import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useInsightsAndReview } from "@/lib/hooks/useInsightsAndReview";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
@@ -48,10 +50,10 @@ const PM = CM === 1 ? 12 : CM - 1, PY = CM === 1 ? CY - 1 : CY;
 export default function DashboardGeneral() {
   const s = useWealthSnapshot();
   const { prefs, ready: prefsReady, update } = usePreferences();
-  const [goals, setGoals] = useState<Goal[]>([]);
   const [customizing, setCustomizing] = useState(false);
-  const signals = useInsightsAndReview(s, prefs, prefsReady);
-  useEffect(() => { getJson("/api/goals", []).then(setGoals).catch(() => {}); }, []);
+  const gd = useGoalsDataFrom(s);
+  const signals = useInsightsAndReview(s, prefs, prefsReady, gd);
+  const flow = useMemo(() => gd.flowOf(CY, CM), [gd]);
 
   // Mise en page : préférences enregistrées + nouveaux modules éventuels ajoutés à la fin
   const layout = useMemo(() => {
@@ -67,8 +69,6 @@ export default function DashboardGeneral() {
   const lastClosed = s.monthTotals.find((t) => t.year === PY && t.month === PM);
   const last12 = useMemo(() => s.monthTotals.slice(-12), [s.monthTotals]);
   const savings12 = useMemo(() => savingsSummary(last12), [last12]);
-  const budgetRows = useMemo(() => computeBudgetRows(s.entries, s.categories, CY, CM), [s.entries, s.categories]);
-  const plan = useMemo(() => budgetTotals(budgetRows), [budgetRows]);
   const recurring = useMemo(() => detectRecurring(s.entries, PY, PM).filter((r) => !(prefs.nonRecurring ?? []).includes(`${r.group}::${r.name}`)), [s.entries, prefs.nonRecurring]);
   // Tendance : patrimoine net en fin de mois, MÊME définition que l'indicateur principal (snapshot.netWorthAt).
   // Mois sans solde saisi = trou dans la courbe, jamais zéro.
@@ -109,18 +109,8 @@ export default function DashboardGeneral() {
   if (s.loading || !prefsReady) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
 
-  const mainGoal = goals[0];
-  const goalPct = mainGoal && mainGoal.targetAmount > 0 ? Math.min((s.grossAssets / mainGoal.targetAmount) * 100, 100) : 0;
-  // Date d'atteinte au rythme actuel (épargne mensuelle moyenne des mois avec soldes)
-  const goalEta = (() => {
-    if (!mainGoal) return null;
-    const left = mainGoal.targetAmount - s.grossAssets;
-    if (left <= 0) return "atteint";
-    const pace = savings12.avgMonthlySavings;
-    if (pace == null || pace <= 0) return "hors d'atteinte au rythme actuel";
-    const d = new Date(CY, CM - 1 + Math.ceil(left / pace), 1);
-    return `vers ${MONTH_LABELS[d.getMonth()].toLowerCase()} ${d.getFullYear()}`;
-  })();
+  // Objectif principal : le plus prioritaire en cours (moteur d'objectifs, même calcul que la page Projets & objectifs)
+  const main = gd.plans.find((p) => !p.goal.archived && p.goal.status !== "closed") ?? null;
 
   // Rangée d'indicateurs : UNE période (dernier mois complet par défaut), libellée une fois
   const kpiMonth = kpiCurrent ? current : lastClosed;
@@ -135,28 +125,19 @@ export default function DashboardGeneral() {
     : kpiMonth.revenus <= 0 ? "indisponible – aucun revenu saisi"
     : <>indisponible – {missingBalances} solde{missingBalances > 1 ? "s" : ""} manquant{missingBalances > 1 ? "s" : ""} · <Link href="/input" className="text-accent-strong hover:underline">{msg("dashboard.patrimoineEnsemble.completer_la_saisie")}</Link></>;
 
-  const planPct = plan.totalBudget > 0 ? (plan.actualBudgeted / plan.totalBudget) * 100 : null;
-  const planColor = planPct == null ? INK : planPct > 100 ? NEGATIVE : planPct >= 90 ? CAUTION : INK;
   const knownWealth = wealthSeries.filter((w) => w.total != null) as { label: string; total: number }[];
   const attention = signals.insights.slice(0, 3);
 
   const render: Record<string, () => React.ReactNode> = {
     plan: () => (
-      <Widget title={`Plan de ${MONTH_LABELS[CM - 1].toLowerCase()}`} badge={msg("dashboard.dashboardGeneral.mois_en_cours")} href="/budget" linkLabel={msg("dashboard.dashboardGeneral.ouvrir_le_budget")}>
-        {plan.totalBudget > 0 ? (
+      <Widget title="Disponible ce mois" badge={msg("dashboard.dashboardGeneral.mois_en_cours")} href="/budget" linkLabel="Ouvrir le flux">
+        {flow.disponible != null ? (
           <>
-            <p className="text-2xl font-semibold tabular-nums text-ink">
-              {plan.remaining < 0 ? "−" : ""}<Amount value={Math.abs(plan.remaining)} />
-            </p>
-            <p className="text-xs text-muted">{plan.remaining < 0 ? "dépassement" : "restant"} · budget <Amount value={plan.totalBudget} digits={0} /></p>
-            <div className="flex items-center gap-2 mt-3">
-              <div className="relative flex-1 h-1.5 bg-gray-100 rounded-full" aria-hidden="true">
-                <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(planPct ?? 0, 100)}%`, background: planColor }} />
-              </div>
-              <span className={`text-caption tabular-nums ${planPct != null && planPct > 100 ? "text-negative" : "text-muted"}`}>{formatPctSmart(planPct ?? 0, 0)}</span>
-            </div>
+            <p className="text-2xl font-semibold tabular-nums text-ink"><Amount value={flow.disponible} /></p>
+            <p className="text-xs text-muted">revenus nets − charges fixes{flow.fixedSource === "recurrents" ? " (prévues, à confirmer)" : ""}</p>
+            <p className="text-xs text-muted mt-3 tabular-nums">Reste libre à ce jour : {flow.resteLibre == null ? "—" : <Amount value={flow.resteLibre} digits={0} />}</p>
           </>
-        ) : <p className="text-small text-muted">{msg("dashboard.dashboardGeneral.aucun_budget_defini_pour")}<Link href="/budget" className="text-accent-strong hover:underline">{msg("dashboard.dashboardGeneral.fixer_un_budget")}</Link></p>}
+        ) : <p className="text-small text-muted">{flow.netIncome == null ? "Revenus du mois non saisis. " : "Charges fixes inconnues. "}<Link href="/input" className="text-accent-strong hover:underline">Saisir le mois</Link></p>}
       </Widget>
     ),
     savings: () => (
@@ -181,7 +162,7 @@ export default function DashboardGeneral() {
         {cashflow.some((c) => c.Revenus != null) ? (
           <>
             <p className="sr-only">{chartSummaryFlows(cashflow)}</p>
-            <ResponsiveContainer width="100%" height={150}>
+            <LazyChart width="100%" height={150}>
               <BarChart data={cashflow} barGap={2} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: SLATE }} tickLine={false} axisLine={false} />
                 <YAxis className={MONEY_AXIS} tick={{ fontSize: 10, fill: SLATE }} tickFormatter={axisEuro} width={44} tickLine={false} axisLine={false} tickCount={3} />
@@ -190,7 +171,7 @@ export default function DashboardGeneral() {
                 <Bar dataKey="Revenus" fill={VIZ[0]} radius={[2, 2, 0, 0]} />
                 <Bar dataKey="Dépenses" fill={VIZ[1]} radius={[2, 2, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+            </LazyChart>
             {cashflow.some((c) => c.status) && <p className="text-caption text-muted">{cashflow.filter((c) => c.status === "Mois non saisi").length ? "Barre absente : non saisi · " : ""}{MONTH_SHORT[CM - 1]} : incomplet</p>}
           </>
         ) : <p className="text-sm text-muted">{msg("dashboard.dashboardGeneral.pas_encore_de_mois")}</p>}
@@ -204,29 +185,29 @@ export default function DashboardGeneral() {
               {knownWealth[0].label} : <Amount value={knownWealth[0].total} digits={0} /> → {knownWealth[knownWealth.length - 1].label} : <Amount value={knownWealth[knownWealth.length - 1].total} digits={0} />
             </p>
             <p className="sr-only">{chartSummaryWealth(wealthSeries)}</p>
-            <ResponsiveContainer width="100%" height={120}>
+            <LazyChart width="100%" height={120}>
               <AreaChart data={wealthSeries} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: SLATE }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
                 <YAxis className={MONEY_AXIS} tick={{ fontSize: 10, fill: SLATE }} tickFormatter={axisEuro} width={64} tickLine={false} axisLine={false} domain={["dataMin", "dataMax"]} tickCount={3} />
                 <Tooltip content={<MoneyTooltip statusKey="status" />} />
                 <Area type="linear" dataKey="total" name="Patrimoine net" stroke={GOLD} fill={GOLD} fillOpacity={0.12} strokeWidth={1.75} connectNulls={false} />
               </AreaChart>
-            </ResponsiveContainer>
+            </LazyChart>
             {wealthSeries.some((w) => w.total == null) && <Note>{msg("dashboard.dashboardGeneral.trous_solde_de_fin")}</Note>}
           </>
         ) : <p className="text-sm text-muted">{msg("dashboard.dashboardGeneral.pas_encore_assez_d")}</p>}
       </Widget>
     ),
     goal: () => (
-      <Widget title={msg("dashboard.dashboardGeneral.objectif_principal")} href="/projeter" linkLabel={msg("dashboard.goalsSection.objectifs")}>
-        {mainGoal ? (
+      <Widget title={msg("dashboard.dashboardGeneral.objectif_principal")} href={main ? `/objectifs/${main.goal.id}` : "/objectifs"} linkLabel={msg("dashboard.goalsSection.objectifs")}>
+        {main ? (
           <>
-            <p className="font-medium text-ink">{mainGoal.name}</p>
-            <p className="text-xs text-muted tabular-nums mt-0.5">{formatPctSmart(goalPct, 0)} · <Amount value={s.grossAssets} digits={0} />{msg("dashboard.dashboardGeneral.sur")}<Amount value={mainGoal.targetAmount} digits={0} /></p>
-            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-3" aria-hidden="true"><div className="h-full bg-accent-strong" style={{ width: `${goalPct}%` }} /></div>
-            {goalEta && <p className="text-xs text-muted mt-2">{goalEta === "atteint" ? "Objectif atteint." : `Atteint ${goalEta}.`}</p>}
+            <div className="flex items-center justify-between gap-2"><p className="font-medium text-ink truncate">{main.goal.name}</p><FeasBadge f={main.plan.feasibility} /></div>
+            <p className="text-xs text-muted tabular-nums mt-0.5">{main.plan.pct == null ? "—" : formatPctSmart(main.plan.pct * 100, 0)} · {main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />}{msg("dashboard.dashboardGeneral.sur")}{main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />}</p>
+            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-3" aria-hidden="true"><div className="h-full bg-accent-strong" style={{ width: `${Math.round((main.plan.pct ?? 0) * 100)}%` }} /></div>
+            <p className="text-xs text-muted mt-2">{main.plan.pct === 1 ? "Objectif atteint." : main.plan.completion ? `Au rythme prévu : ${fmtMonth(main.plan.completion)}.` : "Date d'atteinte inconnue au rythme prévu."}</p>
           </>
-        ) : <p className="text-sm text-muted">{msg("dashboard.dashboardGeneral.aucun_objectif_defini")}<Link href="/projeter" className="text-accent-strong hover:underline">{msg("dashboard.dashboardGeneral.creer_un_objectif")}</Link></p>}
+        ) : <p className="text-sm text-muted">{msg("dashboard.dashboardGeneral.aucun_objectif_defini")}<Link href="/objectifs/nouveau" className="text-accent-strong hover:underline">{msg("dashboard.dashboardGeneral.creer_un_objectif")}</Link></p>}
       </Widget>
     ),
     attention: () => (

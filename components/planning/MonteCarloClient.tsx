@@ -2,8 +2,9 @@
 
 
 import { useEffect, useMemo, useState, cloneElement, useId } from "react";
-import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -56,7 +57,7 @@ export default function MonteCarloClient() {
   const [name, setName] = useState("");
 
   useEffect(() => {
-    getJson("/api/goals", []).then(setGoals).catch(() => {}).finally(() => setGoalsReady(true));
+    getJson("/api/goals", []).then((gs: any[]) => setGoals(gs.filter((g) => !g.archived && g.status !== "closed" && g.targetAmount > 0 && (g.type ?? "project") !== "debt"))).catch(() => {}).finally(() => setGoalsReady(true));
     getJson("/api/scenarios", []).then(setSaved).catch(() => {});
   }, []);
 
@@ -247,7 +248,7 @@ export default function MonteCarloClient() {
                 </div>
               </div>
               <div className="card p-4">
-                <ResponsiveContainer width="100%" height={300}>
+                <LazyChart width="100%" height={300}>
                   <ComposedChart data={series}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: SLATE }} tickLine={false} minTickGap={24} />
@@ -258,7 +259,7 @@ export default function MonteCarloClient() {
                     <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} />
                     <Line dataKey="Déterministe" name="Sans volatilité" stroke={SLATE} strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />
                   </ComposedChart>
-                </ResponsiveContainer>
+                </LazyChart>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">

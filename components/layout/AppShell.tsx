@@ -16,10 +16,14 @@ export default function AppShell({ title, subtitle, children }: { title?: string
   const router = useRouter();
   useRevealAll(main, [path]);
   useEffect(() => {
-    let raf = 0;
-    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => document.documentElement.classList.toggle("is-condensed", window.scrollY > 72)); };
-    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
-    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
+    // En-tête condensé au-delà de 72 px : observé par un repère invisible plutôt qu'à chaque défilement.
+    const mark = document.createElement("div");
+    mark.setAttribute("aria-hidden", "true");
+    mark.style.cssText = "position:absolute;top:72px;left:0;width:1px;height:1px;pointer-events:none";
+    document.body.appendChild(mark);
+    const io = new IntersectionObserver(([e]) => document.documentElement.classList.toggle("is-condensed", !e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(mark);
+    return () => { io.disconnect(); mark.remove(); };
   }, []);
   useEffect(() => {
     const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
@@ -33,7 +37,7 @@ export default function AppShell({ title, subtitle, children }: { title?: string
       doc.startViewTransition!(() => new Promise<void>((resolve) => {
         const from = location.pathname; router.push(url.pathname + url.search + url.hash);
         const t0 = performance.now();
-        const wait = () => (location.pathname !== from || performance.now() - t0 > 600 ? requestAnimationFrame(() => resolve()) : requestAnimationFrame(wait));
+        const wait = () => (location.pathname !== from || performance.now() - t0 > 250 ? requestAnimationFrame(() => resolve()) : requestAnimationFrame(wait));
         wait();
       }));
     };

@@ -2,8 +2,9 @@
 
 
 import { useEffect, useMemo, useState } from "react";
-import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import { Note } from "@/components/help/Help";
 import AllocationPanel from "@/components/investments/AllocationPanel";
 import EmployerEquityPanel from "@/components/investments/EmployerEquityPanel";
@@ -228,7 +229,7 @@ export default function InvestmentsPage() {
                   actions={<label className="flex items-center gap-1.5 text-caption text-muted"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} />{msg("investments.investmentsPage.resultat_latent")}</label>}
                   summary={history.length ? `Fin ${history[history.length - 1].label} : ${history[history.length - 1]["Valeur de marché"] == null ? "valeur de marché non disponible" : (history[history.length - 1]["Valeur de marché"]! >= history[history.length - 1]["Apports nets"] ? "valeur au-dessus de votre argent investi" : "valeur sous votre argent investi")}. Votre argent investi : ligne en escalier pointillée.` : "Pas de données."}
                   table={{ columns: [{ label: msg("investments.patrimoineEnsemble.mois") }, { label: msg("investments.positionsPanel.valeur_de_marche"), numeric: true }, { label: msg("investments.investmentsPage.votre_argent_investi"), numeric: true }], rows: history.map((h) => [h.label, h["Valeur de marché"], h["Apports nets"]]) }}>
-                <ResponsiveContainer width="100%" height={260}>
+                <LazyChart width="100%" height={260}>
                   <ComposedChart data={historyBands}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                     <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} minTickGap={16} />
@@ -240,7 +241,7 @@ export default function InvestmentsPage() {
                     <Line type="linear" dataKey="Valeur de marché" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls={false} />
                     <Line type="stepAfter" dataKey="Apports nets" name="Votre argent investi" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
                   </ComposedChart>
-                </ResponsiveContainer>
+                </LazyChart>
                 {history.some((h) => h["Valeur de marché"] == null) && (
                   <Note>{msg("investments.investmentsPage.les_mois_sans_prix")}</Note>
                 )}

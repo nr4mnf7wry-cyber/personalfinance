@@ -20,7 +20,7 @@ export default function Nav() {
   const pathname = usePathname() ?? "";
   const [isAdmin, setIsAdmin] = useState(false);
   const onSaisie = inSection(pathname, "/input");
-  const active = onSaisie ? SAISIE : inSection(pathname, "/parametres") ? SETTINGS : SECTIONS.find((s) => inSection(pathname, s.href));
+  const active = onSaisie ? SAISIE : inSection(pathname, "/parametres") ? SETTINGS : SECTIONS.find((s) => inSection(pathname, s.base ?? s.href));
 
   useEffect(() => {
     getJson("/api/admin/is-admin").then((d) => setIsAdmin(!!d.isAdmin)).catch(() => {});
@@ -39,7 +39,7 @@ export default function Nav() {
           </Link>
           <ul className="hidden sm:flex gap-6">
             {SECTIONS.map((s) => {
-              const isActive = !onSaisie && inSection(pathname, s.href);
+              const isActive = !onSaisie && inSection(pathname, s.base ?? s.href);
               return (
                 <li key={s.href} className="shrink-0">
                   <Link
@@ -104,26 +104,26 @@ export default function Nav() {
       <RatesNotice />
     </header>
 
-      {/* Mobile : 4 sections + Saisie au centre, dans la zone du pouce */}
+      {/* Mobile : 5 sections + Saisie au centre, dans la zone du pouce */}
       <nav aria-label={msg("layout.nav.sections")} className="bottom-bar sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)]">
-        <ul className="grid grid-cols-5 items-end">
-          {[SECTIONS[0], SECTIONS[1], null, SECTIONS[2], SECTIONS[3]].map((s) => {
+        <ul className="grid grid-cols-6 items-end">
+          {[SECTIONS[0], SECTIONS[1], null, SECTIONS[2], SECTIONS[3], SECTIONS[4]].map((s) => {
             if (!s) return (
               <li key="saisie" className="flex justify-center">
                 <Link href="/input" aria-current={onSaisie ? "page" : undefined} aria-label={msg("layout.nav.saisie_du_mois")}
-                  className={clsx("-mt-5 w-14 h-14 rounded-full flex items-center justify-center shadow-elev-2 ring-4 ring-surface transition-colors",
+                  className={clsx("-mt-5 w-12 h-12 min-[360px]:w-14 min-[360px]:h-14 rounded-full flex items-center justify-center shadow-elev-2 ring-4 ring-surface transition-colors",
                     onSaisie ? "bg-ink text-white" : "bg-accent-strong text-white")}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                 </Link>
               </li>
             );
-            const isActive = !onSaisie && inSection(pathname, s.href);
+            const isActive = !onSaisie && inSection(pathname, s.base ?? s.href);
             return (
               <li key={s.href}>
                 <Link href={s.href} aria-current={isActive ? "page" : undefined}
-                  className={clsx("flex flex-col items-center gap-0.5 py-2 text-[11px] min-h-[56px] justify-center", isActive ? "text-ink font-medium" : "text-muted")}>
+                  className={clsx("flex flex-col items-center gap-0.5 py-2 text-[10px] min-[360px]:text-[11px] min-h-[56px] justify-center", isActive ? "text-ink font-medium" : "text-muted")}>
                   <span className={isActive ? "text-accent-strong" : ""}><SectionIcon href={s.href} /></span>
-                  {s.label === "Vue d'ensemble" ? "Accueil" : s.label}
+                  {s.label === "Vue d'ensemble" ? "Accueil" : s.short ?? s.label}
                 </Link>
               </li>
             );
@@ -138,6 +138,7 @@ function SectionIcon({ href }: { href: string }) {
   const p = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": true } as const;
   if (href === "/dashboard") return <svg {...p}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></svg>;
   if (href === "/budget") return <svg {...p}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 14.5h2" /></svg>;
+  if (href === "/objectifs") return <svg {...p}><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></svg>;
   if (href === "/patrimoine") return <svg {...p}><path d="M4 20V10l8-6 8 6v10" /><path d="M9 20v-6h6v6" /></svg>;
   return <svg {...p}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" fill="currentColor" /></svg>;
 }

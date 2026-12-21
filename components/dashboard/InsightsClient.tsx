@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/ui/States";
 import type { Insight, Severity } from "@/lib/finance/insightsEngine";
 import { RULES } from "@/lib/finance/insightsEngine";
 import { formatDate } from "@/lib/format";
+import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useInsightsAndReview } from "@/lib/hooks/useInsightsAndReview";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
@@ -23,7 +24,8 @@ const GROUPS: { key: Severity; title: string; hint: string; dot: string }[] = [
 export default function InsightsClient() {
   const s = useWealthSnapshot();
   const { prefs, ready } = usePreferences();
-  const { insights, hidden, ready: done, act, reset } = useInsightsAndReview(s, prefs, ready);
+  const gd = useGoalsDataFrom(s);
+  const { insights, hidden, ready: done, act, reset } = useInsightsAndReview(s, prefs, ready, gd);
 
   if (!done) return <PageSkeleton rows={4} />;
 
@@ -85,7 +87,7 @@ function Row({ i, onAct }: { i: Insight; onAct: (i: Insight, a: "dismiss" | "sno
   return (
     <li className="py-4">
       <p className="text-body font-medium text-ink">{i.title}</p>
-      <p className="text-small text-muted mt-1">{i.explanation}</p>
+      <p className="text-small text-muted mt-1"><MoneyText text={i.explanation} /></p>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Link href={i.href} className="text-small text-accent-strong hover:underline mr-3">{i.linkLabel} →</Link>
         <Button variant="ghost" onClick={() => onAct(i, "snooze")}>{msg("dashboard.insightsClient.reporter_7_jours")}</Button>
@@ -93,4 +95,10 @@ function Row({ i, onAct }: { i: Insight; onAct: (i: Insight, a: "dismiss" | "sno
       </div>
     </li>
   );
+}
+
+// Montants d'un texte de signal (« 1 133 € ») floutables en mode confidentialité
+function MoneyText({ text }: { text: string }) {
+  const parts = text.split(/([−+-]?\d[\d\u202f\u00a0 .,]*\s?€)/);
+  return <>{parts.map((x, k) => (k % 2 ? <span key={k} className="money tabular-nums">{x}</span> : x))}</>;
 }

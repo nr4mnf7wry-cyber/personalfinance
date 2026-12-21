@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, Legend, LabelList } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, Legend, LabelList } from "recharts";
 import { ChartFrame, MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import { Disclaimer, Limits } from "@/components/tax/TaxDetail";
 import TaxLines, { KindBadge } from "@/components/tax/TaxLines";
 import TaxOpportunities, { OpportunityCard } from "@/components/tax/TaxOpportunities";
@@ -26,7 +27,7 @@ export function Synthese({ t, year, go }: { t: Sheet; year: number; go: (p: Reco
       <Disclaimer />
       <section>
         <PrimaryKpi label={`Impôts et prélèvements estimés ${year}`} value={r.totalBurden}
-          note={<>Calcul {t.lastRun.at ? formatDateTime(t.lastRun.at) : "à l'instant"}{t.result!.persons.some((p) => p.factor !== 1) && <>{msg("tax.taxSummary.projection_sur_12_mois")}<InfoTip text={msg("tax.taxSummary.les_montants_partiels_du")} /></>}</>} />
+          note={<>{t.calculating && <span className="text-accent-strong mr-1" role="status">Calcul…</span>}Calcul {t.lastRun.at ? formatDateTime(t.lastRun.at) : "à l'instant"}{t.result!.persons.some((p) => p.factor !== 1) && <>{msg("tax.taxSummary.projection_sur_12_mois")}<InfoTip text={msg("tax.taxSummary.les_montants_partiels_du")} /></>}</>} />
         <div className="mt-2 flex items-center gap-2"><KindBadge kind={kind} />{!r.complete && <span className="text-caption text-warning">{msg("tax.taxSummary.estimation_incomplete")}</span>}{r.toCheck > 0 && <Link href="/parametres/fiscalite" className="text-caption text-muted underline underline-offset-2">{r.toCheck} paramètre{r.toCheck > 1 ? "s" : ""} à vérifier</Link>}</div>
         <p className={`mt-4 text-h1 tabular-nums ${refund ? "text-positive" : "text-ink"}`}>
           {refund ? "Remboursement attendu : " : "Supplément à payer : "}<Amount value={Math.abs(r.ipp.result)} digits={0} />
@@ -64,7 +65,7 @@ export function Synthese({ t, year, go }: { t: Sheet; year: number; go: (p: Reco
           summary={r.burden.length ? `${r.burden[0].label} représente ${formatPct(r.burden[0].amount / sumBurden * 100, 0)} du total.` : "Aucun prélèvement calculé."}
           table={{ columns: [{ label: msg("tax.taxSummary.prelevement") }, { label: msg("tax.debtsClient.montant"), numeric: true }, { label: msg("tax.taxSummary.part"), numeric: true, pct: true }], rows: r.burden.map((b) => [b.label, b.amount, b.amount / sumBurden * 100]) }}>
           <div style={{ height: Math.max(r.burden.length * 40 + 50, 140) }}>
-            <ResponsiveContainer width="100%" height="100%">
+            <LazyChart width="100%" height="100%">
               <BarChart data={r.burden.map((b) => ({ name: b.label, Montant: b.amount, pct: b.amount / sumBurden * 100 }))} layout="vertical" margin={{ left: 8, right: 48 }}>
                 <CartesianGrid stroke={GRID} horizontal={false} />
                 <XAxis type="number" className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} />
@@ -75,7 +76,7 @@ export function Synthese({ t, year, go }: { t: Sheet; year: number; go: (p: Reco
                   <LabelList dataKey="pct" position="right" formatter={(v: number) => (v < 1 ? "<1\u00a0%" : formatPctSmart(v, 0).replace(" ", "\u00a0"))} style={{ fontSize: 11, fill: INK }} />
                 </Bar>
               </BarChart>
-            </ResponsiveContainer>
+            </LazyChart>
           </div>
         </ChartFrame>
         <CashFlow t={t} year={year} />
@@ -117,7 +118,7 @@ export function Waterfall({ t, part }: { t: Sheet; part: "income" | "tax" }) {
       summary={part === "income" ? `Revenu imposable : ${formatEur(data[data.length - 1].raw, 0)}.` : `${data[data.length - 1].name} : ${formatEur(Math.abs(data[data.length - 1].raw), 0)}.`}
       table={{ columns: [{ label: msg("tax.taxSummary.etape") }, { label: msg("tax.debtsClient.montant"), numeric: true }], rows: data.map((d) => [d.name, d.raw]) }}>
       <div style={{ height: data.length * 44 + 60 }}>
-        <ResponsiveContainer width="100%" height="100%">
+        <LazyChart width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }} barCategoryGap={8}>
             <CartesianGrid stroke={GRID} horizontal={false} />
             <XAxis type="number" className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} />
@@ -129,7 +130,7 @@ export function Waterfall({ t, part }: { t: Sheet; part: "income" | "tax" }) {
               {data.map((d, i) => <Cell key={i} fill={color(d.kind, d.raw)} />)}
             </Bar>
           </BarChart>
-        </ResponsiveContainer>
+        </LazyChart>
       </div>
     </ChartFrame>
   );
@@ -145,7 +146,7 @@ export function CashFlow({ t, year }: { t: Sheet; year: number }) {
       summary={`${formatEur(paid, 0)} retenus en ${year} d'après les montants saisis ; le solde de l'impôt est réglé après l'avertissement-extrait de rôle.`}
       table={{ columns: [{ label: msg("tax.patrimoineEnsemble.mois") }, { label: msg("tax.taxSummary.paye"), numeric: true }, { label: msg("tax.taxSummary.attendu"), numeric: true }], rows: data.map((d) => [d.name, d["Payé"], d["Attendu"]]) }}>
       <div className="h-56">
-        <ResponsiveContainer width="100%" height="100%">
+        <LazyChart width="100%" height="100%">
           <BarChart data={data} margin={{ left: 0, right: 8 }}>
             <CartesianGrid stroke={GRID} vertical={false} />
             <XAxis dataKey="name" tick={AXIS_TICK} interval="preserveStartEnd" minTickGap={6} />
@@ -155,7 +156,7 @@ export function CashFlow({ t, year }: { t: Sheet; year: number }) {
             <Bar dataKey="Payé" stackId="a" fill={VIZ[0]} isAnimationActive={false} />
             <Bar dataKey="Attendu" stackId="a" fill={UNKNOWN} isAnimationActive={false} />
           </BarChart>
-        </ResponsiveContainer>
+        </LazyChart>
       </div>
     </ChartFrame>
   );

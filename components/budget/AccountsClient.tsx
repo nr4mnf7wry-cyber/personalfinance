@@ -2,8 +2,9 @@
 
 
 import { useEffect, useMemo, useState } from "react";
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
+import { PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
@@ -342,7 +343,7 @@ export default function AccountsClient({
       {balanceData.length > 0 && (
         <div className="card p-4">
           <p className="text-sm text-gray-500 mb-2">{msg("budget.accountsClient.repartition_du_solde_actuel")}</p>
-          <ResponsiveContainer width="100%" height={240}>
+          <LazyChart width="100%" height={240}>
             <PieChart>
               <Pie data={balanceData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
                 {balanceData.map((_, i) => <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />)}
@@ -350,7 +351,7 @@ export default function AccountsClient({
               <Tooltip content={<MoneyTooltip />} />
               <Legend />
             </PieChart>
-          </ResponsiveContainer>
+          </LazyChart>
         </div>
       )}
     </div>

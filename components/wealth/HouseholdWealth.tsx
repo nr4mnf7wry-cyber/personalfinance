@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Amount from "@/components/ui/Amount";
+import { getJson } from "@/lib/api";
 import { holdings, investedCapital, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/finance/metrics";
 import { currenciesOf, Rates } from "@/lib/fx/rates";
 import { useRates } from "@/lib/hooks/useRates";
@@ -31,8 +32,7 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/household/shared-data")
-      .then((r) => r.json())
+    getJson("/api/household/shared-data", { members: [] })
       .then((d) => { setMembers(d.members ?? []); setLoading(false); });
   }, []);
 

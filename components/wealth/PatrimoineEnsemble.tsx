@@ -3,8 +3,9 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
+import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
 import { PrimaryKpi } from "@/components/ui/Kpi";
@@ -193,7 +194,7 @@ export default function PatrimoineEnsemble() {
               summary={`${evolution.length - missingMonths.length} mois avec solde sur ${evolution.length}. Un mois sans solde saisi est un trou, pas un zéro.`}
               table={{ columns: [{ label: msg("wealth.patrimoineEnsemble.mois") }, { label: msg("wealth.patrimoineEnsemble.liquidites"), numeric: true }, { label: `Investissements (${basisNote})`, numeric: true }, { label: msg("wealth.patrimoineEnsemble.total"), numeric: true }],
                 rows: evolution.map((w) => [w.label, w.Liquidités, w.Investissements, w.Liquidités == null ? null : w.Liquidités + (w.Investissements ?? 0)]) }}>
-            <ResponsiveContainer width="100%" height={280}>
+            <LazyChart width="100%" height={280}>
               <AreaChart data={evolution}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
                 <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: AXIS_LINE }} minTickGap={16} />
@@ -203,7 +204,7 @@ export default function PatrimoineEnsemble() {
                 <Area type="linear" dataKey="Liquidités" stackId="1" stroke={VIZ[0]} fill={VIZ[0]} fillOpacity={0.18} strokeWidth={1.5} />
                 <Area type="linear" dataKey="Investissements" stackId="1" stroke={VIZ[1]} fill={VIZ[1]} fillOpacity={0.22} strokeWidth={1.5} />
               </AreaChart>
-            </ResponsiveContainer>
+            </LazyChart>
             {missingMonths.length > 0 && (
               <p className="text-caption text-muted mt-2">Solde manquant : {missingMonths.map((m) => m.label).join(", ")} · <Link href={`/input?periode=${missingMonths[0].year}-${String(missingMonths[0].month).padStart(2, "0")}`} className="text-accent-strong hover:underline">{msg("wealth.patrimoineEnsemble.completer_la_saisie")}</Link></p>
             )}

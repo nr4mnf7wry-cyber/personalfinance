@@ -7,7 +7,8 @@ import { PageSkeleton, EmptyState } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { buildMonthlyReview, isMonthComplete, MonthlyReviewContent } from "@/lib/finance/monthlyReview";
 import { formatDate } from "@/lib/format";
-import { reviewInputFor } from "@/lib/hooks/useInsightsAndReview";
+import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
+import { reviewGoals, reviewInputFor } from "@/lib/hooks/useInsightsAndReview";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/dashboard";
@@ -17,6 +18,7 @@ type Row = { id: string; year: number; month: number; version: number; content: 
 
 export default function ReviewsClient() {
   const s = useWealthSnapshot();
+  const gd = useGoalsDataFrom(s);
   const { prefs, ready } = usePreferences();
   const [list, setList] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -32,8 +34,7 @@ export default function ReviewsClient() {
   async function regenerate(r: Row) {
     const t = s.monthTotals.find((m: any) => m.year === r.year && m.month === r.month);
     if (!isMonthComplete(t, r.year, r.month, new Date())) { setNotice("Mois incomplet : impossible de régénérer."); return; }
-    const goals = await fetch("/api/goals").then((x) => (x.ok ? x.json() : [])).catch(() => []);
-    const content = buildMonthlyReview(reviewInputFor(s, prefs, goals, r.year, r.month, new Date()));
+    const content = buildMonthlyReview(reviewInputFor(s, prefs, reviewGoals(gd.plans), r.year, r.month, new Date()));
     const res = await sendJson("/api/reviews", "POST", { year: r.year, month: r.month, content, replace: true });
     setNotice(res.ok ? "Revue recalculée avec les données actuelles (nouvelle version)." : "Échec du recalcul.");
     load();

@@ -2,8 +2,9 @@
 
 
 import { useEffect, useMemo, useState } from "react";
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
@@ -132,7 +133,7 @@ export default function DashboardSimulator() {
 
       <div className="card p-4">
         <p className="text-sm text-gray-500 mb-2">Trajectoire projetée sur {years} ans</p>
-        <ResponsiveContainer width="100%" height={320}>
+        <LazyChart width="100%" height={320}>
           <LineChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
             <XAxis dataKey="label" tick={AXIS_TICK} interval={Math.max(Math.floor(chartData.length / 8), 0)} />
@@ -143,7 +144,7 @@ export default function DashboardSimulator() {
             <Line type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
             <Line type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
           </LineChart>
-        </ResponsiveContainer>
+        </LazyChart>
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import { ACQUISITION_TYPES, ACQ_LABEL, ACQ_HELP, EMPLOYER_ACQ, RECEIVED_ACQ, asA
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Instrument } from "@/lib/hooks/useInvestmentData";
 import type { EmployerPlan } from "@/lib/hooks/usePreferences";
+import { useProgressive, MoreRows } from "@/lib/hooks/useProgressive";
 import { msg } from "@/lib/i18n/investments";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
@@ -121,6 +122,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   }
 
   const sorted = [...transactions].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const prog = useProgressive(sorted, 60);
   const nameOf = (t: any) => instruments.find((i) => i.id === t.instrumentId)?.name ?? t.label ?? t.ticker;
   const askOrigin = isBuy && !isInsurance && !f.acquisitionType;
   const discount = employerLot && f.fmv !== "" && f.unitPrice !== "" ? (Number(f.fmv) - Number(f.unitPrice)) * (Number(f.quantity) || 0) : null;
@@ -222,7 +224,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
       {sorted.length === 0 ? <EmptyState title={msg("investments.transactionsPanel.aucune_transaction")} /> : (
         <ul className="card divide-y divide-line">
-          {sorted.map((t) => {
+          {prog.visible.map((t) => {
             const costs = (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
             const a = asAcq(t.acquisitionType);
             const isFuture = String(t.date).slice(0, 10) > today();
@@ -245,6 +247,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
               </li>
             );
           })}
+          <MoreRows p={prog} as="li" />
         </ul>
       )}
     </div>

@@ -5,12 +5,15 @@
 // (journal « ce qui a changé »). Le profil est enregistré automatiquement (chiffré côté serveur).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorOf, getJson, sendJson } from "@/lib/api";
+import { useDebounced } from "@/lib/hooks/useDebounced";
+import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { buildAppData, withLinkedData, budgetNetIncome } from "@/lib/tax/appData";
 import { computeTax, diffResults, summarize, hashInputs } from "@/lib/tax/engine";
 import type { InterestLine } from "@/lib/tax/investments";
 import { findOpportunities, rankOpportunities } from "@/lib/tax/opportunities";
 import { emptyProfile, type TaxProfile } from "@/lib/tax/profile";
+import { profileFromSalary } from "@/lib/tax/salary";
 
 type Change = { label: string; before: number | null; after: number | null; delta: number };
 export type SaveState = "idle" | "saving" | "saved" | "error" | "nokey";
@@ -67,7 +70,27 @@ export function useTaxSheet(year: number) {
     }, 700);
   }, [encryption, year]);
 
-  const linked = useMemo(() => (profile && app ? withLinkedData(profile, app) : null), [profile, app]);
+  // Recalcul 400 ms après la dernière frappe (le champ, lui, suit chaque frappe ; l'enregistrement a son propre délai).
+  // Le premier profil est pris tout de suite : pas d'attente au chargement.
+  const debounced = useDebounced(profile, 400);
+  const calcProfile = debounced ?? profile;
+  const calculating = profile !== calcProfile;
+  // Salaire mensuel (Saisie / fiches de paie) : complète les champs salariés VIDES du profil, jamais ceux que vous avez saisis
+  const salary = useSalaryLedger(year);
+  const linked = useMemo(() => {
+    if (!calcProfile || !app) return null;
+    const out = withLinkedData(calcProfile, app);
+    if (salary.ledger) out.profile.persons.forEach((pp, i) => {
+      const e = pp.employee; if (!e) return;
+      const s = profileFromSalary(salary.ledger!.lines, params, year, i); if (!s) return;
+      if (e.grossTaxable == null && s.grossTaxable != null) {
+        e.grossTaxable = s.grossTaxable; e.monthsCovered = s.monthsCovered; out.linked.add(`p${i}.gross`);
+        if (e.socialContrib == null && s.socialContrib != null) { e.socialContrib = s.socialContrib; out.linked.add(`p${i}.ssc`); }
+        if (e.withholding == null && s.withholding != null) { e.withholding = s.withholding; out.linked.add(`p${i}.withholding`); }
+      }
+    });
+    return out;
+  }, [calcProfile, app, salary.ledger, params, year]);
   const result = useMemo(() => (linked && app ? computeTax(linked.profile, params, year, app) : null), [linked, app, params, year]);
   const opportunities = useMemo(() => (linked && app && result ? rankOpportunities(findOpportunities(linked.profile, params, year, app, result), oppStates) : []), [linked, app, result, params, year, oppStates]);
 
@@ -90,7 +113,7 @@ export function useTaxSheet(year: number) {
 
   return {
     snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error,
-    profile, setProfile, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
+    profile, setProfile, calculating, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
     save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: s.refresh,
   };
 }

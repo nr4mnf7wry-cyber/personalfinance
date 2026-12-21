@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const BlurContext = createContext<{ blurred: boolean; toggle: () => void }>({
   blurred: false,
@@ -32,10 +32,10 @@ export function BlurProvider({ children }: { children: React.ReactNode }) {
     reflect(n);
     return n;
   }), []);
+  const value = useMemo(() => ({ blurred, toggle }), [blurred, toggle]);
   return (
-    <BlurContext.Provider value={{ blurred, toggle }}>
-      <div className={blurred ? "blur-numbers" : ""}>{children}</div>
-    </BlurContext.Provider>
+    // Une seule classe, sur <html> (voir ci-dessus) : pas de seconde enveloppe à recalculer à chaque bascule
+    <BlurContext.Provider value={value}>{children}</BlurContext.Provider>
   );
 }
 

@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import ExcelImport from "@/components/budget/ExcelImport";
 import { Note } from "@/components/help/Help";
+import SalaryInline from "@/components/tax/SalaryInline";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
@@ -14,7 +15,10 @@ import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { formatDate, num } from "@/lib/format";
 import { loadRate, toRates, rateOf } from "@/lib/fx/rates";
 import { usePeriod } from "@/lib/hooks/usePeriod";
+import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { msg } from "@/lib/i18n/budget";
+import type { TaxParam } from "@/lib/tax/params";
+import { salaryPersonOf } from "@/lib/tax/salary";
 
 type Category = {
   id: string;
@@ -41,9 +45,15 @@ export default function InputClient() {
   const { year, month, setPeriod } = usePeriod();
   const [detailed, setDetailed] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [catsLoaded, setCatsLoaded] = useState(false); // évite d'afficher « aucune catégorie » avant la réponse
   // undefined = aucune valeur saisie (différent de 0 €)
   const [amounts, setAmounts] = useState<Record<string, number | undefined>>({});
   const [tags, setTags] = useState<Record<string, string[]>>({});
+  // Projet lié par ligne (tag « Projet ») : { projectId, lineId }
+  const [projects, setProjects] = useState<Record<string, { projectId: string; lineId: string | null } | null>>({});
+  const [goalList, setGoalList] = useState<{ id: string; name: string; type: string; status: string; archived: boolean; lines: { id: string; name: string }[] }[]>([]);
+  const salary = useSalaryLedger(year);
+  const [taxParams, setTaxParams] = useState<TaxParam[]>([]);
   const [startBalance, setStartBalance] = useState<number | "">("");
   const [endBalance, setEndBalance] = useState<number | "">("");
   const [investTicker, setInvestTicker] = useState("");
@@ -62,7 +72,9 @@ export default function InputClient() {
   const [investedDetail, setInvestedDetail] = useState<{ label: string; amount: number }[]>([]);
 
   function refetchCategories() {
-    getJson("/api/categories").then(setCategories);
+    getJson("/api/categories").then(setCategories).finally(() => setCatsLoaded(true));
+    getJson("/api/goals", []).then(setGoalList).catch(() => {});
+    getJson("/api/tax-parameters", []).then(setTaxParams).catch(() => {});
   }
 
   useEffect(() => {
@@ -93,12 +105,14 @@ export default function InputClient() {
       if (cancelled) return;
       const map: Record<string, number | undefined> = {};
       const tagMap: Record<string, string[]> = {};
+      const projMap: Record<string, { projectId: string; lineId: string | null } | null> = {};
       for (const c of categories) {
         const own = currentData.find((e) => e.category === c.name && e.group === c.group && !e.subCategory);
         if (own) {
           // le mois sélectionné a déjà été saisi -> on affiche SES propres valeurs
           map[c.id] = own.amount;
           tagMap[c.id] = own.tags ?? [];
+          projMap[c.id] = own.projectId ? { projectId: own.projectId, lineId: own.projectLineId ?? null } : null;
         } else if (c.group === "fixes") {
           // nouveau mois : seules les dépenses fixes se pré-remplissent (elles ne changent pas).
           // S'il n'y a encore aucun historique (ex: dette tout juste créée), on part du
@@ -114,6 +128,7 @@ export default function InputClient() {
       }
       setAmounts(map);
       setTags(tagMap);
+      setProjects(projMap);
 
       // Revenus du mois précédent, pour le contrôle mensuel plus bas
       setPrevMonthRevenus(prevData.filter((e: any) => e.group === "revenus").reduce((s: number, e: any) => s + e.amount, 0));
@@ -207,6 +222,7 @@ export default function InputClient() {
       subCategory: null,
       amount: c.isAdjustment ? adjustmentAmount : amounts[c.id] === undefined ? null : Math.round((amounts[c.id] as number) * 100) / 100,
       tags: tags[c.id] ?? [],
+      projectId: projects[c.id]?.projectId ?? null, projectLineId: projects[c.id]?.lineId ?? null,
       ...(c.isInvestment && investTicker && investQty && investPrice
         ? { investment: { ticker: investTicker, quantity: Number(investQty), unitPrice: Number(investPrice), currency: investCurrency } }
         : {}),
@@ -236,7 +252,7 @@ export default function InputClient() {
     const t = setTimeout(() => { saveNow(); }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amounts, tags, startBalance, endBalance, investTicker, investQty, investPrice, investCurrency, adjustmentAmount, ready]);
+  }, [amounts, tags, projects, startBalance, endBalance, investTicker, investQty, investPrice, investCurrency, adjustmentAmount, ready]);
 
   async function handleAddCategory(group: Group) {
     const name = newCatName[group].trim();
@@ -386,11 +402,12 @@ export default function InputClient() {
             )}
           </section>
 
-          {categories.length === 0 && (
+          {!catsLoaded && <div className="card h-[420px] animate-pulse" aria-busy="true" aria-label="Chargement des catégories" />}
+          {catsLoaded && categories.length === 0 && (
             <EmptyState title={msg("budget.inputClient.aucune_categorie_pour_l")} hint={msg("budget.inputClient.ajoutez_vos_revenus_et")} />
           )}
 
-          {!detailed ? (
+          {!catsLoaded ? null : !detailed ? (
             <section className="card divide-y divide-line" aria-label={msg("budget.inputClient.totaux_du_mois")}>
               {DETAILED_GROUPS.map((g) => (
                 <div key={g} className="flex justify-between px-5 py-3 text-sm">
@@ -412,7 +429,7 @@ export default function InputClient() {
                     {cats.map((c) => {
                       const empty = !c.isAdjustment && amounts[c.id] === undefined;
                       return (
-                        <div key={c.id} className="relative px-4 py-2 flex items-center gap-3 hover:bg-gray-50/60">
+                        <Fragment key={c.id}><div className="relative px-4 py-2 flex items-center gap-3 hover:bg-gray-50/60">
                           <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${empty ? "bg-gray-300" : "bg-accent-strong"}`} />
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <input
@@ -422,6 +439,7 @@ export default function InputClient() {
                               className="min-w-0 flex-1 text-sm text-ink bg-transparent border border-transparent hover:border-gray-200 rounded px-1 py-0.5 focus:border-gray-300 focus:outline-none truncate"
                             />
                             {c.isAdjustment && <span className="text-xs bg-cream text-accent-strong rounded px-1.5 py-0.5 shrink-0">{msg("budget.inputClient.auto")}</span>}
+                            {projects[c.id] && <span className="text-xs bg-cream text-accent-strong rounded px-1.5 py-0.5 shrink-0 truncate max-w-[9rem]" title="Dépense liée à un projet">{goalList.find((x) => x.id === projects[c.id]!.projectId)?.name ?? "Projet"}</span>}
                           </div>
 
                           {(g === "fixes" || g === "variables") && (
@@ -470,6 +488,18 @@ export default function InputClient() {
                                   <button onClick={() => { handleToggleFlag(c, "isAdjustment"); setMenuOpenId(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center justify-between">
                                     Ajustement automatique {c.isAdjustment && <span className="text-accent-strong">✓</span>}
                                   </button>
+                                  <div className="px-4 py-2 border-t border-line">
+                                    <label className="text-xs text-muted block mb-1" htmlFor={`proj-${c.id}`}>Projet</label>
+                                    <select id={`proj-${c.id}`} value={projects[c.id] ? `${projects[c.id]!.projectId}|${projects[c.id]!.lineId ?? ""}` : ""}
+                                      onChange={(e) => { const [pid, lid] = e.target.value.split("|"); setProjects((p) => ({ ...p, [c.id]: pid ? { projectId: pid, lineId: lid || null } : null })); }}
+                                      className="w-full text-sm border border-gray-300 rounded px-2 py-1.5">
+                                      <option value="">Aucun</option>
+                                      {goalList.filter((x) => x.type === "project" && !x.archived && x.status !== "closed").map((x) => [
+                                        <option key={x.id} value={`${x.id}|`}>{x.name}</option>,
+                                        ...x.lines.map((l) => <option key={l.id} value={`${x.id}|${l.id}`}>{x.name} › {l.name}</option>),
+                                      ])}
+                                    </select>
+                                  </div>
                                   <div className="px-4 py-2 border-t border-line sm:hidden">
                                     <label className="text-xs text-muted block mb-1">{msg("budget.inputClient.tags")}</label>
                                     <input value={(tags[c.id] ?? []).join(", ")}
@@ -503,6 +533,11 @@ export default function InputClient() {
                             </div>
                           )}
                         </div>
+                        {g === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && (
+                          <div className="px-4 pb-2 -mt-1"><SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={year} month={month}
+                            person={salaryPersonOf(salary.ledger, c.name)!} net={amounts[c.id] ?? null} params={taxParams} label={c.name} /></div>
+                        )}
+                        </Fragment>
                       );
                     })}
 
@@ -562,7 +597,7 @@ export default function InputClient() {
                 </details>
               )}
               <p className={`mt-3 font-medium ${controlOk ? "text-positive" : "text-warning"}`}>
-                {controlOk ? "✓ Le solde saisi correspond au solde attendu." : `Écart de ${ecart > 0 ? "+" : ""}${num(ecart, 2)} € entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}
+                {controlOk ? "✓ Le solde saisi correspond au solde attendu." : <>Écart de <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span>{` entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}</>}
               </p>
             </section>
           )}
@@ -593,7 +628,7 @@ export default function InputClient() {
             <div className="mt-5 pt-4 border-t border-line text-sm">
               {hasBalances ? (
                 <p className={controlOk ? "text-positive" : "text-warning"}>
-                  {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
+                  {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
                 </p>
               ) : (
                 <p className="text-small text-muted">{msg("budget.inputClient.renseignez_les_deux_soldes")}</p>

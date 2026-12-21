@@ -6,8 +6,9 @@
 // comparaison année par année. Déplacé de Patrimoine (qui ne montre plus que le stock)
 // vers Budget → Analyse.
 import { useMemo, useState } from "react";
-import { ResponsiveContainer, ComposedChart, Bar, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ReferenceLine, ReferenceDot } from "recharts";
+import { ComposedChart, Bar, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ReferenceLine, ReferenceDot } from "recharts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
 import { displayCategory } from "@/lib/budget/categoryNames";
@@ -94,7 +95,7 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
           summary={`${cashflowSeries.filter((c) => c.Revenus != null).length} mois saisis sur ${cashflowSeries.length} ; solde net négatif ${cashflowSeries.filter((c) => (c.Net ?? 0) < 0).length} mois. Mois non saisis : trous.${outliers.length ? ` Valeur exceptionnelle : ${outliers.map((o) => o.cause).join(", ")}.` : ""}`}
           table={{ columns: [{ label: msg("budget.patrimoineEnsemble.mois") }, { label: msg("budget.taxSheet.revenus"), numeric: true }, { label: msg("budget.dashboardAnalyse.depenses"), numeric: true }, { label: msg("budget.dashboardAnalyse.solde_net"), numeric: true }],
             rows: cashflowSeries.map((c) => [c.label + (c.status ? ` (${c.status.toLowerCase()})` : ""), c.Revenus, c.Dépenses, c.Net]) }}>
-        <ResponsiveContainer width="100%" height={260}>
+        <LazyChart width="100%" height={260}>
           <ComposedChart data={cashflowSeries} barGap={1}>
             <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
             <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={8} />
@@ -110,7 +111,7 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
                 label={{ value: `${clipped ? "↑ " : ""}${o.cause}`, position: "top", fontSize: 11, fill: AXIS_TEXT }} />
             ))}
           </ComposedChart>
-        </ResponsiveContainer>
+        </LazyChart>
         {outliers.length > 0 && (
           <label className="mt-2 flex items-center gap-2 text-caption text-muted">
             <input type="checkbox" checked={clip} onChange={(e) => setClip(e.target.checked)} />

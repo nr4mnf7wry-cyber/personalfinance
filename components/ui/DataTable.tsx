@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { useMemo, useState } from "react";
+import { useProgressive, MoreRows } from "@/lib/hooks/useProgressive";
 
 // Tableau de données standard :
 //  - tri par colonne (aria-sort), en-tête collant, nombres alignés à droite en chiffres tabulaires ;
@@ -36,6 +37,8 @@ export default function DataTable<T>({ rows, columns, rowKey, caption, total, de
       return (typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "fr")) * dir;
     });
   }, [rows, columns, sort]);
+  const desk = useProgressive(sorted, 80);
+  const mob = useProgressive(sorted, 40);
 
   const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "desc" }));
   if (!rows.length) return <p className="text-small text-muted py-6 text-center border-y border-line">{empty}</p>;
@@ -65,13 +68,14 @@ export default function DataTable<T>({ rows, columns, rowKey, caption, total, de
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {sorted.map((r) => (
+            {desk.visible.map((r) => (
               <tr key={rowKey(r)} className="hover:bg-gray-50">
                 {columns.map((c) => (
                   <td key={c.key} className={clsx("py-2.5 px-3 first:pl-0 last:pr-0", c.numeric && "text-right tabular-nums whitespace-nowrap")}>{c.render(r)}</td>
                 ))}
               </tr>
             ))}
+            <MoreRows p={desk} as="tr" />
           </tbody>
           {total && (
             <tfoot>
@@ -89,7 +93,7 @@ export default function DataTable<T>({ rows, columns, rowKey, caption, total, de
 
       {/* Mobile : fiches */}
       <ul className="md:hidden divide-y divide-line border-y border-line" aria-label={caption}>
-        {sorted.map((r) => (
+        {mob.visible.map((r) => (
           <li key={rowKey(r)} className="py-3">
             <div className="font-medium text-ink">{primary.render(r)}</div>
             <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1">
@@ -112,6 +116,7 @@ export default function DataTable<T>({ rows, columns, rowKey, caption, total, de
             </dl>
           </li>
         )}
+        <MoreRows p={mob} as="li" />
       </ul>
     </>
   );

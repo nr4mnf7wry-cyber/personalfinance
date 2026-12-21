@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import LazyChart from "@/components/charts/LazyChart";
 import { PageSkeleton } from "@/components/ui/States";
 import { formatDate } from "@/lib/format";
 import { msg } from "@/lib/i18n/settings";
@@ -114,7 +115,7 @@ export default function AdminDashboard() {
         <div className="grid md:grid-cols-2 gap-4">
           <div className="card p-4">
             <p className="text-sm text-gray-500 mb-2">Distribution du taux d'épargne ({stats.financialStats.sampleSize} utilisateurs)</p>
-            <ResponsiveContainer width="100%" height={200}>
+            <LazyChart width="100%" height={200}>
               <BarChart data={stats.financialStats.savingsRateDistribution}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
                 <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -122,11 +123,11 @@ export default function AdminDashboard() {
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
                 <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+            </LazyChart>
           </div>
           <div className="card p-4">
             <p className="text-sm text-gray-500 mb-2">{msg("settings.adminDashboard.distribution_du_patrimoine_net")}</p>
-            <ResponsiveContainer width="100%" height={200}>
+            <LazyChart width="100%" height={200}>
               <BarChart data={stats.financialStats.netWorthDistribution}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
                 <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -134,7 +135,7 @@ export default function AdminDashboard() {
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
                 <Bar dataKey="count" fill={SLATE} radius={[4, 4, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+            </LazyChart>
             <p className="text-xs text-gray-400 mt-1">{msg("settings.adminDashboard.cout_d_achat_pas")}</p>
           </div>
         </div>
@@ -146,7 +147,7 @@ export default function AdminDashboard() {
 
       <div className="card p-4">
         <p className="text-sm text-gray-500 mb-2">{msg("settings.adminDashboard.inscriptions_par_mois_12")}</p>
-        <ResponsiveContainer width="100%" height={220}>
+        <LazyChart width="100%" height={220}>
           <BarChart data={stats.signupsByMonth}>
             <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
             <XAxis dataKey="label" tick={AXIS_TICK} />
@@ -154,7 +155,7 @@ export default function AdminDashboard() {
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
           </BarChart>
-        </ResponsiveContainer>
+        </LazyChart>
       </div>
 
       <div className="card overflow-x-auto">
