@@ -65,7 +65,7 @@ describe("revue mensuelle", () => {
     const all = r.sections.flatMap((s) => s.lines);
     expect(all.every((l) => l.trace.length > 0)).toBe(true);
     expect(all.find((l) => l.text.startsWith("Dépenses"))!.text).toContain("+200");
-    expect(all.find((l) => l.text.startsWith("Budget"))!.tone).toBe("negative");
+    expect(all.find((l) => l.text.startsWith("Limites indicatives"))!.tone).toBe("negative");
     expect(all.find((l) => l.text.startsWith("Dont épargne"))!.text).toContain("+100"); // effet de marché = 400 − 300
     expect(r.sections.find((s) => s.title === "Plus grands écarts")!.lines).toHaveLength(1);
     expect(r.sections.find((s) => s.title === "Fiscalité")).toBeTruthy();

@@ -52,3 +52,11 @@ seule différence : le vrai signe moins (−) remplace le tiret (-) sur le monta
 Objectif de −60 % atteint sur Paramètres fiscaux (−59 %), approché sur Actions employeur et Fiscalité (−51 %).
 Sur les pages riches en données, le texte restant est surtout fait de libellés de colonnes, d'axes et de légendes
 (obligatoires) et de libellés de formulaire.
+
+## Livraison Flux / objectifs / salaire / performance (22/12/2026)
+
+- Tests : 165 → 188 (flux et objectifs 14, salaire 8, mesure des moteurs 1) — tous verts ; `tsc` sans erreur ; ESLint : 0 erreur, 6 avertissements existants.
+- Montants identiques avant/après sur 16 pages (comparaison automatique du texte des pages).
+- Mobile 320 / 375 / 430 px : aucun débordement horizontal sur Flux, Objectifs (liste, détail, assistant), Fiscalité › Salaire, Saisie, Vue d'ensemble.
+- Confidentialité : montants des nouvelles vues floutés (y compris les textes des signaux et l'écart de contrôle de la Saisie).
+- Performance : voir docs/performance.md.

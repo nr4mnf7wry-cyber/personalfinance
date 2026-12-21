@@ -29,3 +29,11 @@
 - Répartition fédéral / régional non recalculée.
 - Frais forfaitaires des dirigeants d'entreprise et plafond des frais sur loyers professionnels non appliqués.
 - Plafond de l'épargne à long terme lié au revenu professionnel non appliqué.
+
+## Salaire mensuel et précompte (22/12/2026)
+
+- Tests : `tests/salary.test.ts` (ONSS 4 000 × 13,07 % = 522,80 ; précompte déduit 4 000 − 522,80 − 2 600 = 877,20 ;
+  barème de TEST pour la formule-clé — calcul à la main en commentaire ; aucune valeur réelle de l'annexe III n'est supposée).
+- Paramètres `pp.*` et `csss.monthly.single` : créés **sans valeur** (prisma/data/04_withholding_parameters.sql,
+  `ON CONFLICT DO NOTHING` : vos saisies ne sont jamais écrasées). Source à utiliser : annexe III AR/CIR 92 publiée au Moniteur belge
+  (modifiée en 2026 au 1er janvier, au 1er août et au 1er novembre) ; l'article Securex cité indique seulement l'existence de ces mises à jour.

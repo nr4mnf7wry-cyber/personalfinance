@@ -44,6 +44,8 @@ model User {
   household         Household?        @relation(fields: [householdId], references: [id])
   sharingSettings   SharingSetting[]
   createdInvites    HouseholdInvite[]
+  monthFlows     MonthFlow[]
+  salaryLedgers  SalaryLedger[]
 }
 
 // Un foyer regroupe plusieurs comptes (ex: un couple) sans fusionner leurs données
@@ -107,8 +109,13 @@ model Category {
   // mensualité connue doit apparaître pré-remplie dès la première saisie.
   defaultAmount Float?
 
-  // Budget mensuel prévu pour cette catégorie (page Budget) — optionnel
+  // Budget mensuel prévu pour cette catégorie (ancienne page Budget) — conservé tel quel, plus lu par Flux
   monthlyBudget Float?
+  // Flux : limite indicative (catégories variables uniquement, désactivée par défaut)
+  softLimit      Float?
+  softLimitOn    Boolean @default(false)
+  // Budget d'une catégorie fixe archivé lors de la migration vers Flux (récupérable)
+  archivedBudget Float?
 
   // Catégorie spéciale "Investissement" : son montant génère/complète une Transaction
   isInvestment Boolean @default(false)
@@ -160,6 +167,9 @@ model MonthEntry {
   // Tags libres, transversaux (ex: "vacances", "cadeaux") — indépendants du groupe et
   // de la catégorie, pour analyser une dépense exceptionnelle qui traverse plusieurs postes
   tags         String[] @default([])
+  // Projet lié (tag « Projet » de la saisie) et ligne de sous-budget éventuelle
+  projectId     String?
+  projectLineId String?
 
   // si la ligne "Investissement" génère une transaction liée
   transactionId String?  @unique
@@ -333,12 +343,85 @@ model Goal {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   name         String
-  targetAmount Float
+  targetAmount Float     // cible fixe (ou dernière cible calculée, voir targetMode)
   targetDate   DateTime?
+
+  // Moteur d'objectifs (ajouts — un objectif existant devient un « Projet » à cible fixe)
+  type          String    @default("project") // project | reserve | wealth | debt
+  targetMode    String    @default("fixed")   // fixed | calculated (réserve = N mois de charges fixes ; dette = solde restant)
+  reserveMonths Float?
+  period        String?   // libellé libre de la période visée (ex. « Été 2027 »)
+  priority      Int       @default(3)         // 1 = la plus haute
+  fundingSource String?   // compte | investissements | epargne-pension | reste-libre
+  currentMode   String    @default("auto")    // auto | manual
+  currentAmount Float?    // montant actuel saisi (mode manuel)
+  monthlyPlanned Float?   // versement mensuel prévu
+  expectedReturnPct Float? // objectifs d'investissement uniquement
+  status        String    @default("preparation") // preparation | funding | spending | closed
+  linkedCategory String?  // catégorie de dépenses liée automatiquement (ex. « Mariage »)
+  debtId        String?
+  closedAt      DateTime?
+  closingSummary Json?    // prévu vs réel figé à la clôture
+  archived      Boolean   @default(false)
+  lines         GoalLine[]
+  contributions GoalContribution[]
 
   createdAt    DateTime @default(now())
 
   @@index([userId])
+}
+
+// Sous-budget d'un projet (ex. Mariage → Salle, Traiteur, Photographe)
+model GoalLine {
+  id       String  @id @default(cuid())
+  goalId   String
+  goal     Goal    @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  name     String
+  budget   Float?
+  order    Int     @default(0)
+
+  @@index([goalId])
+}
+
+// Montant mis de côté pour un objectif (plan mensuel, répartition du reste libre, ajout manuel)
+model GoalContribution {
+  id        String   @id @default(cuid())
+  goalId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  year      Int
+  month     Int
+  amount    Float
+  source    String   // plan | distribution | manual
+  createdAt DateTime @default(now())
+
+  @@index([goalId, year, month])
+}
+
+// Mois du flux : charges fixes confirmées et répartition du reste libre
+model MonthFlow {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year           Int
+  month          Int
+  fixedConfirmed Float?    // charges fixes prévues, confirmées ou corrigées par vous
+  distributedAt  DateTime?
+  distribution   Json?     // [{ goalId | "account", amount }]
+
+  @@unique([userId, year, month])
+}
+
+// Salaire mois par mois (brut, net, fiche de paie) et liens catégorie → fiscalité.
+// Document entièrement chiffré, strictement personnel (jamais partagé avec le foyer).
+model SalaryLedger {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeYear Int
+  dataEnc    String
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, incomeYear])
 }
 
 // Tentatives de connexion échouées (limitation anti force brute) — purgées après 24 h
