@@ -27,6 +27,8 @@ const schema = z.object({
   ratioThresholds: z.record(z.string().max(40), z.object({ good: z.number().min(0).max(1000), warning: z.number().min(0).max(1000) })).optional(),
   nonRecurring: z.array(z.string().max(120)).max(200).optional(),
   categoryCleanupDismissed: z.boolean().optional(),
+  dismissedProjectSuggestions: z.array(z.string().max(120)).max(100).optional(),
+  goalAllocationMode: z.enum(["priority", "fixed"]).optional(),
 }).strict();
 
 export async function GET() {

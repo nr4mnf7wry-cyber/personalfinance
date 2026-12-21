@@ -1,50 +1,51 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { projectTracking } from "@/lib/goals/plan";
+import { goalPatchSchema, goalData } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
-const schema = z.object({
-  name: z.string().min(1).optional(),
-  targetAmount: z.number().optional(),
-  targetDate: z.string().nullable().optional(),
-});
+async function own(userId: string, id: string) {
+  const g = await prisma.goal.findUnique({ where: { id }, include: { lines: true, contributions: true } });
+  return g && g.userId === userId ? g : null;
+}
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const { userId } = auth;
-
-  const existing = await prisma.goal.findUnique({ where: { id: params.id } });
-  if (!existing || existing.userId !== userId) {
-    return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
+  const existing = await own(auth.userId, params.id);
+  if (!existing) return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
+  const parsed = goalPatchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+  const d = parsed.data as Record<string, any>;
+  const data = goalData(d) as any;
+  // Clôture : prévu vs réel figé (mis de côté, dépensé, par ligne), puis archivage
+  if (d.status === "closed" && existing.status !== "closed") {
+    const spending = await prisma.monthEntry.findMany({ where: { userId: auth.userId, projectId: existing.id }, select: { amount: true, projectLineId: true } });
+    const t = projectTracking({ target: existing.targetAmount, contributions: existing.contributions, lines: existing.lines,
+      spending: spending.map((s) => ({ amount: s.amount, lineId: s.projectLineId })) });
+    data.closingSummary = { at: new Date().toISOString(), target: existing.targetAmount, setAside: t.setAside, spent: t.spent, budgetTotal: t.budgetTotal,
+      lines: t.lines.map((l) => ({ name: l.name, budget: l.budget, spent: l.spent })) };
+    data.archived = true;
   }
-
-  const parsed = schema.safeParse(await req.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-  }
-  const d = parsed.data;
-
-  const updated = await prisma.goal.update({
-    where: { id: params.id },
-    data: {
-      ...(d.name !== undefined ? { name: d.name } : {}),
-      ...(d.targetAmount !== undefined ? { targetAmount: d.targetAmount } : {}),
-      ...(d.targetDate !== undefined ? { targetDate: d.targetDate ? new Date(d.targetDate) : null } : {}),
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.goal.update({ where: { id: existing.id }, data });
+    if (d.lines) {
+      const keep = d.lines.filter((l: any) => l.id).map((l: any) => l.id);
+      await tx.goalLine.deleteMany({ where: { goalId: existing.id, id: { notIn: keep } } });
+      for (const [i, l] of d.lines.entries()) {
+        if (l.id && existing.lines.some((x) => x.id === l.id)) await tx.goalLine.update({ where: { id: l.id }, data: { name: l.name, budget: l.budget ?? null, order: i } });
+        else await tx.goalLine.create({ data: { goalId: existing.id, name: l.name, budget: l.budget ?? null, order: i } });
+      }
+    }
   });
-
-  return NextResponse.json(updated);
+  return NextResponse.json(await prisma.goal.findUnique({ where: { id: existing.id }, include: { lines: { orderBy: { order: "asc" } }, contributions: true } }));
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const { userId } = auth;
-
-  const existing = await prisma.goal.findUnique({ where: { id: params.id } });
-  if (!existing || existing.userId !== userId) {
-    return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
-  }
-
-  await prisma.goal.delete({ where: { id: params.id } });
+  const existing = await own(auth.userId, params.id);
+  if (!existing) return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
+  // Les dépenses liées restent dans l'historique (seul le lien est retiré)
+  await prisma.monthEntry.updateMany({ where: { userId: auth.userId, projectId: existing.id }, data: { projectId: null, projectLineId: null } });
+  await prisma.goal.delete({ where: { id: existing.id } });
   return NextResponse.json({ ok: true });
 }

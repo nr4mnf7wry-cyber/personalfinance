@@ -56,6 +56,9 @@ const lineSchema = z.object({
   // null = « aucune valeur saisie » : la ligne du mois est supprimée (différent de 0 €)
   amount: z.number().nullable(),
   tags: z.array(z.string()).optional(),
+  // Projet lié (tag « Projet ») : undefined = inchangé, null = détaché
+  projectId: z.string().nullable().optional(),
+  projectLineId: z.string().nullable().optional(),
   // si présent, alimente/complète une transaction d'investissement
   investment: z
     .object({
@@ -89,6 +92,9 @@ export async function POST(req: Request) {
   // Récupère les flags des catégories de l'utilisateur (isInvestment, isAdjustment)
   const categories = await prisma.category.findMany({ where: { userId } });
   const categoryFlags = new Map(categories.map((c) => [`${c.group}:${c.name}`, c]));
+  // Un projet n'est lié que s'il appartient bien à l'utilisateur
+  const myGoals = new Set((await prisma.goal.findMany({ where: { userId }, select: { id: true } })).map((g) => g.id));
+  const ownProject = (id: string | null | undefined) => (id && myGoals.has(id) ? id : null);
 
   const results = [];
   for (const line of lines) {
@@ -135,7 +141,8 @@ export async function POST(req: Request) {
           subCategory: line.subCategory ?? "",
         },
       },
-      update: { amount, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}) },
+      update: { amount, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}),
+        ...(line.projectId !== undefined ? { projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null } : {}) },
       create: {
         userId,
         year,
@@ -145,6 +152,7 @@ export async function POST(req: Request) {
         subCategory: line.subCategory ?? "",
         amount,
         tags: line.tags ?? [],
+        projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null,
         ...(transactionId ? { transactionId } : {}),
       },
     });

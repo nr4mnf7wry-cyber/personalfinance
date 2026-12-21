@@ -1,11 +1,6 @@
-import AppShell from "@/components/layout/AppShell";
-import ProjeterObjectifs from "@/components/planning/ProjeterObjectifs";
-import { msg } from "@/lib/i18n/app";
+import { redirect } from "next/navigation";
 
+// Les objectifs ont leur propre section (« Projets & objectifs ») : l'ancienne adresse y renvoie.
 export default function ProjeterPage() {
-  return (
-    <AppShell title={msg("app.goalsSection.objectifs")}>
-        <ProjeterObjectifs />
-      </AppShell>
-  );
+  redirect("/objectifs");
 }

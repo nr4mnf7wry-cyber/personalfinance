@@ -1,10 +1,10 @@
-import BudgetClient from "@/components/budget/BudgetClient";
+import FluxClient from "@/components/flux/FluxClient";
 import AppShell from "@/components/layout/AppShell";
 
-export default function BudgetPage() {
+export default function FluxPage() {
   return (
     <AppShell>
-        <BudgetClient />
-      </AppShell>
+      <FluxClient />
+    </AppShell>
   );
 }
