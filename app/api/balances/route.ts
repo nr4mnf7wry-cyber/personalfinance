@@ -33,6 +33,9 @@ const schema = z.object({
   month: z.number().min(1).max(12),
   startBalance: z.number().nullable().optional(),
   endBalance: z.number().nullable().optional(),
+  // Soldes de fin de mois par compte : le solde total (endBalance) devient leur somme
+  accountBalances: z.record(z.string(), z.number().finite()).optional(),
+  confirm: z.boolean().optional(),
 });
 
 // POST /api/balances -> upsert du solde début/fin pour un mois
@@ -44,15 +47,23 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
-  const { year, month, startBalance, endBalance } = parsed.data;
+  const { year, month, startBalance, accountBalances, confirm } = parsed.data;
+  let endBalance = parsed.data.endBalance;
+  if (accountBalances) {
+    const mine = new Set((await prisma.bankAccount.findMany({ where: { userId }, select: { id: true } })).map((a) => a.id));
+    if (Object.keys(accountBalances).some((k) => !mine.has(k))) return NextResponse.json({ error: "Compte introuvable" }, { status: 404 });
+    endBalance = Math.round(Object.values(accountBalances).reduce((a, b) => a + b, 0) * 100) / 100;
+  }
 
   const balance = await prisma.monthBalance.upsert({
     where: { userId_year_month: { userId, year, month } },
     update: {
       ...(startBalance !== undefined ? { startBalance } : {}),
       ...(endBalance !== undefined ? { endBalance } : {}),
+      ...(accountBalances ? { accountBalances } : {}),
+      ...(confirm ? { confirmedAt: new Date() } : {}),
     },
-    create: { userId, year, month, startBalance: startBalance ?? null, endBalance: endBalance ?? null },
+    create: { userId, year, month, startBalance: startBalance ?? null, endBalance: endBalance ?? null, accountBalances: accountBalances ?? undefined, confirmedAt: confirm ? new Date() : null },
   });
 
   return NextResponse.json(balance);

@@ -15,6 +15,7 @@ const schema = z.object({
   softLimit: z.number().min(0).nullable().optional(),
   softLimitOn: z.boolean().optional(),
   archivedBudget: z.number().min(0).nullable().optional(),
+  pillar: z.enum(["essentiel", "plaisir", "culture", "imprevu"]).nullable().optional(),
 });
 
 // PATCH /api/categories/:id -> renommer / changer de groupe / date d'expiration / flags
@@ -49,6 +50,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
         ...(d.softLimit !== undefined ? { softLimit: d.softLimit } : {}),
         ...(d.softLimitOn !== undefined ? { softLimitOn: d.softLimitOn } : {}),
         ...(d.archivedBudget !== undefined ? { archivedBudget: d.archivedBudget } : {}),
+        ...(d.pillar !== undefined ? { pillar: d.pillar } : {}),
       },
     });
 

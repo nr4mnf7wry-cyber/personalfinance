@@ -61,7 +61,7 @@ export default function Nav() {
         <div className="flex items-center gap-2 shrink-0">
           <CommandPaletteTrigger />
           <Link
-            href="/input"
+            href="/input?ajouter=1"
             className={clsx(
               "hidden sm:flex text-sm px-3 py-1.5 min-h-[36px] rounded-lg border font-medium items-center gap-1.5 transition-colors",
               onSaisie ? "bg-accent-strong text-white border-accent" : "border-accent text-accent-strong hover:bg-cream"
@@ -107,10 +107,10 @@ export default function Nav() {
       {/* Mobile : 5 sections + Saisie au centre, dans la zone du pouce */}
       <nav aria-label={msg("layout.nav.sections")} className="bottom-bar sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-line pb-[env(safe-area-inset-bottom)]">
         <ul className="grid grid-cols-6 items-end">
-          {[SECTIONS[0], SECTIONS[1], null, SECTIONS[2], SECTIONS[3], SECTIONS[4]].map((s) => {
+          {[SECTIONS[0], SECTIONS[1], null, SECTIONS[2], SECTIONS[3], SECTIONS[4]].map((s) => { // ordre : Accueil, Flux, +, Patrimoine, Objectifs, Projeter
             if (!s) return (
               <li key="saisie" className="flex justify-center">
-                <Link href="/input" aria-current={onSaisie ? "page" : undefined} aria-label={msg("layout.nav.saisie_du_mois")}
+                <Link href="/input?ajouter=1" aria-current={onSaisie ? "page" : undefined} aria-label="Saisie : ajouter une dépense aujourd'hui"
                   className={clsx("-mt-5 w-12 h-12 min-[360px]:w-14 min-[360px]:h-14 rounded-full flex items-center justify-center shadow-elev-2 ring-4 ring-surface transition-colors",
                     onSaisie ? "bg-ink text-white" : "bg-accent-strong text-white")}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -171,9 +171,10 @@ function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
         <div role="menu" className="absolute right-0 top-full mt-2 z-20 card bg-surface shadow-elev-2 py-1 min-w-[180px]">
           <Link role="menuitem" href="/parametres" className={item} onClick={() => setOpen(false)}>{msg("layout.taxLines.parametres")}</Link>
           <Link role="menuitem" href="/parametres/categories" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.categories")}</Link>
-          <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>{msg("layout.estateClient.foyer")}</Link>
-          <Link role="menuitem" href="/parametres/export" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.export")}</Link>
+          <Link role="menuitem" href="/parametres/charges-fixes" className={item} onClick={() => setOpen(false)}>Charges fixes</Link>
+          <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>Ménage</Link>
           <Link role="menuitem" href="/parametres/fiscalite" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.parametres_fiscaux")}</Link>
+          <Link role="menuitem" href="/parametres/export" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.export")}</Link>
           {isAdmin && <Link role="menuitem" href="/admin" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.admin")}</Link>}
           <div className="my-1 border-t border-[var(--border)]" />
           <button role="menuitem" className={item} onClick={() => signOut({ callbackUrl: "/login" })}>{msg("layout.nav.deconnexion")}</button>

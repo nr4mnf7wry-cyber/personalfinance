@@ -46,6 +46,8 @@ model User {
   createdInvites    HouseholdInvite[]
   monthFlows     MonthFlow[]
   salaryLedgers  SalaryLedger[]
+  dayEntries     DayEntry[]
+  fixedCosts     FixedCost[]
 }
 
 // Un foyer regroupe plusieurs comptes (ex: un couple) sans fusionner leurs données
@@ -116,6 +118,10 @@ model Category {
   softLimitOn    Boolean @default(false)
   // Budget d'une catégorie fixe archivé lors de la migration vers Flux (récupérable)
   archivedBudget Float?
+  // Pilier Kakeibo (variables) : essentiel | plaisir | culture | imprevu ; null = non classé (jamais deviné en silence)
+  pillar         String?
+  // Catégorie archivée : masquée de la saisie, historique conservé (ex. anciennes catégories « Épargne »)
+  archived       Boolean @default(false)
 
   // Catégorie spéciale "Investissement" : son montant génère/complète une Transaction
   isInvestment Boolean @default(false)
@@ -146,6 +152,9 @@ model MonthBalance {
 
   startBalance Float?
   endBalance   Float?
+  // Soldes de fin de mois par compte { accountId: montant } ; endBalance = leur somme quand ils sont saisis
+  accountBalances Json?
+  confirmedAt  DateTime?
 
   @@unique([userId, year, month])
 }
@@ -170,6 +179,9 @@ model MonthEntry {
   // Projet lié (tag « Projet » de la saisie) et ligne de sous-budget éventuelle
   projectId     String?
   projectLineId String?
+  // Part sans date du total du mois (null = tout le montant est sans date : saisie mensuelle classique).
+  // Invariant : amount = (undated ?? amount) + somme des DayEntry de la même catégorie et du même mois.
+  undated       Float?
 
   // si la ligne "Investissement" génère une transaction liée
   transactionId String?  @unique
@@ -407,6 +419,11 @@ model MonthFlow {
   fixedConfirmed Float?    // charges fixes prévues, confirmées ou corrigées par vous
   distributedAt  DateTime?
   distribution   Json?     // [{ goalId | "account", amount }]
+  // Début de mois (Kakeibo) : revenus attendus et objectif d'épargne confirmés ; fin de mois : réflexion facultative
+  expectedIncome Float?
+  savingsGoal    Float?
+  startConfirmedAt DateTime?
+  reflection     Json?     // { wanted, saved, improve }
 
   @@unique([userId, year, month])
 }
@@ -671,4 +688,53 @@ model Beneficiary {
   createdAt     DateTime    @default(now())
 
   @@index([estateAssetId])
+}
+
+// Dépense ou revenu daté (calendrier Saisie / Flux) : sous-ligne d'une catégorie du mois.
+model DayEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        String   // AAAA-MM-JJ
+  year        Int
+  month       Int
+  group       String   // revenus | fixes | variables
+  category    String
+  subCategory String   @default("")
+  amount      Float
+  note        String?
+  projectId     String?
+  projectLineId String?
+  accountId   String?
+  fixedCostId String?  // charge fixe payée (une occurrence)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, year, month])
+  @@index([userId, projectId])
+}
+
+// Charge fixe planifiée (issue de la détection des récurrences, confirmée par vous)
+model FixedCost {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  category    String   // catégorie « fixes » alimentée par les paiements
+  amount      Float
+  dayOfMonth  Int
+  frequency   String   @default("monthly") // monthly | quarterly | yearly
+  startYear   Int
+  startMonth  Int
+  endDate     String?  // AAAA-MM-JJ (ex. fin d'un crédit auto)
+  debtId      String?
+  autoPaid    Boolean  @default(false)  // marquée payée automatiquement une fois la date passée
+  provision   Boolean  @default(false)  // trimestrielle/annuelle : provision mensuelle affichée
+  overrides   Json?    // { "AAAA-MM": { amount?, day?, skip? } } — « pour ce mois seulement »
+  confirmed   Boolean  @default(false)
+  archived    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
 }

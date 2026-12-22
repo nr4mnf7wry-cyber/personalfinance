@@ -12,6 +12,7 @@ export type GoalRow = {
   status: string; linkedCategory: string | null; debtId: string | null; archived: boolean; closingSummary: any; closedAt: string | null; createdAt: string;
   lines: { id: string; name: string; budget: number | null; order: number }[];
   contributions: { id: string; year: number; month: number; amount: number; source: string }[];
+  daySpending?: { year: number; month: number; group: string; category: string; amount: number; projectLineId: string | null }[];
 };
 export type Sources = { liquid: number | null; investments: number | null; pension: number | null; avgFixed: number | null;
   debts: { id: string; amount: number; remaining: number | null; label: string }[] };
@@ -45,7 +46,11 @@ export function resolveGoal(g: GoalRow, s: Sources): { input: GoalInput; current
 }
 
 /** Dépenses d'un projet : lignes de saisie taguées « Projet », plus celles de la catégorie liée (sans autre projet). */
-export function projectSpending(entries: { year: number; month: number; group: string; category: string; amount: number; projectId?: string | null; projectLineId?: string | null }[], g: Pick<GoalRow, "id" | "linkedCategory">) {
-  return entries.filter((e) => e.group !== "revenus" && (e.projectId === g.id || (!e.projectId && g.linkedCategory && e.category === g.linkedCategory)))
-    .map((e) => ({ year: e.year, month: e.month, category: e.category, amount: e.amount, lineId: e.projectId === g.id ? e.projectLineId ?? null : null, auto: e.projectId !== g.id }));
+export function projectSpending(entries: { year: number; month: number; group: string; category: string; amount: number; projectId?: string | null; projectLineId?: string | null }[], g: Pick<GoalRow, "id" | "linkedCategory" | "daySpending">) {
+  const monthly = entries.filter((e) => e.group !== "revenus" && (e.projectId === g.id || (!e.projectId && g.linkedCategory && e.category === g.linkedCategory)));
+  const covered = new Set(monthly.map((e) => `${e.year}-${e.month}|${e.category}`));
+  // lignes datées : comptées seulement si toute la catégorie du mois n'est pas déjà liée (jamais deux fois)
+  const dated = (g.daySpending ?? []).filter((d) => d.group !== "revenus" && !covered.has(`${d.year}-${d.month}|${d.category}`));
+  return [...monthly.map((e) => ({ year: e.year, month: e.month, category: e.category, amount: e.amount, lineId: e.projectId === g.id ? e.projectLineId ?? null : null, auto: e.projectId !== g.id })),
+    ...dated.map((d) => ({ year: d.year, month: d.month, category: d.category, amount: d.amount, lineId: d.projectLineId ?? null, auto: false }))];
 }

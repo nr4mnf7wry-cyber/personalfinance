@@ -1,16 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { priceEurOf } from "@/components/investments/EmployerBlock";
 import { AcqBadge, LotStatusBadge } from "@/components/investments/LotBadges";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { fieldBase, inputClass } from "@/components/ui/Field";
+import Segmented from "@/components/ui/Segmented";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
+import { lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/finance/valuation";
-import { formatDate, formatNumber } from "@/lib/format";
+import { num , formatDate, formatNumber } from "@/lib/format";
 import { rateOf } from "@/lib/fx/rates";
 import type { Instrument } from "@/lib/hooks/useInvestmentData";
 import { msg } from "@/lib/i18n/investments";
@@ -22,21 +25,30 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
   const [lotsOpen, setLotsOpen] = useState<string | null>(null);
   // Une ligne par titre, dépliable en lots (achats et actions reçues restent séparables)
   const allLots = useMemo(() => buildLots(s.transactions, { methods: lotMethods(s.instruments) }).lots, [s.transactions, s.instruments]);
-  const items: HoldingValue[] = s.portfolio.items;
+  const employerIds: Set<string> = s.employer?.instrumentIds ?? new Set();
+  const [origin, setOrigin] = useState<"all" | "bought" | "employer">("all");
+  useEffect(() => { const o = new URLSearchParams(window.location.search).get("origine"); if (o === "employeur") setOrigin("employer"); else if (o === "achetees") setOrigin("bought"); }, []);
+  const allItems: HoldingValue[] = s.portfolio.items;
+  const items = allItems.filter((it) => origin === "all" || (origin === "employer") === employerIds.has(it.key));
+  const pEur = priceEurOf(s);
   const inst = (id: string): Instrument | undefined => s.instruments.find((i: Instrument) => i.id === id);
   const pos = (key: string) => s.positions.find((p: any) => p.key === key);
 
-  if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} hint={msg("investments.positionsPanel.les_positions_apparaissent_apres")} />;
+  if (allItems.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} hint={msg("investments.positionsPanel.les_positions_apparaissent_apres")} />;
 
   return (
     <div className="space-y-6">
+      {employerIds.size > 0 && <Segmented label="Origine" value={origin} onChange={setOrigin}
+        items={[{ id: "all", label: "Toutes" }, { id: "bought", label: "Achetées" }, { id: "employer", label: "Employeur" }] as const} />}
       <ul className="space-y-3 lg:space-y-0 lg:card lg:divide-y lg:divide-line">
         <li className="hidden lg:grid grid-cols-[1.6fr_0.9fr_0.9fr_1.1fr_1fr_1fr] gap-4 px-5 py-2 text-xs text-muted" aria-hidden="true">
           <span>{msg("investments.positionsPanel.instrument")}</span><span className="text-right">{msg("investments.positionsPanel.quantite")}</span><span className="text-right">{msg("investments.patrimoineEnsemble.prix_d_acquisition")}</span><span>{msg("investments.positionsPanel.dernier_prix")}</span><span className="text-right">{msg("investments.positionsPanel.valeur_de_marche")}</span><span className="text-right">{msg("investments.positionsPanel.resultat_latent")}</span>
         </li>
         {items.map((it) => {
           const i = inst(it.key); const p = pos(it.key);
-          const latent = it.valueEur != null && it.costEur != null ? it.valueEur - it.costEur : null;
+          // Actions de l'employeur : plus-value sur l'argent réellement payé (tous lots détenus inclus)
+          const own = employerIds.has(it.key) ? ownMoneyReturn(allLots.filter((l) => l.key === it.key), pEur(it.key), s.rates) : null;
+          const latent = own ? own.gain : it.valueEur != null && it.costEur != null ? it.valueEur - it.costEur : null;
           return (
             <li key={it.key} className="card lg:border-0 lg:shadow-none lg:rounded-none px-4 lg:px-5 py-3">
               <div className="grid grid-cols-2 lg:grid-cols-[1.6fr_0.9fr_0.9fr_1.1fr_1fr_1fr] gap-x-4 gap-y-1.5 items-center text-sm">
@@ -49,7 +61,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
                   </p>
                 </div>
                 <span className="text-muted lg:text-ink lg:text-right tabular-nums">{i?.type === "pension_insurance" ? "—" : formatNumber(p?.quantity, 4)}<span className="lg:hidden">{msg("investments.positionsPanel.parts")}</span></span>
-                <span className="text-right tabular-nums">{it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
+                <span className="text-right tabular-nums">{own ? <><Amount value={own.ownPaid} /><span className="block text-caption text-muted">payé par vous</span></> : it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
                 <span className="col-span-2 lg:col-span-1 text-xs text-muted">
                   {it.price ? <>{formatNumber(it.price.price, 4)} {it.price.currency} · <span title={SOURCE_LABEL[it.price.source] ?? it.price.source}>{SOURCE_LABEL[it.price.source] ?? it.price.source}</span> </> : null}
                   <StatusBadge status={statusFromValuation(it.status, it.price?.source, i?.priceFrequency)} date={it.price?.date} className="ml-0.5" />
@@ -57,9 +69,11 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
                 <span className="text-right font-medium tabular-nums">{it.valueEur != null ? <Amount value={it.valueEur} /> : <span className="text-gray-400 font-normal">{msg("investments.positionsPanel.indisponible")}</span>}</span>
                 <span className={`text-right tabular-nums ${latent == null ? "text-gray-400" : latent >= 0 ? "text-positive" : "text-negative"}`}>
                   {latent == null ? "—" : <>{latent >= 0 ? "+" : "−"}<Amount value={Math.abs(latent)} /></>}
+                  {own && own.pct != null && <span className="block text-caption">{own.pct >= 0 ? "+" : "−"}{num(Math.abs(own.pct * 100), 1)} %</span>}
+                  {own && own.pct == null && own.gain != null && <span className="block text-caption text-muted">Reçu gratuitement</span>}
                 </span>
               </div>
-              <LotsToggle lots={allLots.filter((l) => l.key === it.key)} open={lotsOpen === it.key} onToggle={() => setLotsOpen(lotsOpen === it.key ? null : it.key)} price={it.price} rates={s.rates} />
+              <LotsToggle lots={allLots.filter((l) => l.key === it.key)} open={lotsOpen === it.key} onToggle={() => setLotsOpen(lotsOpen === it.key ? null : it.key)} price={it.price} rates={s.rates} priceEur={pEur(it.key)} />
               {it.reason && it.status !== "ok" && <p className="text-xs text-muted mt-1.5">{it.reason}{s.priceErrors[it.key] ? ` Source : ${s.priceErrors[it.key]}` : ""}</p>}
               {editing === it.key && i && <InstrumentEditor instrument={i} history={s.histories[i.id] ?? []} onSaved={() => { s.refreshPrices(); }} />}
             </li>
@@ -74,7 +88,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
 }
 
 // Lots d'une position : origine, statut, capital propre, apport employeur, valeur actuelle.
-function LotsToggle({ lots, open, onToggle, price, rates }: { lots: Lot[]; open: boolean; onToggle: () => void; price: { price: number; currency: string } | null; rates: Record<string, number> }) {
+function LotsToggle({ lots, open, onToggle, price, rates, priceEur }: { lots: Lot[]; open: boolean; onToggle: () => void; price: { price: number; currency: string } | null; rates: Record<string, number>; priceEur: number | null }) {
   const shown = lots.filter((l) => l.status !== "sold");
   const mixed = shown.some((l) => l.acquisitionType !== "purchase") || shown.length > 1;
   if (!mixed) return null;
@@ -104,7 +118,12 @@ function LotsToggle({ lots, open, onToggle, price, rates }: { lots: Lot[]; open:
                 <span className="lg:text-right tabular-nums"><span className="lg:hidden text-caption text-muted">{msg("investments.positionsPanel.quantite_2")}</span>{formatNumber(qty, 4)}</span>
                 <span className="text-right tabular-nums"><span className="lg:hidden text-caption text-muted block">{msg("investments.positionsPanel.votre_argent")}</span><Amount value={l.own * share * r(l.currency)} /></span>
                 <span className="text-right tabular-nums text-employer"><span className="lg:hidden text-caption text-muted block">{msg("investments.positionsPanel.apport_employeur")}</span>{l.employer == null ? (l.status === "unvested" ? <span className="text-muted">{msg("investments.positionsPanel.a_l_acquisition")}</span> : <span className="text-warning">{msg("investments.positionsPanel.a_completer")}</span>) : l.employer > 0 ? <Amount value={l.employer * share * r(l.currency)} /> : <span className="text-muted">—</span>}</span>
-                <span className="text-right tabular-nums"><span className="lg:hidden text-caption text-muted block">{l.status === "unvested" ? "Valeur indicative" : "Valeur actuelle"}</span>{value == null ? <span className="text-muted">—</span> : <Amount value={value} />}</span>
+                <span className="text-right tabular-nums"><span className="lg:hidden text-caption text-muted block">{l.status === "unvested" ? "Valeur indicative" : "Valeur actuelle"}</span>{value == null ? <span className="text-muted">—</span> : <Amount value={value} />}
+                  {(l.status === "locked" || l.status === "available") && (() => { const lr = lotReturn(l, priceEur, rates); if (lr.gain == null) return null;
+                    return <span className={`block text-caption ${lr.gain >= 0 ? "text-positive" : "text-negative"}`}>
+                      {lr.pct != null ? `${lr.pct >= 0 ? "+" : "−"}${num(Math.abs(lr.pct * 100), 1)} %` : <>Reçu gratuitement · +<Amount value={lr.gain} digits={0} /></>}
+                      {lr.pct == null && lr.sinceReceipt != null && <span className="block text-muted">Évolution depuis réception : {lr.sinceReceipt >= 0 ? "+" : "−"}{num(Math.abs(lr.sinceReceipt * 100), 1)} %</span>}
+                    </span>; })()}</span>
               </li>
             );
           })}

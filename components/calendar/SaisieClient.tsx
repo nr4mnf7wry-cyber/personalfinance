@@ -1,0 +1,120 @@
+"use client";
+// + Saisie : le calendrier en mode saisie (ouvert sur aujourd'hui), les soldes de fin de mois, et la vue « Totaux du mois ».
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import CalendarView from "@/components/calendar/CalendarView";
+import SalaryInline from "@/components/tax/SalaryInline";
+import Amount from "@/components/ui/Amount";
+import Button from "@/components/ui/Button";
+import CurrencyInput from "@/components/ui/CurrencyInput";
+import PageHeader from "@/components/ui/PageHeader";
+import { useToast } from "@/components/ui/Toast";
+import { errorOf, getJson, sendJson } from "@/lib/api";
+import { MONTH_LABELS } from "@/lib/budget/categories";
+import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
+import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
+import { usePeriod } from "@/lib/hooks/usePeriod";
+import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
+import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { expectedAccountBalances, missingBalances } from "@/lib/savings/balances";
+import type { TaxParam } from "@/lib/tax/params";
+import { salaryPersonOf } from "@/lib/tax/salary";
+
+const InputClient = dynamic(() => import("@/components/budget/InputClient"), { ssr: false });
+
+export default function SaisieClient() {
+  const [vue, setVue] = useState<"calendrier" | "totaux">("calendrier");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("vue") === "totaux") setVue("totaux"); }, []);
+  const choose = (v: "calendrier" | "totaux") => { setVue(v); const u = new URL(window.location.href); if (v === "totaux") u.searchParams.set("vue", v); else u.searchParams.delete("vue"); window.history.replaceState(window.history.state, "", u.toString()); };
+  const Toggle = (
+    <div className="flex rounded-lg border border-line p-0.5 text-small" role="radiogroup" aria-label="Mode de saisie">
+      {(["calendrier", "totaux"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={vue === v} onClick={() => choose(v)} className={`px-3 py-1 rounded-md ${vue === v ? "bg-ink text-surface" : "text-muted"}`}>{v === "calendrier" ? "Calendrier" : "Totaux du mois"}</button>)}
+    </div>
+  );
+  if (vue === "totaux") return <div className="space-y-4"><div className="flex justify-end">{Toggle}</div><InputClient /></div>;
+  return <SaisieCalendar toggle={Toggle} />;
+}
+
+function SaisieCalendar({ toggle }: { toggle: React.ReactNode }) {
+  const { year, month, setPeriod } = usePeriod();
+  const ctx = useCalendarContext();
+  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings });
+  const salary = useSalaryLedger(year);
+  // « + Saisie » : toujours sur aujourd'hui
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
+  const [params, setParams] = useState<TaxParam[]>([]);
+  useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters", []).then(setParams).catch(() => {}); }, []);
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Saisie" subtitle={`${MONTH_LABELS[month - 1]} ${year}`} menu={[{ label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]}>{toggle}</PageHeader>
+      <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
+      <CalendarView mode="entry" year={year} month={month} onMonth={setPeriod} c={c} cats={ctx.cats} projects={ctx.projects} accounts={ctx.accounts}
+        renderExtra={(cat, amount, date) => cat && cat.group === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, cat.name) != null ? (
+          <SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={Number(date.slice(0, 4))} month={Number(date.slice(5, 7))}
+            person={salaryPersonOf(salary.ledger, cat.name)!} net={amount} params={params} label={cat.name} />) : null} />
+      <BalancesCard year={year} month={month} accounts={ctx.accounts} data={c.data} onSaved={() => c.reload()} />
+    </div>
+  );
+}
+
+// Alerte en ligne : soldes de fin de mois manquants (12 derniers mois)
+function MissingBalances({ onPick }: { onPick: (y: number, m: number) => void }) {
+  const s = useWealthSnapshot();
+  const miss = useMemo(() => (s.loading ? [] : missingBalances(s.entriesAll as any[], s.balances as any[])), [s.loading, s.entriesAll, s.balances]);
+  if (!miss.length) return null;
+  const last = miss[miss.length - 1];
+  return (
+    <p role="status" className="text-small rounded-lg border border-warning-line bg-warning-soft text-warning px-3 py-2">
+      {miss.length} solde{miss.length > 1 ? "s" : ""} de fin de mois manquant{miss.length > 1 ? "s" : ""} : l'épargne de {miss.length > 1 ? "ces mois" : "ce mois"} ne peut pas être calculée.{" "}
+      <button type="button" className="underline font-medium" onClick={() => onPick(last.year, last.month)}>Compléter {MONTH_LABELS[last.month - 1].toLowerCase()} {last.year}</button>
+    </p>
+  );
+}
+
+// Soldes de fin de mois : la seule saisie restante pour l'épargne. Pré-remplis, confirmés d'un geste.
+function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; month: number; accounts: { id: string; name: string }[]; data: ReturnType<typeof useCalendarMonth>["data"]; onSaved: () => void }) {
+  const s = useWealthSnapshot(); const toast = useToast();
+  const now = new Date(); const cur = year === now.getFullYear() && month === now.getMonth() + 1;
+  const past = year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1;
+  const show = past || (cur && now.getDate() >= 24);
+  const prevRow = (s.balances as any[]).find((b) => b.year * 12 + b.month === year * 12 + month - 1) ?? null;
+  const t = (s.monthTotals as any[]).find((x) => x.year === year && x.month === month);
+  const exp = useMemo(() => expectedAccountBalances({ accounts, prev: prevRow?.accountBalances ?? null, prevTotal: prevRow?.endBalance ?? null,
+    days: (data?.days ?? []).map((d) => ({ group: d.group, amount: d.amount, accountId: d.accountId })), undated: (data?.lines ?? []).filter((l) => (l.undated ?? l.amount) > 0).map((l) => ({ group: l.group, amount: l.undated ?? l.amount })),
+    netInvested: t?.netInvested ?? 0 }), [accounts, prevRow, data, t]);
+  const saved = data?.balance;
+  const [vals, setVals] = useState<Record<string, number | null>>({}); const [total, setTotal] = useState<number | null>(null);
+  useEffect(() => {
+    const ab = (saved?.accountBalances ?? null) as Record<string, number> | null;
+    setVals(Object.fromEntries(accounts.map((a) => [a.id, ab?.[a.id] ?? exp.perAccount[a.id] ?? null])));
+    setTotal(saved?.endBalance ?? exp.total);
+  }, [saved, exp, accounts]);
+  if (!show || s.loading) return null;
+  const confirmed = !!saved?.confirmedAt;
+  async function confirm() {
+    const body = accounts.length ? { year, month, accountBalances: vals, confirm: true } : { year, month, endBalance: total, confirm: true };
+    if (accounts.length && Object.values(vals).some((v) => v == null)) { toast("Indiquez le solde de chaque compte", "error"); return; }
+    const r = await sendJson("/api/balances", "POST", body).catch(() => null);
+    if (!r?.ok) { toast(await errorOf(r, "Enregistrement impossible"), "error"); return; }
+    toast("Soldes confirmés", "success"); s.refresh(); onSaved();
+  }
+  return (
+    <section aria-label="Soldes de fin de mois" className="card p-5 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-h3">Soldes au {new Date(year, month, 0).getDate()} {MONTH_LABELS[month - 1].toLowerCase()}</h2>
+        {confirmed && <span className="text-caption rounded px-1.5 py-0.5 bg-positive-soft text-positive">Confirmés</span>}
+      </div>
+      {accounts.length ? (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {accounts.map((a) => <CurrencyInput key={a.id} label={a.name} value={vals[a.id] ?? null} onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))}
+            hint={exp.perAccount[a.id] != null && !confirmed ? "Attendu d'après vos saisies" : undefined} />)}
+        </div>
+      ) : <div className="max-w-xs"><CurrencyInput label="Total de vos comptes (courants et épargne)" value={total} onChange={setTotal} hint={exp.total != null && !confirmed ? "Attendu d'après vos saisies" : undefined} /></div>}
+      {exp.total == null && !confirmed && <p className="text-caption text-muted">Pas de pré-remplissage : le solde du mois précédent n'est pas connu.</p>}
+      {accounts.length > 0 && <p className="text-small text-muted">Total : <Amount value={Object.values(vals).reduce<number>((a, v) => a + (v ?? 0), 0)} /></p>}
+      <Button variant="primary" onClick={confirm}>{confirmed ? "Mettre à jour" : "Confirmer"}</Button>
+      <p className="text-caption text-muted">L'épargne du mois se calcule à partir de ces soldes et de vos investissements. <Link href="/patrimoine" className="underline">Voir l'épargne totale</Link></p>
+    </section>
+  );
+}

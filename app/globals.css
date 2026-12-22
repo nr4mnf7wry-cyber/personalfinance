@@ -156,3 +156,13 @@ html.reduce-motion { scroll-behavior: auto; }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation: none !important; transition: none !important; }
 html.reduce-motion .reveal { opacity: 1; transform: none; }
 html.reduce-motion .chart-draw .chart-cover { display: none; }
+
+/* Calendrier — feuille de saisie : mouvement retenu (ressort léger), désactivé si mouvement réduit */
+.sheet { animation: sheet-in var(--motion-slow) var(--ease-emphasized); }
+.sheet-backdrop { animation: fade-in var(--motion-base) var(--ease-standard); }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-backdrop { animation: none; } }
+.cal-root { view-transition-name: calendrier; }
+.day-pop { animation: day-pop var(--motion-base) var(--ease-standard); }
+@keyframes day-pop { from { background-color: rgb(var(--c-accent) / 0.18); } to { background-color: transparent; } }

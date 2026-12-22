@@ -9,15 +9,20 @@ export async function GET() {
   return NextResponse.json(await prisma.monthFlow.findMany({ where: { userId: auth.userId }, orderBy: [{ year: "asc" }, { month: "asc" }] }));
 }
 
-const put = z.object({ year: z.number().int(), month: z.number().int().min(1).max(12), fixedConfirmed: z.number().finite().min(0).nullable() });
+const put = z.object({ year: z.number().int(), month: z.number().int().min(1).max(12), fixedConfirmed: z.number().finite().min(0).nullable().optional(),
+  // Début de mois (Kakeibo) et réflexion de fin de mois
+  expectedIncome: z.number().finite().min(0).nullable().optional(), savingsGoal: z.number().finite().min(0).nullable().optional(), confirmStart: z.boolean().optional(),
+  reflection: z.object({ wanted: z.number().finite().nullable(), improve: z.string().max(280) }).nullable().optional() });
 // PUT → confirme ou corrige les charges fixes prévues du mois (null = revenir à la prévision des Récurrents)
 export async function PUT(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = put.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
-  const { year, month, fixedConfirmed } = p.data;
+  const { year, month, confirmStart, ...rest } = p.data;
+  const data: Record<string, unknown> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+  if (confirmStart) data.startConfirmedAt = new Date();
   return NextResponse.json(await prisma.monthFlow.upsert({ where: { userId_year_month: { userId: auth.userId, year, month } },
-    update: { fixedConfirmed }, create: { userId: auth.userId, year, month, fixedConfirmed } }));
+    update: data, create: { userId: auth.userId, year, month, ...data } }));
 }
 
 const dist = z.object({ year: z.number().int(), month: z.number().int().min(1).max(12),

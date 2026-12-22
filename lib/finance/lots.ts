@@ -18,7 +18,7 @@ export const ACQUISITION_TYPES: AcquisitionType[] = ["purchase", "plan_purchase"
 
 export const ACQ_LABEL: Record<AcquisitionType, string> = {
   purchase: "Achat",
-  plan_purchase: "Achat via le plan",
+  plan_purchase: "Plan salarié",
   matching: "Matching",
   free_grant: "Gratuites",
   rsu_vest: "RSU/PSU",

@@ -35,7 +35,7 @@ export function EmployerConcentration({ s, valuedTotal, prefs }: { s: any; value
       <p className={over ? "text-warning font-medium" : "text-ink"}>
         Actions de l'employeur : {ofPortfolio == null ? "—" : `${num(ofPortfolio, 1)} %`} du portefeuille coté · {ofWealth == null ? "—" : `${num(ofWealth, 1)} %`} du patrimoine net
       </p>
-      <Note>Seuil d'alerte : {t} % du patrimoine net (réglable dans Paramètres → Signaux). Votre revenu et ce placement dépendent de la même entreprise.</Note>
+      <Note>Seuil d'alerte : {t} % du patrimoine net. Votre revenu et ce placement dépendent de la même entreprise.</Note>
     </div>
   );
 }

@@ -1,9 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { computeMonthTotals } from "@/lib/finance/aggregate";
-import { assetValue, ownedShare, beneficiaryIssues, estateTotals, EstateAsset } from "@/lib/finance/estate";
 import { evaluateInsights, applyStates, InsightContext } from "@/lib/finance/insightsEngine";
-import { buildMonthlyReview, isMonthComplete } from "@/lib/finance/monthlyReview";
 import { encrypt, decrypt, encryptionAvailable } from "@/lib/server/crypto";
 
 const now = new Date(2026, 11, 20);
@@ -48,29 +46,6 @@ describe("moteur de signaux", () => {
   });
 });
 
-describe("revue mensuelle", () => {
-  const E = (m: number, g: any, c: string, a: number) => ({ year: 2026, month: m, group: g, category: c, amount: a });
-  const entries = [8, 9, 10, 11].flatMap((m) => [E(m, "revenus", "S", 3000), E(m, "fixes", "Loyer", 900), E(m, "variables", "Courses", m === 11 ? 500 : 300)]);
-  const balances = [8, 9, 10, 11].map((m, k) => ({ year: 2026, month: m, startBalance: 1000 + k * 1500, endBalance: 2500 + k * 1500 }));
-  const mt = computeMonthTotals(entries, balances);
-  it("mois complet seulement s'il est clos et a ses soldes", () => {
-    expect(isMonthComplete(mt.find((t) => t.month === 11), 2026, 11, now)).toBe(true);
-    expect(isMonthComplete(mt.find((t) => t.month === 11), 2026, 12, now)).toBe(false);
-  });
-  it("chiffres traçables et cohérents", () => {
-    const r = buildMonthlyReview({ year: 2026, month: 11, now, monthTotals: mt, budget: { totalBudget: 1300, actualBudgeted: 1400 },
-      categoryActuals: [{ name: "Courses", actual: 500, avgPrev: 300 }, { name: "Loyer", actual: 900, avgPrev: 900 }],
-      netWorth: { start: 5500, end: 7400, liquidDelta: 1500, investDelta: 400, netInvested: 300, debtDelta: 0 }, dividendsNet: 0,
-      goals: [{ name: "Apport", target: 20000, current: 7400 }], pension: { year: 2026, remaining: 250, ceiling: 1050 } });
-    const all = r.sections.flatMap((s) => s.lines);
-    expect(all.every((l) => l.trace.length > 0)).toBe(true);
-    expect(all.find((l) => l.text.startsWith("Dépenses"))!.text).toContain("+200");
-    expect(all.find((l) => l.text.startsWith("Limites indicatives"))!.tone).toBe("negative");
-    expect(all.find((l) => l.text.startsWith("Dont épargne"))!.text).toContain("+100"); // effet de marché = 400 − 300
-    expect(r.sections.find((s) => s.title === "Plus grands écarts")!.lines).toHaveLength(1);
-    expect(r.sections.find((s) => s.title === "Fiscalité")).toBeTruthy();
-  });
-});
 
 describe("chiffrement des champs sensibles", () => {
   const key = randomBytes(32).toString("base64");
@@ -91,24 +66,3 @@ describe("chiffrement des champs sensibles", () => {
   });
 });
 
-describe("succession : valeurs et quote-parts", () => {
-  const A = (x: Partial<EstateAsset>): EstateAsset => ({ id: "a", kind: "bank_account", label: "x", institution: null, linkedType: null, linkedId: null, valueEstimate: 1000, ownershipType: "full", ownershipPct: 100, coOwners: null, contact: null, documentLocation: null, notes: null, beneficiaries: [], ...x });
-  const linked = { instruments: { i1: 5000, i2: null }, privates: { p1: 2000 }, debts: { d1: 80000 } };
-  it("valeur liée ou saisie ; dettes négatives ; prix manquant = inconnu", () => {
-    expect(assetValue(A({ linkedType: "instrument", linkedId: "i1" }), linked)).toBe(5000);
-    expect(assetValue(A({ linkedType: "instrument", linkedId: "i2" }), linked)).toBeNull();
-    expect(assetValue(A({ linkedType: "debt", linkedId: "d1", kind: "debt" }), linked)).toBe(-80000);
-    expect(assetValue(A({ kind: "debt", valueEstimate: 5000 }), linked)).toBe(-5000);
-  });
-  it("indivision au prorata ; usufruit / nue-propriété non chiffrés", () => {
-    expect(ownedShare(A({ ownershipType: "joint", ownershipPct: 50 }), 300000)).toBe(150000);
-    expect(ownedShare(A({ ownershipType: "usufruct" }), 300000)).toBeNull();
-    const t = estateTotals([A({ valueEstimate: 1000 }), A({ kind: "debt", valueEstimate: 400 }), A({ ownershipType: "bare", valueEstimate: 9 }), A({ kind: "instruction", valueEstimate: 1e6 })], (a) => assetValue(a, linked));
-    expect(t).toEqual({ gross: 1000, debts: 400, net: 600, unknown: 1 });
-  });
-  it("bénéficiaires : parts par rang = 100 %, contrat sans bénéficiaire signalé", () => {
-    expect(beneficiaryIssues(A({ kind: "insurance" }))).toHaveLength(1);
-    expect(beneficiaryIssues(A({ kind: "insurance", beneficiaries: [{ name: "A", relation: null, sharePct: 50, rank: 1 }, { name: "B", relation: null, sharePct: 40, rank: 1 }] }))[0]).toContain("90");
-    expect(beneficiaryIssues(A({ kind: "insurance", beneficiaries: [{ name: "A", relation: null, sharePct: 100, rank: 1 }, { name: "C", relation: null, sharePct: 100, rank: 2 }] }))).toEqual([]);
-  });
-});

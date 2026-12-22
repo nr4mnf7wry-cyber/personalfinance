@@ -12,10 +12,9 @@ type Household = { id: string; name: string | null; members: Member[]; invites: 
 type SharingRow = { module: string; visible: boolean };
 
 const MODULE_LABELS: Record<string, string> = {
-  entries: "Saisie mensuelle (revenus, dépenses, épargne)",
+  entries: "Saisie (revenus et dépenses)",
   investments: "Investissements cotés (actions, ETF)",
   private_investments: "Investissements non cotés",
-  estate: "Succession et bénéficiaires",
   debts: "Dettes",
   accounts: "Comptes bancaires",
   goals: "Objectifs patrimoniaux",

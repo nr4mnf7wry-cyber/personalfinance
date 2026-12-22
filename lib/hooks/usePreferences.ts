@@ -23,6 +23,10 @@ export type Preferences = {
   // Flux : catégories « projet » que vous avez refusé de transformer en projet
   dismissedProjectSuggestions?: string[];
   goalAllocationMode?: "priority" | "fixed";
+  // Kakeibo : 3 questions de fin de mois (désactivé par défaut)
+  monthEndReflection?: boolean;
+  // Épargne totale hors avoirs bloqués (actions employeur en période de blocage)
+  excludeLockedSavings?: boolean;
 };
 
 export type EmployerPlan = {

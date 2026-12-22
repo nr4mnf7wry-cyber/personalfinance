@@ -3,19 +3,23 @@
 // Gestion centralisée des catégories (Paramètres → Catégories).
 // Renommer ou changer de groupe met aussi à jour l'historique déjà saisi (géré par l'API).
 import { useEffect, useState } from "react";
+import CategoryCleanup from "@/components/budget/CategoryCleanup";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { errorOf, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
+import { PILLARS, PILLAR_LABEL, suggestPillar } from "@/lib/calendar/month";
+import { usePreferences } from "@/lib/hooks/usePreferences";
 import { msg } from "@/lib/i18n/budget";
 
-type Cat = { id: string; name: string; group: Group; parentGroup: string | null; monthlyBudget: number | null; expiresAt: string | null };
+type Cat = { id: string; name: string; group: Group; parentGroup: string | null; monthlyBudget: number | null; expiresAt: string | null; pillar?: string | null; softLimit?: number | null; softLimitOn?: boolean };
 const GROUPS: Group[] = ["revenus", "fixes", "variables"];
 
 export default function CategoriesManager() {
   const confirmDialog = useConfirm();
+  const { prefs, update } = usePreferences();
   const [cats, setCats] = useState<Cat[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +58,7 @@ export default function CategoriesManager() {
   return (
     <div className="space-y-8 max-w-4xl">
       {error && <ErrorState message={error} />}
+      <CategoryCleanup categories={cats as any} prefs={prefs} update={update} onDone={load} />
       {GROUPS.map((g) => {
         const list = cats.filter((c) => c.group === g);
         return (
@@ -71,9 +76,16 @@ export default function CategoriesManager() {
                       className={`${fieldBase} px-2 py-1.5`}>
                       {GROUPS.map((x) => <option key={x} value={x}>{GROUP_LABELS[x]}</option>)}
                     </select>
-                    <input defaultValue={c.parentGroup ?? ""} placeholder={msg("budget.categoriesManager.regroupement")} aria-label={`Regroupement de ${c.name}`}
-                      onBlur={(e) => (e.target.value.trim() || null) !== c.parentGroup && patch(c, { parentGroup: e.target.value.trim() || null })}
-                      className={`${fieldBase} px-2 py-1.5`} />
+                    {g === "variables" ? (
+                      <select aria-label={`Pilier de ${c.name}`} value={c.pillar ?? ""} onChange={(e) => patch(c, { pillar: e.target.value || null })} className={`${fieldBase} px-2 py-1.5`}>
+                        <option value="">{suggestPillar(c.name) ? `Pilier ? (${PILLAR_LABEL[suggestPillar(c.name)!]} suggéré)` : "Pilier : non classé"}</option>
+                        {PILLARS.map((p) => <option key={p} value={p}>{PILLAR_LABEL[p]}</option>)}
+                      </select>
+                    ) : (
+                      <input defaultValue={c.parentGroup ?? ""} placeholder={msg("budget.categoriesManager.regroupement")} aria-label={`Regroupement de ${c.name}`}
+                        onBlur={(e) => (e.target.value.trim() || null) !== c.parentGroup && patch(c, { parentGroup: e.target.value.trim() || null })}
+                        className={`${fieldBase} px-2 py-1.5`} />
+                    )}
                     <div className="flex items-center gap-2 justify-end">
                       {stopped && (
                         <span className="text-xs text-muted whitespace-nowrap">
@@ -96,6 +108,10 @@ export default function CategoriesManager() {
           </section>
         );
       })}
+      {(() => { const todo = cats.filter((c) => c.group === "variables" && !c.pillar && suggestPillar(c.name)); return todo.length > 0 && (
+        <p className="text-small"><Button variant="secondary" onClick={async () => { for (const c of todo) await sendJson(`/api/categories/${c.id}`, "PATCH", { pillar: suggestPillar(c.name) }); load(); }}>
+          Appliquer les {todo.length} piliers suggérés</Button> <span className="text-muted">Vous pourrez les changer une par une.</span></p>); })()}
+      <p className="text-small text-muted">Liens avec la fiscalité (frais de garde, dons, épargne-pension…) : <a className="underline" href="/projeter/fiscalite?vue=salaire">Fiscalité › Salaire</a>.</p>
       {legacy.length > 0 && (
         <section className="text-sm text-muted">
           <h2 className="font-semibold text-ink mb-1">{msg("budget.categoriesManager.anciennes_categories_epargne")}</h2>

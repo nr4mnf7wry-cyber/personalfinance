@@ -57,7 +57,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
         "Retrait anticipé fortement taxé ; contrat souscrit avant 65 ans.",
       ],
       deadline: dec31, status: room <= 0 ? "used" : paid > 0 ? "partial" : "available", feasibility: yearOver ? 0 : 0.9,
-      link: { href: "/patrimoine/epargne-pension", label: "Épargne-pension" }, simulate: { pensionExtra: room },
+      link: { href: "/patrimoine/investissements?vue=pension", label: "Épargne-pension" }, simulate: { pensionExtra: room },
     });
   });
 

@@ -29,6 +29,8 @@ const schema = z.object({
   categoryCleanupDismissed: z.boolean().optional(),
   dismissedProjectSuggestions: z.array(z.string().max(120)).max(100).optional(),
   goalAllocationMode: z.enum(["priority", "fixed"]).optional(),
+  monthEndReflection: z.boolean().optional(),
+  excludeLockedSavings: z.boolean().optional(),
 }).strict();
 
 export async function GET() {

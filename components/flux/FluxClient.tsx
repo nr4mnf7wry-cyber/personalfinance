@@ -1,199 +1,183 @@
 "use client";
-// Flux › Ce mois : Revenus nets − Charges fixes = Disponible − Variables − Épargne − Versements prévus = Reste libre.
-// La saisie des montants réels reste dans « + Saisie » : cette page lit, confirme et répartit.
+// Flux › Calendrier : le même calendrier que la Saisie (mode aperçu) — où j'en suis, ce qui arrive —
+// plus le début de mois (Kakeibo), les piliers, l'épargne du mois et, en fin de mois, la répartition du reste.
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import AccountsClient from "@/components/budget/AccountsClient";
-import CategoryCleanup from "@/components/budget/CategoryCleanup";
+import CalendarView, { PILLAR_COLOR } from "@/components/calendar/CalendarView";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import InfoTip from "@/components/ui/InfoTip";
-import { PrimaryKpi } from "@/components/ui/Kpi";
-import MonthYearPicker from "@/components/ui/MonthYearPicker";
 import PageHeader from "@/components/ui/PageHeader";
-import { PageSkeleton, ErrorState } from "@/components/ui/States";
-import StatusBadge from "@/components/ui/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
-import { MONTH_LABELS } from "@/lib/budget/categories";
 import { displayCategory } from "@/lib/budget/categoryNames";
-import { softLimitStatus, suggestedProjects, type MonthFlow } from "@/lib/flux/flow";
-import { useGoalsData } from "@/lib/hooks/useGoalsData";
+import { pillarBreakdown, type MonthLine, type Pillar } from "@/lib/calendar/month";
+import { softLimitStatus, suggestedProjects } from "@/lib/flux/flow";
+import { num } from "@/lib/format";
+import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
+import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { usePreferences } from "@/lib/hooks/usePreferences";
-
-const FIXED_LABEL = { saisie: "Saisi", confirme: "Confirmé", recurrents: "Prévu · à confirmer", inconnu: "Inconnu" } as const;
+import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { legacySavings, monthSavings } from "@/lib/savings/savings";
 
 export default function FluxClient() {
   const { year, month, setPeriod } = usePeriod();
-  const d = useGoalsData();
-  const { prefs, update: updatePrefs } = usePreferences();
-  const [cleanupOpen, setCleanupOpen] = useState(false);
-  const f = useMemo(() => d.flowOf(year, month), [d, year, month]);
-  const cats = d.snapshot.categories as any[];
-  const limits = useMemo(() => softLimitStatus(d.snapshot.entriesAll as any[], cats, year, month), [d.snapshot.entriesAll, cats, year, month]);
-  const suggestions = useMemo(() => suggestedProjects(cats, d.goals, prefs.dismissedProjectSuggestions ?? []), [cats, d.goals, prefs]);
-  const archived = cats.filter((c) => c.group === "fixes" && c.archivedBudget != null);
-  const projectSpend = useMemo(() => {
-    const es = (d.snapshot.entriesAll as any[]).filter((e) => e.year === year && e.month === month && e.projectId);
-    return d.goals.filter((g) => es.some((e) => e.projectId === g.id)).map((g) => ({ goal: g, amount: es.filter((e) => e.projectId === g.id).reduce((a, e) => a + e.amount, 0) }));
-  }, [d.snapshot.entriesAll, d.goals, year, month]);
+  const ctx = useCalendarContext();
+  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings });
+  const s = useWealthSnapshot();
+  const { prefs, update } = usePreferences();
+  const now = new Date();
+  const complete = year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1;
+  const cats = ctx.cats;
+  const pillarOf = (name: string) => (cats.find((x) => x.name === name && x.group === "variables")?.pillar as Pillar) ?? null;
+  const linesOf = (y: number, m: number): MonthLine[] => (s.entriesAll as any[]).filter((e) => e.year === y && e.month === m);
+  const pillars = useMemo(() => {
+    if (!c.data) return [];
+    const prev = [1, 2, 3].map((k) => { const i = year * 12 + month - 1 - k; return linesOf(Math.floor(i / 12), (i % 12) + 1); });
+    return pillarBreakdown(c.data.lines, pillarOf, prev);
+  }, [c.data, s.entriesAll, cats, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  const limits = useMemo(() => softLimitStatus(s.entriesAll as any[], s.categories as any[], year, month), [s.entriesAll, s.categories, year, month]);
+  const suggestions = useMemo(() => suggestedProjects(cats, ctx.goals as any, prefs.dismissedProjectSuggestions ?? []), [cats, ctx.goals, prefs.dismissedProjectSuggestions]);
+  const savings = useMemo(() => {
+    if (s.loading) return null;
+    const t = (s.monthTotals as any[]).find((x) => x.year === year && x.month === month);
+    const end = (s.balancesCapped as any[]).find((b) => b.year === year && b.month === month)?.endBalance ?? null;
+    const prev = (s.balancesCapped as any[]).find((b) => b.year * 12 + b.month === year * 12 + month - 1)?.endBalance ?? null;
+    return monthSavings(t, legacySavings(s.entriesAll as any[], year, month), prev, end, { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, year, month);
+  }, [s, year, month]);
+  const avgIncome = useMemo(() => {
+    const xs = [1, 2, 3].map((k) => (s.monthTotals as any[]).find((t) => t.year * 12 + t.month === year * 12 + month - k)?.revenus).filter((v): v is number => v != null && v > 0);
+    return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+  }, [s.monthTotals, year, month]);
 
-  if (d.loading) return <PageSkeleton rows={5} />;
-  if (d.error) return <ErrorState message={d.error} onRetry={() => { d.reload(); d.snapshot.refresh(); }} />;
-  const label = `${MONTH_LABELS[month - 1]} ${year}`;
   return (
     <div className="space-y-8">
-      <PageHeader title="Flux" subtitle={label} menu={[
-        { label: "Nettoyer les noms de catégories", onClick: () => setCleanupOpen(true) },
-        { label: "Saisir le mois", href: "/input" },
-      ]}>
-        <MonthYearPicker year={year} month={month} onChange={setPeriod} />
-      </PageHeader>
-      <CategoryCleanup categories={cats} prefs={prefs} update={updatePrefs} onDone={d.snapshot.refresh} forceOpen={cleanupOpen} onClose={() => setCleanupOpen(false)} />
+      <PageHeader title="Flux" menu={[{ label: "Saisir", href: "/input" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
+        { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
+      {c.cal && !complete && !c.data?.flow?.startConfirmedAt && <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} />}
+      <CalendarView mode="overview" year={year} month={month} onMonth={setPeriod} c={c} cats={cats} projects={ctx.projects} accounts={ctx.accounts} />
 
-      <section aria-label="Reste libre du mois">
-        <PrimaryKpi label={f.complete ? "Reste libre" : "Reste libre à ce jour"} value={f.resteLibre}
-          note={f.resteLibre == null ? (f.netIncome == null ? "Revenus du mois non saisis" : "Charges fixes inconnues") : f.complete ? "Mois terminé" : "Provisoire : le mois n'est pas terminé"} />
-      </section>
+      {savings && (savings.savings != null || savings.reasons.length > 0) && (
+        <section aria-label="Épargne du mois" className="card p-5 space-y-2">
+          <h2 className="text-h3">Épargne du mois<InfoTip text="Variation de vos liquidités + argent investi net (achats − ventes). Les variations de cours ne sont pas de l'épargne : elles forment l'effet marché." /></h2>
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            <div><dt className="text-caption text-muted">Épargne</dt><dd className="font-semibold tabular-nums">{savings.savings == null ? "—" : <Amount value={savings.savings} digits={0} />}</dd></div>
+            <div><dt className="text-caption text-muted">Taux d'épargne</dt><dd className="font-semibold tabular-nums">{savings.rate == null ? "—" : `${num(savings.rate * 100, 1)} %`}</dd></div>
+            <div><dt className="text-caption text-muted">Effet marché</dt><dd className="font-semibold tabular-nums">{savings.market == null ? "—" : <Amount value={savings.market} digits={0} />}</dd></div>
+            {savings.employerReceived > 0 && <div><dt className="text-caption text-muted">Actions reçues</dt><dd className="font-semibold tabular-nums"><Amount value={savings.employerReceived} digits={0} /></dd></div>}
+          </dl>
+          {savings.method === "historique" && <p className="text-caption text-muted">Historique (méthode ancienne) : catégories « Épargne » saisies, faute de soldes pour ce mois.</p>}
+          {savings.reasons.map((r) => <p key={r} className="text-caption text-warning">{r}</p>)}
+        </section>
+      )}
 
-      <Cascade f={f} year={year} month={month} onSaved={d.reload} />
+      {pillars.length > 0 && (
+        <section aria-label="Piliers du mois" className="space-y-3">
+          <h2 className="text-h3">Piliers<InfoTip text="Kakeibo : chaque catégorie de dépenses variables appartient à un pilier (Essentiel, Plaisir, Culture, Imprévu), choisi dans Catégories. Écart comparé à la moyenne des 3 mois précédents." /></h2>
+          <ul className="space-y-2">
+            {(() => { const max = Math.max(...pillars.map((p) => Math.max(p.value, p.avg3 ?? 0)), 1); return pillars.map((p) => (
+              <li key={p.pillar} className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 text-sm">
+                <span className="truncate">{p.label}</span>
+                <span className="relative h-2.5 rounded bg-line/60" aria-hidden="true">
+                  <span className="absolute inset-y-0 left-0 rounded" style={{ width: `${(p.value / max) * 100}%`, background: PILLAR_COLOR[p.pillar as Pillar | "none"] }} />
+                  {p.avg3 != null && <span className="absolute -inset-y-0.5 w-0.5 bg-ink/50" style={{ left: `${(p.avg3 / max) * 100}%` }} />}
+                </span>
+                <span className="tabular-nums text-right"><Amount value={p.value} digits={0} />{p.diff != null && <span className={`block text-caption ${p.diff > 0 ? "text-warning" : "text-muted"}`}>{p.diff > 0 ? "+" : "−"}<Amount value={Math.abs(p.diff)} digits={0} /> vs moy.</span>}</span>
+              </li>)); })()}
+          </ul>
+          {pillars.some((p) => p.pillar === "none") && <p className="text-caption text-muted"><Link href="/parametres/categories" className="underline">Classer les catégories</Link> pour compléter la répartition.</p>}
+        </section>
+      )}
 
-      {f.complete && !f.distributed && f.resteLibre != null && f.resteLibre > 0 && <Distribute f={f} goals={d.active} onDone={() => { d.reload(); d.snapshot.refresh(); }} />}
+      {limits.length > 0 && (
+        <section aria-label="Limites indicatives" className="space-y-2">
+          <h2 className="text-h3">Limites indicatives</h2>
+          <ul className="card divide-y divide-line">{limits.map((l) => (
+            <li key={l.name} className="px-5 py-3 text-sm"><div className="flex justify-between gap-3"><span>{displayCategory(l.name)}</span><span className="tabular-nums text-muted"><Amount value={l.spent} digits={0} /> / <Amount value={l.limit} digits={0} /></span></div>
+              <div className="mt-1.5 h-1 rounded bg-line overflow-hidden" aria-hidden="true"><div className={l.level === "over" ? "h-full bg-negative" : l.level === "near" ? "h-full bg-warning" : "h-full bg-accent"} style={{ width: `${Math.min(100, l.pct * 100)}%` }} /></div></li>))}</ul>
+        </section>
+      )}
+
+      {complete && c.cal && !c.data?.flow?.reflection && prefs.monthEndReflection && <Reflection savingsGoal={c.cal.totals.savingsGoal} saved={savings?.savings ?? null} onSave={(r) => c.setFlow({ reflection: r })} />}
+      {complete && c.cal && c.cal.totals.reste != null && c.cal.totals.reste > 0 && !(c.data?.flow as any)?.distributedAt && <Distribute amount={c.cal.totals.reste} year={year} month={month} goals={ctx.activeGoals.map((g) => ({ id: g.goalId, name: g.name }))} onDone={() => c.reload()} />}
 
       {suggestions.length > 0 && (
         <section className="card p-5 space-y-3" aria-label="Projets suggérés">
           {suggestions.map((name) => (
             <div key={name} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-              <p>La catégorie <strong>{displayCategory(name)}</strong> ressemble à un projet. En faire un projet suivi (cible, date, sous-budgets) ?</p>
+              <p>« {displayCategory(name)} » ressemble à un projet.</p>
               <div className="flex gap-2">
                 <Link href={`/objectifs/nouveau?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
-                <Button onClick={() => updatePrefs({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Non merci</Button>
+                <Button onClick={() => update({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Non merci</Button>
               </div>
-            </div>
-          ))}
+            </div>))}
         </section>
       )}
-
-      {projectSpend.length > 0 && (
-        <section aria-label="Dépenses des projets ce mois-ci">
-          <h2 className="text-h3 mb-2">Projets ce mois-ci</h2>
-          <ul className="card divide-y divide-line">
-            {projectSpend.map(({ goal, amount }) => (
-              <li key={goal.id} className="px-5 py-3 flex justify-between text-sm"><Link href={`/objectifs/${goal.id}`} className="hover:underline">{goal.name}</Link><Amount value={amount} /></li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {limits.length > 0 && (
-        <section aria-label="Limites indicatives">
-          <h2 className="text-h3 mb-2">Limites indicatives <InfoTip text="Repères facultatifs sur quelques dépenses variables. Activez-les ou retirez-les dans Paramètres › Catégories." /></h2>
-          <ul className="card divide-y divide-line">
-            {limits.map((l) => (
-              <li key={l.name} className="px-5 py-3 text-sm">
-                <div className="flex justify-between gap-3"><span>{displayCategory(l.name)}</span><span className="tabular-nums text-muted"><Amount value={l.spent} digits={0} /> / <Amount value={l.limit} digits={0} /></span></div>
-                <div className="mt-1.5 h-1 rounded bg-line overflow-hidden" aria-hidden="true">
-                  <div className={l.level === "over" ? "h-full bg-negative" : l.level === "near" ? "h-full bg-warning" : "h-full bg-accent"} style={{ width: `${Math.min(100, l.pct * 100)}%` }} />
-                </div>
-                {l.level !== "ok" && <p className="text-caption text-muted mt-1">{l.level === "over" ? "Au-delà du repère" : "Proche du repère"}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section id="repartition" className="space-y-3" aria-label="Répartition par compte">
-        <AccountsClient year={year} month={month} categories={cats} entries={d.snapshot.entries} monthTotals={d.snapshot.monthTotals} onRefresh={d.snapshot.refresh} />
-      </section>
-
-      {archived.length > 0 && (
-        <details className="text-sm text-muted">
-          <summary className="cursor-pointer">Anciens budgets des charges fixes ({archived.length}) — archivés, rien n'est perdu</summary>
-          <p className="mt-2">Les charges fixes viennent désormais des Récurrents et de la saisie. Vos anciens montants restent consultables :</p>
-          <ul className="mt-2 space-y-1">{archived.map((c) => <li key={c.id} className="flex justify-between max-w-md"><span>{displayCategory(c.name)}</span><Amount value={c.archivedBudget} digits={0} /></li>)}</ul>
+      {!s.loading && (
+        <details className="text-sm" id="repartition"><summary className="cursor-pointer text-muted">Répartition par compte</summary>
+          <div className="mt-3"><AccountsClient year={year} month={month} categories={s.categories} entries={s.entries} monthTotals={s.monthTotals} onRefresh={s.refresh} /></div>
         </details>
       )}
     </div>
   );
 }
 
-function Cascade({ f, year, month, onSaved }: { f: MonthFlow; year: number; month: number; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState<number | null>(f.fixed);
+// Début de mois : revenus attendus − charges fixes − objectif d'épargne = disponible pour dépenser ; un geste pour confirmer
+function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: NonNullable<ReturnType<typeof useCalendarMonth>["cal"]>; avgIncome: number | null; planned: number | null; flow: any; onConfirm: (p: Record<string, unknown>) => Promise<string | null> }) {
   const toast = useToast();
-  async function save(v: number | null) {
-    const r = await sendJson("/api/flow", "PUT", { year, month, fixedConfirmed: v }).catch(() => null);
-    if (!r?.ok) { toast(await errorOf(r, "Enregistrement impossible"), "error"); return; }
-    setEditing(false); onSaved();
-  }
-  const Row = ({ sign, label, value, badge, strong, children }: { sign?: string; label: string; value: number | null; badge?: React.ReactNode; strong?: boolean; children?: React.ReactNode }) => (
-    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3 ${strong ? "bg-cream/40 font-semibold" : ""}`}>
-      <span className="flex items-center gap-2 min-w-0"><span className="w-3 text-muted" aria-hidden="true">{sign}</span><span>{label}</span>{badge}</span>
-      <span className="flex items-center gap-3">{children}<span className="tabular-nums">{value == null ? <span className="text-muted">—</span> : <Amount value={value} />}</span></span>
-    </div>
-  );
+  const [income, setIncome] = useState<number | null>(flow?.expectedIncome ?? (cal.totals.incomeReceived > 0 ? Math.max(cal.totals.incomeReceived, avgIncome ?? 0) : avgIncome));
+  const [goal, setGoal] = useState<number | null>(flow?.savingsGoal ?? planned);
+  const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) : null;
   return (
-    <section aria-label="Flux du mois" className="card divide-y divide-line text-sm">
-      <Row label="Revenus nets" value={f.netIncome} badge={f.netIncome == null ? <Link href="/input" className="text-caption underline">Saisir</Link> : <StatusBadge status="manual" />} />
-      <Row sign="−" label="Charges fixes" value={f.fixed}
-        badge={<span className={`text-caption rounded px-1.5 py-0.5 ${f.fixedSource === "recurrents" ? "bg-warning-soft text-warning" : "bg-gray-100 text-gray-600"}`}>{FIXED_LABEL[f.fixedSource]}</span>}>
-        {f.fixedSource !== "saisie" && !editing && (
-          <span className="flex gap-2">
-            {f.fixedSource === "recurrents" && f.fixed != null && <Button size="sm" onClick={() => save(f.fixed)}>Confirmer</Button>}
-            <Button size="sm" variant="ghost" onClick={() => { setValue(f.fixed); setEditing(true); }}>Corriger</Button>
-          </span>
-        )}
-        {editing && (
-          <span className="flex items-center gap-2">
-            <CurrencyInput label="Charges fixes du mois" value={value} onChange={setValue} className="w-32" />
-            <Button size="sm" variant="primary" onClick={() => save(value)} disabled={value == null}>OK</Button>
-            {f.fixedSource === "confirme" && <Button size="sm" variant="ghost" onClick={() => save(null)}>Revenir aux Récurrents</Button>}
-          </span>
-        )}
-      </Row>
-      {f.fixedSource === "recurrents" && f.fixedItems.length > 0 && (
-        <p className="px-5 py-2 text-caption text-muted">D'après les Récurrents : {f.fixedItems.slice(0, 6).map((i, k) => <span key={i.name}>{k > 0 && " · "}{displayCategory(i.name)} <Amount value={i.amount} digits={0} /></span>)}{f.fixedItems.length > 6 ? "…" : ""}</p>
-      )}
-      <Row sign="=" label="Disponible" value={f.disponible} strong />
-      <Row sign="−" label={f.complete ? "Dépenses variables" : "Dépenses variables à ce jour"} value={f.variables} />
-      {f.epargne > 0 && <Row sign="−" label="Épargne et investissements saisis" value={f.epargne} />}
-      <Row sign="−" label="Versements prévus aux objectifs" value={f.allocations}
-        badge={f.allocationLines.length ? <InfoTip text={f.allocationLines.map((a) => a.name).join(" · ")} /> : <Link href="/objectifs" className="text-caption underline">Aucun</Link>} />
-      <Row sign="=" label="Reste libre" value={f.resteLibre} strong />
+    <section aria-label="Début de mois" className="card p-5 space-y-3">
+      <div className="grid sm:grid-cols-3 gap-3 items-end">
+        <CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} />
+        <div><p className="text-caption text-muted">Charges fixes</p><p className="tabular-nums font-medium py-2"><Amount value={cal.totals.fixed} digits={0} /></p></div>
+        <CurrencyInput label="Objectif d'épargne" value={goal} onChange={setGoal} hint={planned != null ? "Versements prévus de vos objectifs" : undefined} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">Disponible pour dépenser : <strong className="tabular-nums">{avail == null ? "—" : <Amount value={avail} digits={0} />}</strong></p>
+        <Button variant="primary" disabled={income == null} onClick={async () => { const e = await onConfirm({ expectedIncome: income, savingsGoal: goal, confirmStart: true }); if (e) toast(e, "error"); }}>Confirmer</Button>
+      </div>
     </section>
   );
 }
 
-function Distribute({ f, goals, onDone }: { f: MonthFlow; goals: { id: string; name: string }[]; onDone: () => void }) {
-  const total = f.resteLibre!;
-  const [amounts, setAmounts] = useState<Record<string, number | null>>({});
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const used = Object.values(amounts).reduce<number>((a, v) => a + (v ?? 0), 0);
-  const left = Math.round((total - used) * 100) / 100;
+// Fin de mois (facultatif, désactivé par défaut) : 3 questions courtes, façon Kakeibo
+function Reflection({ savingsGoal, saved, onSave }: { savingsGoal: number | null; saved: number | null; onSave: (r: { wanted: number | null; improve: string }) => Promise<string | null> }) {
+  const [wanted, setWanted] = useState<number | null>(savingsGoal); const [improve, setImprove] = useState("");
+  return (
+    <section aria-label="Bilan du mois" className="card p-5 space-y-3">
+      <div className="grid sm:grid-cols-2 gap-3">
+        <CurrencyInput label="Combien vouliez-vous épargner ?" value={wanted} onChange={setWanted} />
+        <div><p className="text-caption text-muted">Combien avez-vous épargné ?</p><p className="tabular-nums font-medium py-2">{saved == null ? "—" : <Amount value={saved} digits={0} />}</p></div>
+      </div>
+      <label className="block text-small"><span className="text-muted">Que voulez-vous améliorer ?</span>
+        <input value={improve} maxLength={280} onChange={(e) => setImprove(e.target.value)} className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2" /></label>
+      <Button variant="primary" onClick={() => onSave({ wanted, improve })}>Enregistrer</Button>
+    </section>
+  );
+}
+
+function Distribute({ amount, year, month, goals, onDone }: { amount: number; year: number; month: number; goals: { id: string; name: string }[]; onDone: () => void }) {
+  const [amounts, setAmounts] = useState<Record<string, number | null>>({}); const [busy, setBusy] = useState(false); const toast = useToast();
+  const used = Object.values(amounts).reduce<number>((a, v) => a + (v ?? 0), 0); const left = Math.round((amount - used) * 100) / 100;
   async function submit() {
     setBusy(true);
-    const items = [...Object.entries(amounts).filter(([, v]) => (v ?? 0) > 0).map(([goalId, amount]) => ({ goalId, amount: amount! })), ...(left > 0 ? [{ goalId: null, amount: left }] : [])];
-    const r = await sendJson("/api/flow", "POST", { year: f.year, month: f.month, items }).catch(() => null);
-    setBusy(false);
+    const items = [...Object.entries(amounts).filter(([, v]) => (v ?? 0) > 0).map(([goalId, v]) => ({ goalId, amount: v! })), ...(left > 0 ? [{ goalId: null, amount: left }] : [])];
+    const r = await sendJson("/api/flow", "POST", { year, month, items }).catch(() => null); setBusy(false);
     if (!r?.ok) { toast(await errorOf(r, "Répartition impossible"), "error"); return; }
-    toast("Reste libre réparti", "success"); onDone();
+    toast("Reste réparti", "success"); onDone();
   }
   return (
-    <section className="card p-5 space-y-4 border-accent" aria-label="Répartir le reste libre">
-      <h2 className="text-h3">Il vous reste <Amount value={total} digits={0} />. Répartir vers :</h2>
-      <div className="grid sm:grid-cols-2 gap-3">
-        {goals.map((g) => (
-          <CurrencyInput key={g.id} label={g.name} value={amounts[g.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [g.id]: v }))} />
-        ))}
-      </div>
-      <p className={`text-sm ${left < 0 ? "text-negative" : "text-muted"}`}>Laisser sur le compte : <Amount value={Math.max(0, left)} digits={0} />{left < 0 && " — la répartition dépasse le reste libre"}</p>
-      <div className="flex gap-2">
-        <Button variant="primary" onClick={submit} disabled={busy || left < 0}>{busy ? "Enregistrement…" : "Valider la répartition"}</Button>
-        {goals.length === 0 && <Link href="/objectifs/nouveau" className={buttonClass("secondary")}>Créer un objectif</Link>}
-      </div>
+    <section className="card p-5 space-y-4" aria-label="Répartir le reste">
+      <h2 className="text-h3">Il vous reste <Amount value={amount} digits={0} />. Répartir vers :</h2>
+      <div className="grid sm:grid-cols-2 gap-3">{goals.map((g) => <CurrencyInput key={g.id} label={g.name} value={amounts[g.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [g.id]: v }))} />)}</div>
+      <p className={`text-sm ${left < 0 ? "text-negative" : "text-muted"}`}>Laisser sur le compte : <Amount value={Math.max(0, left)} digits={0} /></p>
+      <Button variant="primary" onClick={submit} disabled={busy || left < 0}>Valider</Button>
     </section>
   );
 }

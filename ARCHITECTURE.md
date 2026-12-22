@@ -36,3 +36,12 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 - API : `/api/goals` (+ `[id]`, `[id]/contributions`), `/api/flow`, `/api/salary`.
 - Couche de données : `getJson` partage les lectures simultanées ; `getDataVersion()` invalide les caches à chaque écriture.
 - Détails : docs/flux-objectifs.md, docs/performance.md.
+
+## Simplification (calendrier, épargne automatique)
+
+- `lib/calendar/` : `month.ts` (calcul unique Saisie/Flux, piliers Kakeibo, saisie « 12,5+8 »), `fixedCosts.ts` (occurrences), `consistency.ts` (invariant total = sans date + datées), `schema.ts`.
+- `lib/savings/` : `savings.ts` (stock, flux, effet marché, rapprochement), `balances.ts` (soldes pré-remplis, soldes manquants).
+- `lib/hooks/useCalendarMonth.ts` (cache par mois, préchargement, ajouts optimistes), `useCalendarContext.ts`, `useAlerts.ts` (≤ 2 alertes).
+- `components/calendar/` : `CalendarView` (partagé), `TotalsBar`, `EntrySheet`, `SaisieClient`, `FixedCostsManager`.
+- API : `/api/days` (+ `[id]`), `/api/fixed-costs` (+ `[id]`), `/api/balances` (soldes par compte), `/api/flow` (début et fin de mois).
+- Détails et chiffres : docs/simplification.md.
