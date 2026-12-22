@@ -11,7 +11,10 @@ export async function GET() {
       where: { userId: auth.userId }, orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
       include: { lines: { orderBy: { order: "asc" } }, contributions: { orderBy: [{ year: "asc" }, { month: "asc" }] } },
     });
-    return NextResponse.json(goals);
+    // Dépenses datées (calendrier) liées à un projet
+    const days = goals.length ? await prisma.dayEntry.findMany({ where: { userId: auth.userId, projectId: { in: goals.map((g) => g.id) } },
+      select: { projectId: true, projectLineId: true, year: true, month: true, group: true, category: true, amount: true } }) : [];
+    return NextResponse.json(goals.map((g) => ({ ...g, daySpending: days.filter((d) => d.projectId === g.id) })));
   } catch (err) {
     console.error("Erreur DB /api/goals GET");
     return NextResponse.json({ error: "Lecture des objectifs impossible" }, { status: 500 });

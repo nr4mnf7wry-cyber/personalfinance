@@ -13,6 +13,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
 import HouseholdWealth from "@/components/wealth/HouseholdWealth";
+import SavingsStock from "@/components/wealth/SavingsStock";
 import ValuationSwitch, { DataAsOf } from "@/components/wealth/ValuationSwitch";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
 import { capitalSplit } from "@/lib/finance/employerEquity";
@@ -108,6 +109,7 @@ export default function PatrimoineEnsemble() {
         <PrimaryKpi shared label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth} change={wealthChange(s)} status={wealthStatus(s)} />
         <DataAsOf s={s} />
       </section>
+      <SavingsStock s={s} />
 
       <section className="grid lg:grid-cols-[1.15fr_1fr] gap-10 items-start">
         {/* Bilan : actifs → passifs → patrimoine net */}

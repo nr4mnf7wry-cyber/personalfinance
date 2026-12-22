@@ -7,8 +7,10 @@ import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import { Note } from "@/components/help/Help";
 import AllocationPanel from "@/components/investments/AllocationPanel";
-import EmployerEquityPanel from "@/components/investments/EmployerEquityPanel";
+import EmployerBlock from "@/components/investments/EmployerBlock";
 import IncomeCostsPanel from "@/components/investments/IncomeCostsPanel";
+import PensionPanel from "@/components/investments/PensionPanel";
+import PlansEditor from "@/components/investments/PlansEditor";
 import PositionsPanel from "@/components/investments/PositionsPanel";
 import SplitBar from "@/components/investments/SplitBar";
 import TransactionsPanel from "@/components/investments/TransactionsPanel";
@@ -39,6 +41,7 @@ const TABS = [
   { id: "transactions", label: msg("investments.investmentsPage.transactions") },
   { id: "revenus", label: msg("investments.investmentsPage.revenus_et_frais") },
   { id: "allocation", label: msg("investments.investmentsPage.allocation") },
+  { id: "pension", label: "Épargne-pension" },
   { id: "noncote", label: msg("investments.patrimoineEnsemble.non_cote") },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -55,9 +58,8 @@ export default function InvestmentsPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const t = (q.get("vue") ?? q.get("onglet")) as TabId | null;
-    // épargne-pension et actions de l'employeur ont leur propre page sous Patrimoine
-    if ((t as string) === "pension") { window.location.replace("/patrimoine/epargne-pension"); return; }
-    if ((t as string) === "employeur") { window.location.replace("/patrimoine/actions-employeur"); return; }
+    // anciennes adresses : actions de l'employeur → Positions filtrées
+    if ((t as string) === "employeur") { setTab("positions"); return; }
     if (t && TABS.some((x) => x.id === t)) setTab(t);
   }, []);
   const selectTab = (t: TabId) => {
@@ -179,6 +181,7 @@ export default function InvestmentsPage() {
               {perf.employerContributions > 0 && (
                 <p className="text-small text-muted mt-1">dont actions reçues de l'employeur sur la période : <Amount value={perf.employerContributions} digits={0} /></p>
               )}
+              <div className="mt-6"><EmployerBlock s={s} prefs={prefs} /></div>
               <div className="mt-5 max-w-3xl">
                 <SplitBar own={split.own} employer={split.employer} reinvested={split.reinvested} gain={split.gain} marketValue={current.marketValue} />
               </div>
@@ -253,7 +256,13 @@ export default function InvestmentsPage() {
       )}
 
       {tab === "positions" && <PositionsPanel snapshot={s} thresholds={thresholds} />}
-      {tab === "transactions" && <TransactionsPanel instruments={s.instruments} transactions={tx} plans={prefs.employerPlans ?? []} onChanged={() => { s.refresh(); s.refreshPrices(); }} />}
+      {tab === "transactions" && (
+        <div className="space-y-10">
+          <TransactionsPanel instruments={s.instruments} transactions={tx} plans={prefs.employerPlans ?? []} onChanged={() => { s.refresh(); s.refreshPrices(); }} />
+          <PlansEditor plans={prefs.employerPlans ?? []} onSave={(p) => update({ employerPlans: p })} />
+        </div>
+      )}
+      {tab === "pension" && <PensionPanel snapshot={s} items={current.items} prefs={prefs} update={update} />}
       {tab === "revenus" && <IncomeCostsPanel snapshot={s} items={current.items} onChanged={s.refreshPrices} />}
       {tab === "allocation" && <AllocationPanel snapshot={s} items={current.items} prefs={prefs} update={update} />}
       {tab === "noncote" && <PrivateInvestments />}

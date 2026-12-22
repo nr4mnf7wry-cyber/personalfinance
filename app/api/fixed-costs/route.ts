@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { fixedCostFields } from "@/lib/calendar/schema";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
+
+
+
+export async function GET() {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  return NextResponse.json(await prisma.fixedCost.findMany({ where: { userId: auth.userId, archived: false }, orderBy: [{ dayOfMonth: "asc" }, { name: "asc" }] }));
+}
+
+// POST → crée une charge fixe (proposition confirmée, ou ajout manuel)
+export async function POST(req: Request) {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const p = z.object(fixedCostFields).safeParse(await req.json().catch(() => null));
+  if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
+  if (p.data.debtId && !(await prisma.debt.findFirst({ where: { id: p.data.debtId, userId: auth.userId } }))) return NextResponse.json({ error: "Dette introuvable" }, { status: 404 });
+  return NextResponse.json(await prisma.fixedCost.create({ data: { userId: auth.userId, ...p.data, confirmed: p.data.confirmed ?? true } }));
+}

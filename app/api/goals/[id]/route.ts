@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { projectSpending } from "@/lib/goals/current";
 import { projectTracking } from "@/lib/goals/plan";
 import { goalPatchSchema, goalData } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
@@ -19,9 +20,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const data = goalData(d) as any;
   // Clôture : prévu vs réel figé (mis de côté, dépensé, par ligne), puis archivage
   if (d.status === "closed" && existing.status !== "closed") {
-    const spending = await prisma.monthEntry.findMany({ where: { userId: auth.userId, projectId: existing.id }, select: { amount: true, projectLineId: true } });
-    const t = projectTracking({ target: existing.targetAmount, contributions: existing.contributions, lines: existing.lines,
-      spending: spending.map((s) => ({ amount: s.amount, lineId: s.projectLineId })) });
+    const monthly = await prisma.monthEntry.findMany({ where: { userId: auth.userId, OR: [{ projectId: existing.id }, ...(existing.linkedCategory ? [{ category: existing.linkedCategory, projectId: null }] : [])] } });
+    const daySpending = await prisma.dayEntry.findMany({ where: { userId: auth.userId, projectId: existing.id } });
+    const spending = projectSpending(monthly as any, { id: existing.id, linkedCategory: existing.linkedCategory, daySpending: daySpending as any });
+    const t = projectTracking({ target: existing.targetAmount, contributions: existing.contributions, lines: existing.lines, spending });
     data.closingSummary = { at: new Date().toISOString(), target: existing.targetAmount, setAside: t.setAside, spent: t.spent, budgetTotal: t.budgetTotal,
       lines: t.lines.map((l) => ({ name: l.name, budget: l.budget, spent: l.spent })) };
     data.archived = true;

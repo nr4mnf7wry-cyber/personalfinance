@@ -1,0 +1,15 @@
+{
+  "root": true,
+  "extends": ["next/core-web-vitals"],
+  "rules": {
+    "import/order": ["error", {
+      "groups": ["builtin", "external", "internal", ["parent", "sibling", "index"], "type"],
+      "pathGroups": [{ "pattern": "@/**", "group": "internal" }],
+      "newlines-between": "never",
+      "alphabetize": { "order": "asc", "caseInsensitive": true }
+    }],
+    "import/no-duplicates": "error",
+    "no-console": ["error", { "allow": ["error", "warn"] }],
+    "react/no-unescaped-entities": "off"
+  }
+}

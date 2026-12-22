@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { datedSum } from "@/lib/server/days";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
@@ -102,11 +103,16 @@ export async function POST(req: Request) {
     const catInfo = categoryFlags.get(`${line.group}:${line.category}`);
     const key = { userId, year, month, group: line.group, category: line.category, subCategory: line.subCategory ?? "" };
 
+    // Montants datés (calendrier) : le total du mois ne peut pas descendre sous leur somme ; le reste est « sans date »
+    const dated = await datedSum(key);
     if (line.amount === null) {
+      if (dated > 0) { await prisma.monthEntry.updateMany({ where: key, data: { amount: dated, undated: 0 } }); continue; }
       await prisma.monthEntry.deleteMany({ where: { ...key, transactionId: null } });
       continue;
     }
     const amount = line.amount;
+    if (amount < dated - 0.004) return NextResponse.json({ error: `${line.category} : le total du mois ne peut pas être inférieur aux montants datés (${dated.toLocaleString("fr-BE")} €).` }, { status: 400 });
+    const undated = Math.round((amount - dated) * 100) / 100;
 
     // Catégorie marquée "Investissement" -> crée une transaction liée, UNE seule fois
     // (l'enregistrement automatique renvoie la ligne à chaque modification)
@@ -141,7 +147,7 @@ export async function POST(req: Request) {
           subCategory: line.subCategory ?? "",
         },
       },
-      update: { amount, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}),
+      update: { amount, undated, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}),
         ...(line.projectId !== undefined ? { projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null } : {}) },
       create: {
         userId,
@@ -150,7 +156,7 @@ export async function POST(req: Request) {
         group: line.group,
         category: line.category,
         subCategory: line.subCategory ?? "",
-        amount,
+        amount, undated,
         tags: line.tags ?? [],
         projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null,
         ...(transactionId ? { transactionId } : {}),

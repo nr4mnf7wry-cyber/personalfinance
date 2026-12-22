@@ -1,0 +1,25 @@
+"use client";
+// Contexte léger du calendrier : catégories (avec pilier), projets, comptes, objectif d'épargne prévu (Objectifs).
+import { useEffect, useMemo, useState } from "react";
+import type { Cat, SheetGoal } from "@/components/calendar/EntrySheet";
+import { getJson } from "@/lib/api";
+import { plannedAllocations } from "@/lib/flux/flow";
+
+type Goal = { id: string; name: string; type: string; status: string; archived: boolean; monthlyPlanned: number | null; fundingSource: string | null; lines: { id: string; name: string }[] };
+
+export function useCalendarContext() {
+  const [cats, setCats] = useState<Cat[]>([]); const [goals, setGoals] = useState<Goal[] | null>(null); const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    Promise.all([getJson<Cat[]>("/api/categories", []), getJson<Goal[]>("/api/goals", []), getJson<{ id: string; name: string }[]>("/api/accounts", [])])
+      .then(([c, g, a]) => { setCats(c); setGoals(g); setAccounts(a); }).catch(() => setGoals([]));
+  }, []);
+  const projects: SheetGoal[] = useMemo(() => (goals ?? []).filter((g) => g.type === "project" && !g.archived && g.status !== "closed").map((g) => ({ id: g.id, name: g.name, lines: g.lines })), [goals]);
+  // Objectif d'épargne du mois = versements prévus des objectifs actifs (tous financements : c'est ce que vous voulez mettre de côté)
+  const plannedSavings = useMemo(() => {
+    if (goals == null) return null;
+    const all = (goals ?? []).filter((g) => !g.archived && g.status !== "closed" && (g.monthlyPlanned ?? 0) > 0);
+    return all.length ? Math.round(all.reduce((a, g) => a + (g.monthlyPlanned ?? 0), 0) * 100) / 100 : null;
+  }, [goals]);
+  const activeGoals = useMemo(() => plannedAllocations((goals ?? []).map((g) => ({ ...g, monthlyPlanned: g.monthlyPlanned }))), [goals]);
+  return { cats, goals: goals ?? [], projects, accounts, plannedSavings, activeGoals, ready: goals != null };
+}

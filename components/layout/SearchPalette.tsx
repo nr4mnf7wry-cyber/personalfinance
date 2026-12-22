@@ -55,10 +55,9 @@ export default function Palette({ onClose }: { onClose: () => void }) {
       it.push(indexOf({ ...i, run: i.run ?? (() => go(i.href!)) }, [i.label, ...fields], boost));
     add({ id: "a-saisie", group: "Actions", label: msg("layout.commandPalette.ajouter_une_saisie"), action: "Ajouter", href: "/input" }, ["saisir mois depense revenu solde invoer add entry"], 1);
     add({ id: "a-blur", group: "Actions", label: blurred ? "Afficher les montants" : "Masquer les montants", action: "Exécuter", run: () => { toggle(); onClose(); } }, ["confidentialite flou prive privacy verbergen"], 1);
-    add({ id: "a-review", group: "Actions", label: msg("layout.commandPalette.lire_la_derniere_revue"), action: "Ouvrir", href: "/dashboard/revues" }, ["bilan mois review"]);
     add({ id: "a-sim", group: "Actions", label: msg("layout.commandPalette.lancer_une_simulation_probabiliste"), action: "Ouvrir", href: "/projeter/simulateur?mode=probabiliste" }, ["monte carlo projection retraite pensioen"]);
     add({ id: "a-export", group: "Actions", label: msg("layout.commandPalette.exporter_mes_donnees"), action: "Ouvrir", href: "/parametres/export" }, ["csv excel sauvegarde export"]);
-    for (const s of [...SECTIONS, SAISIE, SETTINGS]) for (const t of s.tabs ?? [])
+    for (const s of [...SECTIONS, SAISIE, SETTINGS]) for (const t of s.tabs ?? [{ href: s.href, label: s.label }])
       add({ id: t.href, group: "Pages", label: t.label === s.label ? s.label : `${s.label} › ${t.label}`, action: "Ouvrir", href: t.href }, [], 1);
     add({ id: "p-aide", group: "Pages", label: msg("layout.commandPalette.aide_definitions"), action: "Ouvrir", href: "/aide" }, ["help hulp lexique glossaire"]);
     for (const [v, l, k] of TAX_VIEWS) add({ id: `t-${v}`, group: "Fiscalité", label: l, action: "Ouvrir", href: `/projeter/fiscalite${v === "synthese" ? "" : `?vue=${v}`}` }, [k, "fiscalite impot"]);

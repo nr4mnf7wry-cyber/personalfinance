@@ -60,3 +60,8 @@ Sur les pages riches en données, le texte restant est surtout fait de libellés
 - Mobile 320 / 375 / 430 px : aucun débordement horizontal sur Flux, Objectifs (liste, détail, assistant), Fiscalité › Salaire, Saisie, Vue d'ensemble.
 - Confidentialité : montants des nouvelles vues floutés (y compris les textes des signaux et l'écart de contrôle de la Saisie).
 - Performance : voir docs/performance.md.
+
+## Simplification (22/12/2026)
+
+Voir docs/simplification.md : 32 → 25 pages, 215 tests verts, `tsc` sans erreur, ESLint 0 erreur, aucun débordement à
+320 / 375 / 430 px sur Saisie, Flux, Vue d'ensemble, Charges fixes, Investissements ; mode confidentialité sans fuite.

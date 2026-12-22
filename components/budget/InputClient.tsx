@@ -33,7 +33,8 @@ type Category = {
 };
 
 const now = new Date();
-const GROUPS: Group[] = ["revenus", "fixes", "variables", "epargne"];
+// « Épargne » n'est plus saisie : elle est calculée à partir des soldes et des investissements (archives conservées)
+const GROUPS: Group[] = ["revenus", "fixes", "variables"];
 // Épargne n'est plus affichée comme catégorie à saisir manuellement : elle est
 // désormais calculée automatiquement (solde fin - solde début, voir plus haut sur la
 // page). Le suivi des investissements se fait directement sur /investments.
@@ -83,7 +84,7 @@ export default function InputClient() {
 
   const activeCategories = useMemo(() => {
     const cutoff = new Date(year, month - 1, 1);
-    return categories.filter((c) => !c.expiresAt || new Date(c.expiresAt) >= cutoff);
+    return categories.filter((c) => !(c as any).archived && c.group !== "epargne" && (!c.expiresAt || new Date(c.expiresAt) >= cutoff));
   }, [categories, year, month]);
 
   const adjustmentCategory = activeCategories.find((c) => c.isAdjustment) ?? null;

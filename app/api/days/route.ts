@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { occurrencesIn } from "@/lib/calendar/fixedCosts";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/server/api";
+import { recomputeLine } from "@/lib/server/days";
+
+const ymOf = (q: URLSearchParams) => { const y = Number(q.get("annee")), m = Number(q.get("mois")); return Number.isInteger(y) && y > 1999 && y < 2101 && m >= 1 && m <= 12 ? { y, m } : null; };
+
+// GET /api/days?annee=2026&mois=12 → tout ce qu'il faut au calendrier d'un mois (une seule requête)
+export async function GET(req: Request) {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const p = ymOf(new URL(req.url).searchParams); if (!p) return NextResponse.json({ error: "Mois invalide" }, { status: 400 });
+  const { userId } = auth;
+  const fixedCosts = await prisma.fixedCost.findMany({ where: { userId, archived: false } });
+  // Charges fixes « payées automatiquement » dont la date est passée : enregistrées une fois (statut visible « auto »)
+  const today = new Date().toISOString().slice(0, 10);
+  const existing = await prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } });
+  const due = occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
+  for (const o of due) {
+    await prisma.dayEntry.create({ data: { userId, date: o.date, year: p.y, month: p.m, group: "fixes", category: o.category, amount: o.amount, fixedCostId: o.fixedCostId, note: "Payée automatiquement" } });
+    await recomputeLine(prisma, { userId, year: p.y, month: p.m, group: "fixes", category: o.category, subCategory: "" });
+  }
+  const [days, lines, flow, balance] = await Promise.all([
+    due.length ? prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } }) : Promise.resolve(existing),
+    prisma.monthEntry.findMany({ where: { userId, year: p.y, month: p.m }, select: { group: true, category: true, subCategory: true, amount: true, undated: true, projectId: true } }),
+    prisma.monthFlow.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
+    prisma.monthBalance.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
+  ]);
+  return NextResponse.json({ days, lines, fixedCosts, flow, balance });
+}
+
+const createSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), group: z.enum(["revenus", "fixes", "variables"]), category: z.string().min(1).max(120), subCategory: z.string().max(120).optional(),
+  amount: z.number().finite().positive("Montant positif requis"), note: z.string().max(200).nullable().optional(),
+  projectId: z.string().nullable().optional(), projectLineId: z.string().nullable().optional(), accountId: z.string().nullable().optional(), fixedCostId: z.string().nullable().optional(),
+});
+
+// POST /api/days → nouvelle ligne datée ; la ligne mensuelle de la catégorie est recalculée dans la même transaction
+export async function POST(req: Request) {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const parsed = createSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+  const d = parsed.data; const { userId } = auth;
+  const [y, m] = d.date.split("-").map(Number);
+  if (d.projectId && !(await prisma.goal.findFirst({ where: { id: d.projectId, userId } }))) return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
+  if (d.fixedCostId && !(await prisma.fixedCost.findFirst({ where: { id: d.fixedCostId, userId } }))) return NextResponse.json({ error: "Charge fixe introuvable" }, { status: 404 });
+  const out = await prisma.$transaction(async (tx) => {
+    const e = await tx.dayEntry.create({ data: { userId, year: y, month: m, date: d.date, group: d.group, category: d.category, subCategory: d.subCategory ?? "", amount: d.amount, note: d.note ?? null,
+      projectId: d.projectId ?? null, projectLineId: d.projectId ? d.projectLineId ?? null : null, accountId: d.accountId ?? null, fixedCostId: d.fixedCostId ?? null } });
+    await recomputeLine(tx, { userId, year: y, month: m, group: d.group, category: d.category, subCategory: d.subCategory ?? "" });
+    return e;
+  });
+  return NextResponse.json(out);
+}

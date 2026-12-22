@@ -1,5 +1,6 @@
 // Actions de l'employeur — vue d'ensemble calculée à partir des lots (lib/lots, source unique).
 import { buildLots, lotMethods, EMPLOYER_ACQ, type Lot, type LotTx } from "@/lib/finance/lots";
+import { xirr, type Flow } from "@/lib/finance/performance";
 import { priceAt, type PricePoint, type InstrumentLike } from "@/lib/finance/valuation";
 import { rateOf, Rates } from "@/lib/fx/rates";
 
@@ -77,4 +78,51 @@ export function capitalSplit(positions: { own?: number; employer?: number; reinv
     if (p.acquisitionComplete === false) complete = false;
   }
   return { own, employer, reinvested, gain: marketValueEur != null && complete ? marketValueEur - own - employer - reinvested : null, complete };
+}
+
+// ── Rendement sur l'argent réellement investi (définition unique, brief « Simplification » §2.2) ──
+//  Plus-value      = valeur actuelle de TOUS les lots détenus (achetés + matching + gratuits) − argent propre payé
+//  Plus-value %    = plus-value ÷ argent propre payé (null si 0 € payé : un % sur 0 n'a pas de sens)
+//  Argent propre   = prix payé + frais propres des lots encore détenus (au prorata après une vente partielle)
+//  XIRR propre     = flux : − argent propre payé (tous les lots, même vendus), + produits nets des ventes, + valeur actuelle
+//  La fiscalité de l'avantage reçu reste dans Fiscalité : elle ne change pas ce calcul.
+
+export type OwnReturn = { value: number | null; ownPaid: number; gain: number | null; pct: number | null; received: boolean };
+
+export function ownMoneyReturn(lots: Lot[], priceEur: number | null, rates: Rates): OwnReturn {
+  const held = lots.filter((l) => l.status === "locked" || l.status === "available");
+  const qty = held.reduce((s, l) => s + l.remaining, 0);
+  const value = priceEur == null ? null : qty * priceEur;
+  const ownPaid = held.reduce((s, l) => s + (l.quantity > 0 ? l.own * (l.remaining / l.quantity) : 0) * rateOf(rates, l.currency), 0);
+  const gain = value == null ? null : value - ownPaid;
+  return { value, ownPaid, gain, pct: gain != null && ownPaid > 0 ? gain / ownPaid : null, received: ownPaid === 0 && qty > 0 };
+}
+
+/** Lot : acheté → % sur le prix payé ; reçu (0 € payé) → gain en € seulement, « Reçu gratuitement ». */
+export function lotReturn(l: Lot, priceEur: number | null, rates: Rates) {
+  const r = ownMoneyReturn([l], priceEur, rates);
+  // Mesure secondaire : évolution depuis la réception (valeur actuelle vs valeur au jour de réception)
+  const atReceipt = l.fmv != null ? l.fmv * l.remaining * rateOf(rates, l.currency) : null;
+  const sinceReceipt = r.value != null && atReceipt != null && atReceipt > 0 ? r.value / atReceipt - 1 : null;
+  return { ...r, sinceReceipt };
+}
+
+export function ownMoneyXirr(lots: Lot[], sales: { date: string; netProceeds: number; currency: string }[], priceEur: number | null, rates: Rates, at = new Date()): number | null {
+  if (priceEur == null) return null;
+  const flows: Flow[] = [];
+  for (const l of lots) if (l.status !== "unvested" && l.status !== "forfeited" && l.own > 0) flows.push({ date: l.date.slice(0, 10), amount: -l.own * rateOf(rates, l.currency) });
+  for (const s of sales) flows.push({ date: s.date.slice(0, 10), amount: s.netProceeds * rateOf(rates, s.currency) });
+  const end = ownMoneyReturn(lots, priceEur, rates).value;
+  if (end) flows.push({ date: at.toISOString().slice(0, 10), amount: end });
+  return xirr(flows);
+}
+
+/** Toutes les positions « employeur » : somme des valeurs et de l'argent propre (le % global suit la même définition). */
+export function employerOwnTotals(lots: Lot[], ids: Set<string>, priceEurOf: (key: string) => number | null, rates: Rates) {
+  const per = Array.from(ids).map((k) => ({ key: k, ...ownMoneyReturn(lots.filter((l) => l.key === k), priceEurOf(k), rates) })).filter((p) => p.value !== 0 || p.ownPaid > 0);
+  const complete = per.every((p) => p.value != null);
+  const value = complete ? per.reduce((s, p) => s + (p.value ?? 0), 0) : null;
+  const ownPaid = per.reduce((s, p) => s + p.ownPaid, 0);
+  const gain = value == null ? null : value - ownPaid;
+  return { per, value, ownPaid, gain, pct: gain != null && ownPaid > 0 ? gain / ownPaid : null };
 }
