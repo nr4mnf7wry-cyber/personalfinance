@@ -7,6 +7,7 @@ const config: Config = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      boxShadow: { "elev-1": "var(--elev-1)", "elev-2": "var(--elev-2)" },
       colors: {
         ink: tw("ink"),
         muted: tw("muted"),
@@ -20,6 +21,7 @@ const config: Config = {
         negative: { DEFAULT: tw("negative"), soft: tw("negative-soft") },
         warning: { DEFAULT: tw("warning"), soft: tw("warning-soft"), line: tw("warning-line") },
         info: { DEFAULT: tw("info"), soft: tw("info-soft") },
+        caution: tw("caution"),
         employer: { DEFAULT: tw("employer"), soft: tw("employer-soft") },
         // alias historiques
         green: { DEFAULT: tw("positive"), 50: tw("positive-soft") },

@@ -25,3 +25,14 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 
 ## Contrôles (CI GitHub)
 `npm run typecheck` · `npm run lint` (ordre des imports, doublons d'imports) · `npm test` (domaine, profils fiscaux, recherche, filet de sécurité). Toute modification d'un calcul doit garder les tests verts ; un écart de chiffre doit être expliqué.
+
+## Ajouts (Flux, objectifs, salaire, performance)
+
+- `lib/flux/flow.ts` — flux du mois, capacité, limites indicatives, projets suggérés.
+- `lib/goals/plan.ts` (plan, faisabilité, options, jalons, répartition), `lib/goals/current.ts` (cible / montant actuel par source), `lib/goals/schema.ts` (API).
+- `lib/tax/salary.ts` (estimation, rapprochement, cumul, report dans la fiche) ; `salarySchema.ts` (API) ; `scale.ts` (barème partagé).
+- `lib/hooks/useGoalsData.ts` (une source pour Flux, Objectifs, Vue d'ensemble, signaux, revues), `useSalaryLedger.ts`, `useDebounced.ts`, `useProgressive.tsx`.
+- `components/flux`, `components/goals`, `components/tax/TaxSalary.tsx`, `components/tax/SalaryInline.tsx`, `components/charts/LazyChart.tsx`.
+- API : `/api/goals` (+ `[id]`, `[id]/contributions`), `/api/flow`, `/api/salary`.
+- Couche de données : `getJson` partage les lectures simultanées ; `getDataVersion()` invalide les caches à chaque écriture.
+- Détails : docs/flux-objectifs.md, docs/performance.md.

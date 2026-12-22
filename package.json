@@ -9,7 +9,9 @@
     "postinstall": "prisma generate",
     "db:studio": "prisma studio",
     "db:migrate": "node scripts/db-deploy.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "next lint --dir app --dir components --dir lib --dir tests",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/client": "^5.20.0",
@@ -20,7 +22,6 @@
     "bcryptjs": "^2.4.3",
     "recharts": "^2.12.7",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "date-fns": "^3.6.0",
     "zod": "^3.23.8",
     "clsx": "^2.1.1"
   },
@@ -34,6 +35,8 @@
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
-    "vitest": "^2.1.9"
+    "vitest": "^2.1.9",
+    "eslint": "8.57.0",
+    "eslint-config-next": "14.2.35"
   }
 }
