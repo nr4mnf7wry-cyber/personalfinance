@@ -1,9 +1,9 @@
 "use client";
 // Vue d'ensemble — uniquement : patrimoine net, épargne totale (épargne vs effet marché), reste à dépenser ce mois,
 // objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo } from "react";
-import WealthTrend from "@/components/dashboard/WealthTrend";
 import { FeasBadge, fmtMonth, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -26,6 +26,9 @@ import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/dashboard";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
+
+// Courbe du patrimoine : chargée à part (graphiques) pour ne pas alourdir le premier affichage
+const WealthTrend = dynamic(() => import("@/components/dashboard/WealthTrend"), { ssr: false });
 
 const now = new Date(); const CY = now.getFullYear(), CM = now.getMonth() + 1;
 

@@ -200,7 +200,7 @@ function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthS
           {savings.employerReceived > 0 && <> · actions reçues <Amount value={savings.employerReceived} digits={0} /></>}
         </p>
       )}
-      {other.map((r) => <p key={r} className="text-caption text-warning">{r}</p>)}
+      {other.length > 0 && <p className="text-caption text-warning">{other.join(" · ")}</p>}
     </section>
   );
 }
