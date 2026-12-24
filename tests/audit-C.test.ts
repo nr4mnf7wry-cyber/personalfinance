@@ -89,7 +89,8 @@ describe("M20 — vente supérieure à la quantité détenue : produit proportio
       { date: "2026-02-01", ticker: "X", type: "achat", quantity: 10, amount: 1000, currency: "EUR" },
       { date: "2026-05-01", ticker: "X", type: "vente", quantity: 12, amount: 1200, currency: "EUR" },
     ];
-    const r = capitalGains([], 2026, tx, [], {}, { EUR: 1 });
+    // dates de la taxe (paramètres) seulement
+    const r = capitalGains(loadTaxParams().filter((p) => p.key === "cgt.start_date" || p.key === "cgt.reference_date"), 2026, tx, [], {}, { EUR: 1 });
     expect(r.sales).toHaveLength(1);
     expect(r.sales[0].gain).toBeCloseTo(0, 6);
   });

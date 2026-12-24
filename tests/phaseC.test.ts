@@ -9,6 +9,7 @@ const params: TaxParam[] = [
   P("savings.regulated_exemption", 1020), P("savings.regulated_wht_rate", 15),
   P("dividend.exemption", 833, 2025), P("dividend.wht_rate", 30, 2025), P("dividend.exemption", null, 2026, "to_check"), P("dividend.wht_rate", 30),
   P("cgt.rate", 10), P("cgt.exemption", 10000, 2026, "to_check"), P("cgt.exemption_max", 15000),
+  P("cgt.start_date", 20260101), P("cgt.reference_date", 20251231),
 ];
 
 describe("TOB (2026)", () => {

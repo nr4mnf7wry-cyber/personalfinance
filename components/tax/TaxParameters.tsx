@@ -12,6 +12,7 @@ const fmt = (p: TaxParam) => p.value == null ? "non disponible"
   : p.unit === "gkm" ? `${formatNumber(p.value)} g/km`
   : p.unit === "years" ? `${formatNumber(p.value)} ans`
   : p.unit === "mmdd" ? `${String(Math.round(p.value) % 100).padStart(2, "0")}/${String(Math.floor(p.value / 100)).padStart(2, "0")}`
+  : p.unit === "yyyymmdd" ? `${String(Math.round(p.value) % 100).padStart(2, "0")}/${String(Math.floor(p.value / 100) % 100).padStart(2, "0")}/${Math.floor(p.value / 10000)}`
   : String(p.value);
 
 export default function TaxParameters() {

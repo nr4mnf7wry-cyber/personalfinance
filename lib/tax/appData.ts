@@ -56,9 +56,12 @@ export function buildAppData(s: SnapshotLike, interest: InterestLine[], params: 
     const rate = params.find((p) => p.key === "cgt.rate" && p.incomeYear === year)?.value ?? null;
     // ventes laissées hors du résultat net : le montant affiché est incomplet
     const nameOf = (k: string) => inst(k)?.name ?? k;
+    const refFr = cg.referenceLabel ? ` du ${cg.referenceLabel}` : "";
     const incomplete = [
-      ...cg.unknownReference.map((k) => `Cours du 31/12/2025 manquant : ventes de ${nameOf(k)} non estimées.`),
+      ...cg.unknownReference.map((k) => `Cours de référence${refFr} manquant : ventes de ${nameOf(k)} non estimées.`),
       ...cg.employerBasisUnknown.map((k) => `Valeur d'acquisition des actions de l'employeur inconnue : ventes de ${nameOf(k)} non estimées.`),
+      // estimations à vérifier (taux de change du jour, cours de référence d'une autre date)
+      ...cg.toVerify,
     ];
     a.cgt = { estimatedTax: cg.ok ? cg.estimatedTax : null, withheld: cg.withheld, net: cg.net, exemption: cg.ok ? cg.exemption : null, unusedExemption: cg.ok ? cg.unusedExemption : null, ratePct: rate, reason: cg.ok ? undefined : (cg as any).reason, incomplete };
   }

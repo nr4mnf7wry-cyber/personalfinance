@@ -1,8 +1,8 @@
 // Taux de change historiques (BCE) figés sur chaque transaction / dividende à sa création (fxRateToEur).
 // Règle : jamais de valeur de repli. Un taux introuvable reste null ; le calcul utilise alors le taux du
 // jour (lib/fx/rates.ts) et le signale (source « today »).
-// Utilisé pour l'épargne mensuelle (montant investi) ; PAS encore pour la taxe sur les plus-values ni les
-// dividendes (règle légale de conversion non confirmée).
+// Utilisé pour l'épargne mensuelle (montant investi) et la taxe sur les plus-values (cours du jour de l'achat et
+// de la vente, art. 102, § 1er, al. 5 CIR 92) ; PAS encore pour les dividendes (règle légale de conversion non confirmée).
 import { rateOf, type Rates } from "@/lib/fx/rates";
 
 export type FxSource = "historical" | "today" | "missing";

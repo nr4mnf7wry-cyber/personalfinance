@@ -213,15 +213,16 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           <dl>
             <Row l="Plus-values réalisées" v={<Amount value={cgt.gains} />} />
             <Row l="Moins-values de l'année" v={cgt.losses > 0 ? <>−<Amount value={cgt.losses} /></> : <Amount value={0} />} />
-            <Row l="Résultat net (base : coût moyen pondéré)" v={<Amount value={cgt.net} />} strong />
+            <Row l={`Résultat net (base : FIFO${cgt.referenceLabel ? `, valeur au ${cgt.referenceLabel} pour les titres déjà détenus` : ""})`} v={<Amount value={cgt.net} />} strong />
             {cgt.ok && <><Row l={<>Exonération ({eur(cgt.exemption)})</>} v={<Amount value={Math.min(cgt.exemption, Math.max(cgt.net, 0))} />} /><Row l={`Taxe estimée (${cgt.ratePct} %)`} v={<Amount value={cgt.estimatedTax} />} strong /></>}
             <Row l="Taxe retenue par les intermédiaires" v={<Amount value={cgt.withheld} />} />
           </dl>
           {!cgt.ok && <Warn>{cgt.reason}</Warn>}
           {cgt.ok && !cgt.verified && <Warn>{msg("tax.taxYearView.le_montant_indexe_de")}</Warn>}
           {cgt.employerBasisUnknown.length > 0 && <Warn>Ventes d'actions reçues de l'employeur non estimées ({cgt.employerBasisUnknown.map((k) => instOf(k)?.name ?? k).join(", ")}) : {cgt.employerBasisReason ?? "valeur d'acquisition à l'acquisition manquante."}</Warn>}
-          {cgt.unknownReference.length > 0 && <Warn>Cours du 31/12/2025 manquant pour {cgt.unknownReference.map((k) => instOf(k)?.name ?? k).join(", ")} : ventes non estimées. Ajoutez ce cours (onglet Positions).</Warn>}
-          <Note>Hypothèses : prix moyen pondéré pour identifier les parts vendues (méthode légale non vérifiée) ; pertes compensées dans l'année seulement ; produits d'épargne-pension exclus ; report d'exonération des années précédentes non calculé.</Note>
+          {cgt.unknownReference.length > 0 && <Warn>Cours du {cgt.referenceLabel} manquant pour {cgt.unknownReference.map((k) => instOf(k)?.name ?? k).join(", ")} : ventes non estimées. Ajoutez ce cours (onglet Positions).</Warn>}
+          {cgt.toVerify.length > 0 && <Warn>À vérifier : {cgt.toVerify.join(" ")}</Warn>}
+          <Note>Méthode légale : premières parts achetées = premières vendues (FIFO), montants en devise convertis au cours du jour de l'achat et de la vente. Non calculé : option de la valeur d'acquisition réelle ou moyenne pour les titres détenus avant le début de la taxe (sur demande, période transitoire). Hypothèses : pertes compensées dans l'année seulement ; produits d'épargne-pension exclus ; report d'exonération des années précédentes non calculé.</Note>
         </Section>
 
         {(emp.lots.length > 0 || emp.dividends.count > 0 || emp.sales.length > 0) && (
