@@ -1,6 +1,7 @@
 // Audit (branche fix/B) : patrimoine net daté, épargne totale, ratios, actions de l'employeur.
 import { describe, it, expect } from "vitest";
 import { debtRemaining, privateValue, privateValueAt } from "@/lib/finance/metrics";
+import { computeIncomeAllocation, computeRatios } from "@/lib/finance/ratios";
 import { computeWealthEvolution, headlineWealth, memberWealth, netWorthOfMonth, type WealthData } from "@/lib/finance/wealth";
 import { wealthChange } from "@/lib/finance/wealthKpi";
 import { latestSavingsStock, marketEffect, monthSavings, valueAt } from "@/lib/savings/savings";
@@ -133,5 +134,24 @@ describe("L7 : une seule définition de l'épargne", () => {
     const hist = { e: [{ date: "2026-10-31", price: 110, currency: "EUR", source: "live" }, { date: "2026-12-20", price: 150, currency: "EUR", source: "live" }] };
     const st = latestSavingsStock([{ year: 2026, month: 10, endBalance: 5000 }], { tx: tx as any, instruments: inst as any, histories: hist as any, rates: R1 });
     expect(st).toMatchObject({ year: 2026, month: 10, total: 5000 + 1100 });
+  });
+});
+
+const MT = (p: any) => ({ year: 2026, month: 1, revenus: 0, fixes: 0, variables: 0, epargne: null, netInvested: 0, depenses: 0, net: 0, savingsRate: null, hasBalances: false, employerEquity: 0, employerEquityIncomplete: false, ...p });
+describe("M9 L12 L4 : ratios sur les mêmes mois", () => {
+  it("M9 : épargne cash = épargne − investi des MÊMES mois connus (500, pas −500)", () => {
+    const a = MT({ month: 1, revenus: 3000, epargne: 800, netInvested: 300, hasBalances: true });
+    const b = MT({ month: 2, revenus: 3000, netInvested: 1000 });
+    expect(computeIncomeAllocation([a, b]).cashSavingsAmt).toBe(500);
+  });
+  it("L12 : un mois créé seulement par une transaction n'abaisse pas les moyennes", () => {
+    const a = MT({ month: 1, revenus: 3000, fixes: 1000, variables: 500, depenses: 1500 });
+    const b = MT({ month: 2, netInvested: 1000 });
+    const r = computeRatios([a, b], [], []);
+    expect(r.avgMonthlyIncome).toBe(3000); expect(r.avgCostOfLiving).toBe(1500);
+  });
+  it("L4 : sans revenu, répartition non calculable (null), pas 0 %", () => {
+    const r = computeIncomeAllocation([MT({ fixes: 900, depenses: 900 })]);
+    expect(r.fixedPct).toBeNull(); expect(r.cashSavingsPct).toBeNull();
   });
 });

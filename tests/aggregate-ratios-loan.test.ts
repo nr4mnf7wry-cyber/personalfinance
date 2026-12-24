@@ -38,7 +38,7 @@ describe("répartition du revenu", () => {
     const mt = computeMonthTotals([E(2026, 3, "revenus", "S", 3000), E(2026, 3, "fixes", "L", 900), E(2026, 3, "variables", "C", 400)],
       [{ year: 2026, month: 3, startBalance: 2000, endBalance: 2700 }], [{ date: "2026-03-10", amount: 500, currency: "EUR", type: "achat" }]);
     const a = computeIncomeAllocation(mt, [{ date: "2026-03-10", amount: 500, currency: "EUR", type: "achat" }]);
-    expect(a.fixedPct + a.variablePct + a.investedPct + a.cashSavingsPct + a.remainderPct).toBeCloseTo(100, 6);
+    expect(a.fixedPct! + a.variablePct! + a.investedPct! + a.cashSavingsPct! + a.remainderPct!).toBeCloseTo(100, 6); // types nullables (audit L4)
     expect(a.investedPct).toBeCloseTo(16.67, 2);
   });
 });
