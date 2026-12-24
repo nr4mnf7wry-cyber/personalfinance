@@ -244,3 +244,24 @@ describe("M2 : cache des lectures et écritures concurrentes", () => {
     } finally { delete (globalThis as any).__ftWriteHook; vi.resetModules(); }
   });
 });
+
+describe("M14 M18 : devises signalées et affichées", () => {
+  test("M14 bandeau des taux sur les pages qui utilisent rateOf (Saisie, profil fiscal, plan)", async () => {
+    const { needsFxNotice } = await import("@/components/layout/RatesNotice") as any;
+    for (const p of ["/input", "/parametres/profil-fiscal", "/plan", "/plan/analyse", "/plan/objectifs", "/plan/projection", "/dashboard", "/patrimoine", "/patrimoine/investissements", "/patrimoine/fiscalite"])
+      expect([p, needsFxNotice(p)]).toEqual([p, true]);
+    for (const p of ["/patrimoine/dettes", "/input/historique", "/parametres/categories", "/aide"]) expect([p, needsFxNotice(p)]).toEqual([p, false]);
+  });
+
+  test("M18 Amount : montant affiché dans sa devise (USD, GBP), EUR par défaut inchangé", async () => {
+    vi.stubGlobal("React", await import("react"));
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const Amount = (await import("@/components/ui/Amount")).default as any;
+    const html = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(Amount, props));
+    expect(html({ value: 50000, currency: "USD" })).toContain("$US");
+    expect(html({ value: 50000, currency: "USD" })).not.toContain("€");
+    expect(html({ value: 1200, currency: "GBP", subtle: false })).toContain("£");
+    expect(html({ value: -50000 })).toBe('<span class="money tabular-nums ">−50\u202f000,00<span class="amt-sym">€</span></span>');
+  });
+});
