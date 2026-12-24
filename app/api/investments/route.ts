@@ -5,20 +5,45 @@ import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
+import { logRouteError } from "@/lib/server/logError";
+import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, needsLotTaxMigration, openLotTax, providedLotTax, readLotTax, sealLotTax } from "@/lib/server/lotTaxStore";
 import { readFailed } from "@/lib/server/readError";
+import { NO_KEY } from "@/lib/server/taxAuth";
+
+// Colonne lotTaxEnc ajoutée par la migration 20261225010000_lot_tax_encrypted : absente du client
+// Prisma tant qu'il n'est pas régénéré.
+const table = () => prisma.transaction as any;
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
+  let rows: any[];
   try {
-    const transactions = await prisma.transaction.findMany({
+    rows = await table().findMany({
       where: { userId: auth.userId },
       orderBy: { date: "desc" },
     });
-    return NextResponse.json(transactions);
   } catch (err) {
     return readFailed("/api/investments", err, "Lecture des transactions impossible.");
   }
+  const canSeal = encryptionAvailable();
+  const out = [];
+  for (const r of rows) {
+    let tax;
+    try { tax = readLotTax(r); }
+    catch (err) {
+      // Chiffré illisible : erreur explicite, jamais des lots présentés sans leurs données fiscales
+      if (err instanceof LotTaxUnreadable) { console.error(`Transaction ${r.id} : déchiffrement impossible`); return NextResponse.json({ error: LOT_TAX_UNREADABLE_MSG }, { status: 500 }); }
+      throw err;
+    }
+    out.push(openLotTax(r, tax));
+    // Migration paresseuse : chiffrer puis vider les colonnes en clair (une seule fois par ligne)
+    if (canSeal && needsLotTaxMigration(r)) {
+      await table().updateMany({ where: { id: r.id, userId: auth.userId, lotTaxEnc: null }, data: sealLotTax(auth.userId, tax) })
+        .catch((err: unknown) => logRouteError("/api/investments chiffrement", err));
+    }
+  }
+  return NextResponse.json(out);
 }
 
 const schema = z.object({
@@ -52,6 +77,11 @@ export async function POST(req: Request) {
   const problem = lotProblem(d);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
+  // Données fiscales de paie : jamais enregistrées en clair (refus sans clé, comme le profil fiscal)
+  const tax = providedLotTax(d);
+  const taxData = tax ? { taxableBenefit: tax.taxableBenefit ?? null, benefitTaxYear: tax.benefitTaxYear ?? null, payrollTaxWithheld: tax.payrollTaxWithheld ?? null } : null;
+  if (taxData && lotTaxNeedsKey(taxData) && !encryptionAvailable()) return NO_KEY();
+
   const { userId } = auth;
   const ticker = d.ticker.toUpperCase();
   const currency = d.currency?.toUpperCase() || "EUR";
@@ -71,7 +101,7 @@ export async function POST(req: Request) {
 
   // taux BCE du jour de la transaction, figé (EUR = 1 ; échec du service : null, jamais de valeur de repli)
   const fxRateToEur = await fetchEcbRateToEur(currency, fxDay(d.date));
-  const tx = await prisma.transaction.create({
+  const tx = await table().create({
     data: {
       userId,
       instrumentId,
@@ -90,6 +120,7 @@ export async function POST(req: Request) {
       amount: d.quantity * d.unitPrice,
       sector: d.sector,
       ...lotData(d),
+      ...(taxData ? sealLotTax(userId, taxData) : {}),
       // colonne ajoutée par la migration 20261225000000_fx_rate_to_eur (client Prisma à régénérer)
       ...({ fxRateToEur } as {}),
     },
@@ -97,5 +128,5 @@ export async function POST(req: Request) {
   // Lot reçu de l'employeur : l'instrument est marqué « action de l'employeur » (allocation, concentration)
   if (d.acquisitionType && EMPLOYER_ACQ.has(d.acquisitionType)) await prisma.instrument.update({ where: { id: instrumentId }, data: { isEmployer: true } });
 
-  return NextResponse.json(tx, { status: 201 });
+  return NextResponse.json(openLotTax(tx, taxData ?? readLotTax(tx)), { status: 201 });
 }
