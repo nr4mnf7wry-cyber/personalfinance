@@ -4,14 +4,11 @@ import { useMemo } from "react";
 import Amount from "@/components/ui/Amount";
 import InfoTip from "@/components/ui/InfoTip";
 import { MONTH_LABELS } from "@/lib/budget/categories";
-import { valueAt } from "@/lib/savings/savings";
+import { latestSavingsStock } from "@/lib/savings/savings";
 
 export default function SavingsStock({ s }: { s: any }) {
   const d = useMemo(() => {
-    const last = (s.balancesCapped as any[]).filter((b) => b.endBalance != null).sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month)).slice(-1)[0];
-    if (!last) return null;
-    const v = valueAt(s.transactions, s.instruments, s.histories, s.rates, new Date(Date.UTC(last.year, last.month, 0, 23, 59, 59)));
-    return { ...last, cash: last.endBalance as number, ...v, total: v.investments != null && v.pension != null ? last.endBalance + v.investments + v.pension : null };
+    return latestSavingsStock(s.balancesCapped, { tx: s.transactions, instruments: s.instruments, histories: s.histories, rates: s.rates });
   }, [s]);
   if (!d) return null;
   const Row = ({ l, v, note }: { l: string; v: number | null; note?: string }) => <div className="flex justify-between gap-3 py-1.5"><dt>{l}{note && <span className="text-caption text-muted"> · {note}</span>}</dt><dd className="tabular-nums">{v == null ? "—" : <Amount value={v} />}</dd></div>;

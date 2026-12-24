@@ -14,6 +14,7 @@ import { allocateGoals, type GoalSource, type SourceValue } from "@/lib/goals/so
 import { useAssumptionsFrom } from "@/lib/hooks/useAssumptions";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { blendedReturn } from "@/lib/plan/assumptions";
+import { latestSavingsStock } from "@/lib/savings/savings";
 
 const endOfMonth = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -70,11 +71,13 @@ export function useGoalsDataFrom(s: ReturnType<typeof useWealthSnapshot>) {
       m.set(`position:${it.key}`, { key: `position:${it.key}`, label: name, value: it.valueEur ?? null, asOf: todayIso(), reason: `Cours manquant : ${name}` });
     }
     m.set("pension:", { key: "pension:", label: "Épargne-pension", value: sources.pension, asOf: todayIso(), reason: "Valeur de l'épargne-pension indisponible" });
-    const inv = s.portfolio && s.portfolio.complete ? s.portfolio.marketValue : null;
-    m.set("savings:", { key: "savings:", label: "Épargne totale (liquidités + placements)", value: s.liquidBalance != null && inv != null ? Math.round((s.liquidBalance + inv + (s.privateInvestedValue ?? 0)) * 100) / 100 : null,
-      asOf: asOfLiquid, reason: s.liquidBalance == null ? "Aucun solde de fin de mois saisi" : "Valeur des placements incomplète (cours manquants)" });
+    // Épargne totale : MÊME définition que la Vue d'ensemble (lib/savings.latestSavingsStock) — liquidités + placements
+    // + épargne-pension à la fin du mois du dernier solde, sans non coté (audit L7)
+    const st = latestSavingsStock(s.balancesCapped as any[], { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates });
+    m.set("savings:", { key: "savings:", label: "Épargne totale (liquidités + placements + épargne-pension)", value: st?.total ?? null,
+      asOf: st ? endOfMonth(st.year, st.month) : null, reason: !st ? "Aucun solde de fin de mois saisi" : `Valeur des placements incomplète (cours ou taux manquant : ${st.missing.join(", ")})` });
     return m;
-  }, [s.balancesCapped, s.liquidAsOf, s.liquidBalance, s.portfolio, s.instruments, s.privateInvestedValue, accounts, sources.pension]);
+  }, [s.balancesCapped, s.liquidAsOf, s.liquidBalance, s.portfolio, s.instruments, s.transactions, s.histories, s.rates, accounts, sources.pension]);
 
   const capacity = useMemo(() => ({ value: assumptions.savingsCapacity, months: assumptions.autoCapacity.months, source: assumptions.capacitySource }), [assumptions.savingsCapacity, assumptions.autoCapacity.months, assumptions.capacitySource]);
   const active = useMemo(() => (goals ?? []).filter((g) => !g.archived && g.status !== "closed"), [goals]);

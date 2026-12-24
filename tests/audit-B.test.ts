@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { debtRemaining, privateValue, privateValueAt } from "@/lib/finance/metrics";
 import { computeWealthEvolution, headlineWealth, memberWealth, netWorthOfMonth, type WealthData } from "@/lib/finance/wealth";
 import { wealthChange } from "@/lib/finance/wealthKpi";
+import { latestSavingsStock, marketEffect, monthSavings, valueAt } from "@/lib/savings/savings";
 
 const data = (p: Partial<WealthData>): WealthData => ({ balances: [], transactions: [], instruments: [], histories: {}, rates: { EUR: 1 }, privateInvestments: [], debts: [], ...p });
 const NOV_END = new Date(2026, 10, 30), NOW = new Date(2026, 11, 24, 12);
@@ -65,5 +66,72 @@ describe("M8 : non coté sans taux de change", () => {
     const list = [{ name: "Parts US", amountInvested: 1000, currency: "USD", startDate: "2026-01-01" }, { name: "Prêt", amountInvested: 500, currency: "EUR" }];
     expect(privateValue(list, { EUR: 1 })).toEqual({ total: 500, excluded: ["Parts US"] });
     expect(privateValueAt(list, { EUR: 1 }, new Date("2026-06-01")).excluded).toEqual(["Parts US"]);
+  });
+});
+const R1 = { EUR: 1 } as any;
+const pensionInst = [{ id: "ins", type: "pension_insurance", currency: "EUR", priceFrequency: "manual", isPensionSavings: true, name: "AG Pension" }];
+const pay = (d: string) => ({ date: d, ticker: "INS", instrumentId: "ins", type: "achat", quantity: 1, amount: 1000, currency: "EUR" });
+
+describe("H5 : assurance épargne-pension = valeur du contrat, pas × nombre de versements", () => {
+  it("valueAt : 3 versements, relevé 3 150 → 3 150 (pas 9 450)", () => {
+    const tx = ["2024-03-01", "2025-03-01", "2026-03-01"].map(pay);
+    const hist = { ins: [{ date: "2026-11-30", price: 3150, currency: "EUR", source: "manual" }] };
+    expect(valueAt(tx as any, pensionInst as any, hist as any, R1, new Date(Date.UTC(2026, 10, 30, 23, 59, 59))).pension).toBe(3150);
+  });
+  it("marketEffect : Δ relevé − versements du mois (3 150 − 2 100 − 1 000 = 50)", () => {
+    const tx = ["2024-03-01", "2025-03-01", "2026-11-15"].map(pay);
+    const hist = { ins: [{ date: "2026-10-31", price: 2100, currency: "EUR", source: "manual" }, { date: "2026-11-30", price: 3150, currency: "EUR", source: "manual" }] };
+    expect(marketEffect(tx as any, pensionInst as any, hist as any, R1, 2026, 11).value).toBe(50);
+  });
+});
+
+describe("M7 : devise sans taux = valeur manquante, pas 0", () => {
+  const inst = [{ id: "voo", type: "etf", currency: "USD", priceFrequency: "live", name: "Vanguard S&P 500" }];
+  const tx = [{ date: "2026-09-10", ticker: "VOO", instrumentId: "voo", type: "achat", quantity: 2, amount: 1000, currency: "USD" }];
+  const hist = { voo: [{ date: "2026-10-31", price: 500, currency: "USD", source: "live" }, { date: "2026-11-30", price: 520, currency: "USD", source: "live" }] };
+  it("valueAt : investments null et instrument listé", () => {
+    const v = valueAt(tx as any, inst as any, hist as any, R1, new Date(Date.UTC(2026, 10, 30, 23, 59, 59)));
+    expect(v.investments).toBeNull(); expect(v.missing).toContain("Vanguard S&P 500");
+  });
+  it("marketEffect : null", () => {
+    expect(marketEffect(tx as any, inst as any, hist as any, R1, 2026, 11).value).toBeNull();
+  });
+});
+
+describe("M3 : actions de l'employeur bloquées = lots bloqués restants", () => {
+  const inst = [{ id: "emp", type: "share", currency: "EUR", priceFrequency: "live", name: "Emp" }];
+  const hist = { emp: [{ date: "2026-11-28", price: 20, currency: "EUR", source: "live" }] };
+  const at = new Date(Date.UTC(2026, 10, 30, 23, 59, 59));
+  it("toutes les actions bloquées vendues → 0 (pas 2 000)", () => {
+    const tx = [
+      { date: "2025-06-01", ticker: "EMP", instrumentId: "emp", type: "achat", quantity: 100, amount: 0, currency: "EUR", acquisitionType: "free_grant", fmvAtAcquisition: 10, lockUntil: "2028-06-01" },
+      { date: "2026-02-01", ticker: "EMP", instrumentId: "emp", type: "vente", quantity: 100, amount: 1500, currency: "EUR" },
+    ];
+    expect(valueAt(tx as any, inst as any, hist as any, R1, at).lockedEmployer).toBe(0);
+  });
+  it("vente partielle : quantité restante seulement ; instrument non employeur ignoré", () => {
+    const tx = [
+      { date: "2025-06-01", ticker: "EMP", instrumentId: "emp", type: "achat", quantity: 100, amount: 0, currency: "EUR", acquisitionType: "free_grant", fmvAtAcquisition: 10, lockUntil: "2028-06-01" },
+      { date: "2026-02-01", ticker: "EMP", instrumentId: "emp", type: "vente", quantity: 40, amount: 600, currency: "EUR" },
+      { date: "2025-06-01", ticker: "ETF", instrumentId: "etf", type: "achat", quantity: 10, amount: 1000, currency: "EUR", lockUntil: "2028-06-01" },
+    ];
+    const h = { ...hist, etf: [{ date: "2026-11-28", price: 110, currency: "EUR", source: "live" }] };
+    const i2 = [...inst, { id: "etf", type: "etf", currency: "EUR", priceFrequency: "live", name: "ETF" }];
+    expect(valueAt(tx as any, i2 as any, h as any, R1, at).lockedEmployer).toBe(60 * 20);
+  });
+});
+
+describe("L7 : une seule définition de l'épargne", () => {
+  it("mois sans soldes : épargne inconnue (null), l'ancienne méthode n'est qu'une note", () => {
+    const t = { year: 2026, month: 10, revenus: 3000, fixes: 0, variables: 0, epargne: null, netInvested: 0, depenses: 0, net: 3000, savingsRate: null, hasBalances: false, employerEquity: 0, employerEquityIncomplete: false };
+    const s = monthSavings(t, 400, null, null, { tx: [], instruments: [], histories: {}, rates: R1 }, 2026, 10);
+    expect(s.savings).toBeNull(); expect(s.rate).toBeNull(); expect(s.legacy).toBe(400); expect(s.method).toBe("historique");
+  });
+  it("source d'objectif « Épargne totale » = stock de la Vue d'ensemble (fin de mois, sans non coté)", () => {
+    const inst = [{ id: "e", type: "etf", currency: "EUR", priceFrequency: "live", name: "ETF" }];
+    const tx = [{ date: "2026-09-10", ticker: "E", instrumentId: "e", type: "achat", quantity: 10, amount: 1000, currency: "EUR" }];
+    const hist = { e: [{ date: "2026-10-31", price: 110, currency: "EUR", source: "live" }, { date: "2026-12-20", price: 150, currency: "EUR", source: "live" }] };
+    const st = latestSavingsStock([{ year: 2026, month: 10, endBalance: 5000 }], { tx: tx as any, instruments: inst as any, histories: hist as any, rates: R1 });
+    expect(st).toMatchObject({ year: 2026, month: 10, total: 5000 + 1100 });
   });
 });
