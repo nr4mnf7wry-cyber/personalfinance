@@ -299,3 +299,56 @@ describe("M24 statistiques admin", () => {
     expect(body.signupsByMonth.reduce((s: number, m: any) => s + m.count, 0)).toBe(2);
   });
 });
+
+// =====================================================================================
+// M25 — intérêts : chiffrés (dataEnc), lecture des anciennes lignes, migration paresseuse
+// L16 — chiffrement v2 : AAD (contexte) + identifiant de clé, v1 toujours lisible
+// =====================================================================================
+describe("M25 L16 chiffrement", () => {
+  const KEY = Buffer.alloc(32, 7).toString("base64");
+  const plainRow = { id: "r1", userId: "u1", incomeYear: 2025, institution: "Banque X", accountLabel: null, isRegulated: true, holder: "Moi", grossInterest: 812.4, withholdingTax: 0, createdAt: new Date("2026-01-01"), dataEnc: null };
+
+  it("M25 création : aucun montant ni établissement en clair en base", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = KEY;
+    let stored: any = null;
+    h.db.interestIncome = { create: vi.fn(async ({ data }: any) => (stored = { id: "n1", createdAt: new Date(), ...data })) };
+    const { POST } = await import("@/app/api/interest/route");
+    const res = await POST(json({ incomeYear: 2025, institution: "Banque X", holder: "Moi", isRegulated: false, grossInterest: 812.4, withholdingTax: 243.72 }));
+    expect(res.status).toBe(201);
+    expect(JSON.stringify(stored)).not.toMatch(/Banque X|812\.4|243\.72/);
+    expect((await res.json()).grossInterest).toBe(812.4);
+  });
+
+  it("M25 sans clé : écriture refusée, lecture des lignes en clair conservée", async () => {
+    delete process.env.FIELD_ENCRYPTION_KEY;
+    h.db.interestIncome = { create: vi.fn(), findMany: vi.fn(async () => [plainRow]), updateMany: vi.fn() };
+    const { GET, POST } = await import("@/app/api/interest/route");
+    expect((await POST(json({ incomeYear: 2025, institution: "B", grossInterest: 1 }))).status).toBe(503);
+    expect(h.db.interestIncome.create).not.toHaveBeenCalled();
+    const list = await (await GET()).json();
+    expect(list[0].grossInterest).toBe(812.4);
+  });
+
+  it("M25 avec clé : une ligne en clair est chiffrée puis ses colonnes en clair vidées, la lecture est identique", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = KEY;
+    let update: any = null;
+    h.db.interestIncome = { findMany: vi.fn(async () => [plainRow]), updateMany: vi.fn(async (a: any) => { update = a; return { count: 1 }; }) };
+    const { GET } = await import("@/app/api/interest/route");
+    const list = await (await GET()).json();
+    expect(list[0]).toMatchObject({ id: "r1", incomeYear: 2025, institution: "Banque X", holder: "Moi", grossInterest: 812.4, withholdingTax: 0, isRegulated: true });
+    expect(update.where).toMatchObject({ id: "r1", dataEnc: null });
+    expect(update.data).toMatchObject({ institution: null, holder: null, grossInterest: null, withholdingTax: null });
+    expect(typeof update.data.dataEnc).toBe("string");
+  });
+
+  it("L16 v2 : un chiffré déplacé vers un autre contexte (utilisateur) est refusé ; v1 reste lisible", async () => {
+    const c = await import("@/lib/server/crypto");
+    const v2 = c.encrypt("secret", KEY, "InterestIncome:u1:2025");
+    expect(v2!.startsWith("v2:")).toBe(true);
+    expect(c.decrypt(v2, KEY, "InterestIncome:u1:2025")).toBe("secret");
+    expect(() => c.decrypt(v2, KEY, "InterestIncome:u2:2025")).toThrow();
+    const v1 = c.encrypt("ancien", KEY);
+    expect(v1!.startsWith("v1:")).toBe(true);
+    expect(c.decrypt(v1, KEY)).toBe("ancien");
+  });
+});

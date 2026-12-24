@@ -606,12 +606,15 @@ model InterestIncome {
   userId         String
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   incomeYear     Int
-  institution    String
+  // Colonnes en clair : anciennes lignes uniquement (vidées une fois la ligne chiffrée dans dataEnc)
+  institution    String?
   accountLabel   String?
   isRegulated    Boolean  @default(true)
-  holder         String   @default("Moi")
-  grossInterest  Float
-  withholdingTax Float    @default(0)
+  holder         String?  @default("Moi")
+  grossInterest  Float?
+  withholdingTax Float?   @default(0)
+  // { institution, accountLabel, holder, grossInterest, withholdingTax } chiffré (lib/server/interestStore.ts)
+  dataEnc        String?
   createdAt      DateTime @default(now())
 
   @@index([userId, incomeYear])
