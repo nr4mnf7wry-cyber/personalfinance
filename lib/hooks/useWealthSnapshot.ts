@@ -78,7 +78,8 @@ export function useWealthSnapshot() {
   useEffect(() => {
     if (fxBackfillDone || !transactions.some((t: any) => t.currency && t.currency !== "EUR" && t.fxRateToEur == null)) return;
     fxBackfillDone = true;
-    (async () => {
+    // Rattrapage hors du chemin critique (après l'affichage), sans invalider les caches tant que rien n'a changé
+    const run = async () => {
       let changed = false;
       for (let i = 0; i < 10; i++) {
         const r = await sendJson("/api/transactions/fx-backfill", "POST").catch(() => null);
@@ -88,7 +89,9 @@ export function useWealthSnapshot() {
         if (!j || !(j.remaining > 0) || (j.updated?.transactions ?? 0) + (j.updated?.dividends ?? 0) === 0) break;
       }
       if (changed) load(true);
-    })();
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => { run(); }, { timeout: 10_000 }); else setTimeout(run, 3000);
   }, [transactions, load]);
 
   // Taux de change de TOUTES les devises utilisées (bourse + non coté)

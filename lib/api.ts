@@ -24,7 +24,7 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
-    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews")) {
+    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
       dataVersion++;
       return orig(input, init).finally(() => { dataVersion++; });
     }
