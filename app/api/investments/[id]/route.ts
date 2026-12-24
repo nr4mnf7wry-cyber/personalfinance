@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { EMPLOYER_ACQ } from "@/lib/finance/lots";
+import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
@@ -44,9 +45,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const quantity = d.quantity ?? existing.quantity;
   const unitPrice = d.unitPrice ?? existing.unitPrice;
 
+  // Date ou devise modifiée : le taux BCE du jour de l'opération est recalculé (null si indisponible, jamais l'ancien)
+  const fxChanged = (d.date !== undefined && d.date.slice(0, 10) !== fxDay(existing.date)) || (d.currency !== undefined && d.currency.toUpperCase() !== existing.currency);
+  const fxRateToEur = fxChanged ? await fetchEcbRateToEur(d.currency ?? existing.currency, fxDay(d.date ?? existing.date)) : undefined;
+
   const updated = await prisma.transaction.update({
     where: { id: params.id },
     data: {
+      ...(fxRateToEur !== undefined ? ({ fxRateToEur } as {}) : {}),
       ...(d.date !== undefined ? { date: new Date(d.date) } : {}),
       ...(d.ticker !== undefined ? { ticker: d.ticker.toUpperCase() } : {}),
       ...(d.label !== undefined ? { label: d.label } : {}),

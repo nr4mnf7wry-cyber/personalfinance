@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJson, getDataVersion } from "@/lib/api";
+import { getJson, getDataVersion, sendJson } from "@/lib/api";
 import { Entry, computeMonthTotals, capToCurrentMonth, Balance, savingsSummary } from "@/lib/finance/aggregate";
 import { employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
@@ -23,6 +23,8 @@ const CURRENT_MONTH = new Date().getMonth() + 1;
 // dettes : lib/finance/wealth.headlineWealth) — jamais un mélange avec les positions ou les dettes du jour.
 const now = new Date();
 const referenceDate = new Date(now.getFullYear(), now.getMonth(), 0);
+
+let fxBackfillDone = false; // une fois par session (voir l'effet de rattrapage des taux)
 
 // Cache partagé : plusieurs composants d'une même page (ou une navigation rapide entre
 // pages) réutilisent la même requête au lieu de tout recharger.
@@ -70,6 +72,24 @@ export function useWealthSnapshot() {
   }, []);
 
   useEffect(() => { load(false); }, [load]);
+
+  // Taux BCE historiques (fxRateToEur) des opérations en devise saisies avant leur enregistrement : rattrapés une fois
+  // par session, en arrière-plan, puis relus. Une ligne sans taux trouvé reste au taux du jour (signalé), jamais à 0.
+  useEffect(() => {
+    if (fxBackfillDone || !transactions.some((t: any) => t.currency && t.currency !== "EUR" && t.fxRateToEur == null)) return;
+    fxBackfillDone = true;
+    (async () => {
+      let changed = false;
+      for (let i = 0; i < 10; i++) {
+        const r = await sendJson("/api/transactions/fx-backfill", "POST").catch(() => null);
+        if (!r?.ok) break;
+        const j = await r.json().catch(() => null);
+        if ((j?.updated?.transactions ?? 0) + (j?.updated?.dividends ?? 0) > 0) changed = true;
+        if (!j || !(j.remaining > 0) || (j.updated?.transactions ?? 0) + (j.updated?.dividends ?? 0) === 0) break;
+      }
+      if (changed) load(true);
+    })();
+  }, [transactions, load]);
 
   // Taux de change de TOUTES les devises utilisées (bourse + non coté)
   const inv = useInvestmentData();

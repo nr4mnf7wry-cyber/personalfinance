@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { allocate, driftFromTarget } from "@/lib/finance/allocation";
-import { concentrationPct } from "@/lib/finance/employerEquity";
 import { evaluateInsights, applyStates, InsightStateRow, Insight } from "@/lib/finance/insightsEngine";
 import { portfolioAt, pensionContributionsByYear } from "@/lib/finance/valuation";
 import { softLimitStatus } from "@/lib/flux/flow";
@@ -46,7 +45,7 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
       simulatedGoals: (prefs.lastSimulation?.goals ?? []).map((g) => ({ ...g, at: prefs.lastSimulation!.at })),
       employer: s.employer.instrumentIds.size || (prefs.employerPlans ?? []).length ? {
         events: s.employer.timeline,
-        concentrationPct: concentrationPct(s.employer.vestedValue, s.totalWealth),
+        concentrationPct: s.employerShareOfNetWorth, // même calcul que le panneau Répartition (valeur de marché, même date)
         windows: (prefs.employerPlans ?? []).filter((p) => p.nextWindow).map((p) => ({ plan: p.name, date: p.nextWindow! })),
         missingValue: s.employer.missingAcquisitionValue,
       } : undefined,

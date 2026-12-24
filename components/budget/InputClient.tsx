@@ -13,6 +13,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { adjustmentOf, monthCheck, saveOutcome, type MonthFlows } from "@/lib/budget/monthInput";
+import { investmentCashFlowEur } from "@/lib/finance/aggregate";
 import { formatDate, num } from "@/lib/format";
 import { loadRate, toRates, rateOf } from "@/lib/fx/rates";
 import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
@@ -179,8 +180,8 @@ export default function InputClient() {
           const rates = toRates(rateInfos);
 
           const listedTx = transactions.filter((t) => { const d = new Date(t.date); return d.getFullYear() === year && d.getMonth() + 1 === month; });
-          // sortie réelle du compte : achat = montant + frais + taxes ; vente = montant − frais − taxes
-          const cash = (t: any) => (t.type === "vente" ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0)) : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * rateOf(rates, t.currency); // taxes retenues à la vente incluses
+          // sortie réelle du compte, au taux BCE du jour de l'opération quand il est enregistré (lib/finance/aggregate, même calcul que l'épargne)
+          const cash = (t: any) => investmentCashFlowEur(t, rates);
           const listed = listedTx.reduce((s, t) => s + cash(t), 0);
 
           // Création d'un nouvel investissement non coté = argent qui sort du compte (+)
@@ -200,6 +201,10 @@ export default function InputClient() {
             ...newPI.map((p) => ({ label: `Nouvel investissement "${p.name}" (${formatDate(p.startDate)})`, amount: p.amountInvested * rateOf(rates, p.currency) })),
             ...closedPI.map((p) => ({ label: `Clôture "${p.name}" (${formatDate(p.closedAt)})`, amount: -(p.closedAmount ?? 0) * rateOf(rates, p.currency) })),
           ]);
+          // devise sans taux : montant investi inconnu, jamais compté pour 0 (le contrôle et l'ajustement sont suspendus)
+          const missingRate = [...listedTx.filter((t) => t.currency && t.currency !== "EUR" && !(t.fxRateToEur > 0)).map((t) => t.currency),
+            ...newPI.map((p) => p.currency), ...closedPI.map((p) => p.currency)].some((c) => c && c !== "EUR" && rateOf(rates, c) === 0);
+          if (missingRate) { setInvestedThisMonth(null); setInvestError("Montant investi du mois inconnu : taux de change indisponible."); return; }
           setInvestedThisMonth(listed + nonListedNew + nonListedClosed);
         });
     }).catch((e: Error) => { if (!cancelled) setInvestError(`Montant investi du mois indisponible : ${e.message}`); });
