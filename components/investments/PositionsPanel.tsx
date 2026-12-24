@@ -38,6 +38,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
 
   return (
     <div className="space-y-6">
+      {s.priceErrors?._global && <p role="status" className="text-xs text-muted">{s.priceErrors._global}</p>}
       {employerIds.size > 0 && <Segmented label="Origine" value={origin} onChange={setOrigin}
         items={[{ id: "all", label: "Toutes" }, { id: "bought", label: "Achetées" }, { id: "employer", label: "Employeur" }] as const} />}
       <ul className="space-y-3 lg:space-y-0 lg:card lg:divide-y lg:divide-line">

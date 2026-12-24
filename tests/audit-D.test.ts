@@ -38,3 +38,46 @@ describe("H4 M13 : unités et devises des fournisseurs de prix", () => {
     expect(r).toEqual({ ok: false, reason: "Devise de la VNI inconnue." });
   });
 });
+
+describe("M12 : un échec du rafraîchissement ne fait pas perdre l'historique enregistré", () => {
+  test("M12 route : un instrument en erreur n'empêche pas de renvoyer tous les historiques", async () => {
+    vi.resetModules();
+    const stored = [{ instrumentId: "a", date: new Date("2026-12-20T00:00:00Z"), price: 10, currency: "EUR", source: "market" },
+      { instrumentId: "b", date: new Date("2026-12-20T00:00:00Z"), price: 20, currency: "EUR", source: "market" }];
+    vi.doMock("@/lib/server/api", () => ({ requireUser: async () => ({ userId: "u", email: null }) }));
+    vi.doMock("@/lib/server/priceProviders", () => ({ fetchPrices: async () => ({ ok: true, points: [{ date: "2026-12-23", price: 11, currency: "EUR" }] }) }));
+    vi.doMock("@/lib/prisma", () => ({ prisma: {
+      instrument: { findMany: async () => ["a", "b"].map((id) => ({ id, priceSource: "market", ticker: id, transactions: [], prices: [] })) },
+      priceHistory: {
+        findFirst: async () => null,
+        upsert: async (q: any) => { if (q.where.instrumentId_date_source.instrumentId === "b") throw new Error("P2002"); return {}; },
+        findMany: async () => stored,
+      },
+    } }));
+    try {
+      const { POST } = await import("@/app/api/prices/refresh/route");
+      const res = await POST();
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(Object.keys(body.histories).sort()).toEqual(["a", "b"]);
+      expect(body.errors.b).toMatch(/erreur technique/);
+      expect(body.errors.a).toBeUndefined();
+    } finally { vi.doUnmock("@/lib/server/api"); vi.doUnmock("@/lib/server/priceProviders"); vi.doUnmock("@/lib/prisma"); vi.resetModules(); }
+  });
+
+  test("M12 client : rafraîchissement en échec → historiques enregistrés gardés + erreur globale", async () => {
+    vi.resetModules();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: any) => {
+      if (url === "/api/prices/refresh" && init?.method === "POST") return jsonRes({ error: "timeout" }, false);
+      if (url === "/api/prices") return jsonRes({ histories: { a: [{ date: "2026-12-20", price: 10, currency: "EUR", source: "market" }] } });
+      return jsonRes([]);
+    }));
+    const m: any = await import("@/lib/hooks/useInvestmentData");
+    // ce que donne le POST en échec (refreshedAt null), puis le repli sur l'historique enregistré
+    const p = await m.withStoredPrices({ histories: {}, priceErrors: {}, refreshedAt: null });
+    expect(p.histories.a).toHaveLength(1);
+    expect(p.priceErrors._global).toMatch(/Mise à jour des cours impossible/);
+    const ok = { histories: { b: [] }, priceErrors: {}, refreshedAt: "2026-12-24T10:00:00Z" };
+    expect(await m.withStoredPrices(ok)).toBe(ok);
+  });
+});

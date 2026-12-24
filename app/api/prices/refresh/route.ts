@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { fetchPrices } from "@/lib/server/priceProviders";
+import { readHistories } from "../histories";
 
 // POST /api/prices/refresh -> met à jour les prix de tous les instruments de l'utilisateur,
 // enregistre l'historique, puis renvoie l'historique complet par instrument.
 // Historique complété depuis la première transaction (nécessaire au TWR) quand il manque.
+// Chaque instrument est mis à jour indépendamment (allSettled) : une erreur technique sur l'un est
+// signalée pour lui seul, et l'historique enregistré de tous est toujours renvoyé.
 export async function POST() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
@@ -18,7 +21,7 @@ export async function POST() {
 
   const errors: Record<string, string> = {};
   const today = new Date().toISOString().slice(0, 10);
-  await Promise.all(instruments.map(async (i: any) => {
+  const results = await Promise.allSettled(instruments.map(async (i: any) => {
     if (i.priceSource === "manual") return;
     const firstTx: Date | undefined = i.transactions[0]?.date;
     const firstPrice: Date | undefined = i.prices[0]?.date;
@@ -36,9 +39,10 @@ export async function POST() {
       });
     }
   }));
+  results.forEach((r, k) => {
+    if (r.status === "rejected") { errors[instruments[k].id] = "Mise à jour du cours impossible (erreur technique) : dernier cours enregistré conservé."; console.error("Erreur mise à jour des cours (instrument)"); }
+  });
 
-  const all = await prisma.priceHistory.findMany({ where: { instrument: { userId } }, orderBy: { date: "asc" }, select: { instrumentId: true, date: true, price: true, currency: true, source: true } });
-  const histories: Record<string, { date: string; price: number; currency: string; source: string }[]> = {};
-  for (const p of all) (histories[p.instrumentId] ??= []).push({ date: p.date.toISOString().slice(0, 10), price: p.price, currency: p.currency, source: p.source });
+  const histories = await readHistories(userId);
   return NextResponse.json({ histories, errors, refreshedAt: new Date().toISOString() });
 }
