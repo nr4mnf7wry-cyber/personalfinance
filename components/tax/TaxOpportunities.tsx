@@ -57,7 +57,7 @@ export default function TaxOpportunities({ t, year }: { t: TaxSheet; year: numbe
   const simulate = (o: Opp) => {
     const q = new URLSearchParams({ vue: "scenarios", annee: String(year) });
     if (o.simulate?.pensionExtra) { q.set("type", "pension"); q.set("montant", String(Math.round(o.simulate.pensionExtra))); }
-    router.replace(`/projeter/fiscalite?${q.toString()}`, { scroll: false });
+    router.replace(`/patrimoine/fiscalite?${q.toString()}`, { scroll: false });
   };
   return (
     <div className="space-y-6">

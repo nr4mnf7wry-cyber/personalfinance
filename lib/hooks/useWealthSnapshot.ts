@@ -11,6 +11,7 @@ import { currenciesOf } from "@/lib/fx/rates";
 import { useInvestmentData } from "@/lib/hooks/useInvestmentData";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useRates } from "@/lib/hooks/useRates";
+import { useSharedMemo } from "@/lib/hooks/useSharedMemo";
 import { useValuationBasis } from "@/lib/hooks/useValuationBasis";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -36,19 +37,25 @@ function loadAll(force: boolean): Promise<Raw> {
     get("/api/entries"), get("/api/balances"), get("/api/investments"),
     get("/api/private-investments"), get("/api/debts"), get("/api/categories"),
   ]) as Promise<Raw>;
-  shared = { at: Date.now(), version: getDataVersion(), promise };
-  promise.catch(() => { shared = null; });
+  const at = Date.now(), version = getDataVersion();
+  shared = { at, version, promise };
+  promise.then((raw) => { resolvedRaw = { at, version, raw }; }).catch(() => { shared = null; });
   return promise;
 }
+// Dernières données reçues : une page ouverte ensuite les affiche dès son premier rendu (pas de squelette, pas de
+// recalcul), puis relit en arrière-plan si elles ont plus de 60 s. Toute écriture change la version → relecture.
+let resolvedRaw: { at: number; version: number; raw: Raw } | null = null;
+const cachedRaw = () => (resolvedRaw && resolvedRaw.version === getDataVersion() && Date.now() - resolvedRaw.at < 10 * 60_000 ? resolvedRaw.raw : null);
 
 export function useWealthSnapshot() {
-  const [entriesRaw, setEntriesRaw] = useState<Entry[]>([]);
-  const [balances, setBalances] = useState<Balance[]>([]);
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [privateInvestments, setPrivateInvestments] = useState<any[]>([]);
-  const [debts, setDebts] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
+  const [init] = useState(cachedRaw);
+  const [entriesRaw, setEntriesRaw] = useState<Entry[]>(init?.[0] ?? []);
+  const [balances, setBalances] = useState<Balance[]>(init?.[1] ?? []);
+  const [transactions, setTransactions] = useState<any[]>(init?.[2] ?? []);
+  const [privateInvestments, setPrivateInvestments] = useState<any[]>(init?.[3] ?? []);
+  const [debts, setDebts] = useState<any[]>(init?.[4] ?? []);
+  const [categories, setCategories] = useState<any[]>(init?.[5] ?? []);
+  const [dataLoading, setDataLoading] = useState(!init);
   const [error, setError] = useState<string | null>(null);
 
   // Source unique des données financières : toutes les pages d'analyse passent par ici,
@@ -71,23 +78,23 @@ export function useWealthSnapshot() {
   const { rates, ready: ratesReady } = useRates(currencies);
   const loading = dataLoading || !ratesReady;
 
-  const entries = useMemo(() => capToCurrentMonth(entriesRaw), [entriesRaw]);
-  const balancesCapped = useMemo(
+  const entries = useSharedMemo("ws.entries", () => capToCurrentMonth(entriesRaw), [entriesRaw]);
+  const balancesCapped = useSharedMemo("ws.balancesCapped", 
     () => balances.filter((b) => b.year < CURRENT_YEAR || (b.year === CURRENT_YEAR && b.month <= CURRENT_MONTH)),
     [balances]
   );
-  const monthTotals = useMemo(() => computeMonthTotals(entries, balancesCapped, transactions, rates), [entries, balancesCapped, transactions, rates]);
+  const monthTotals = useSharedMemo("ws.monthTotals", () => computeMonthTotals(entries, balancesCapped, transactions, rates), [entries, balancesCapped, transactions, rates]);
 
   // ---- Patrimoine : calculs délégués à lib/metrics (source unique, testée) ----
-  const liquid = useMemo(() => liquidBalanceAt(balancesCapped, referenceDate), [balancesCapped]);
+  const liquid = useSharedMemo("ws.liquid", () => liquidBalanceAt(balancesCapped, referenceDate), [balancesCapped]);
   const liquidBalance = liquid?.amount ?? null;
 
-  const positions = useMemo(() => holdings(transactions, undefined, lotMethods(inv.instruments)), [transactions, inv.instruments]);
+  const positions = useSharedMemo("ws.positions", () => holdings(transactions, undefined, lotMethods(inv.instruments)), [transactions, inv.instruments]);
   const pricesReady = inv.ready;
 
-  const invested = useMemo(() => investedCapital(positions, rates), [positions, rates]);
+  const invested = useSharedMemo("ws.invested", () => investedCapital(positions, rates), [positions, rates]);
   // Valeur de marché : instrument par instrument (cours, VNI, relevé), jamais sans prix valide
-  const portfolio = useMemo(() => portfolioAt(transactions, inv.instruments, inv.histories, rates, new Date()), [transactions, inv.instruments, inv.histories, rates]);
+  const portfolio = useSharedMemo("ws.portfolio", () => portfolioAt(transactions, inv.instruments, inv.histories, rates, new Date()), [transactions, inv.instruments, inv.histories, rates]);
   const nameOf = useCallback((key: string) => inv.instruments.find((i) => i.id === key)?.name ?? positions.find((p) => p.key === key)?.ticker ?? key, [inv.instruments, positions]);
   const market = useMemo(() => ({
     total: portfolio.marketValue + portfolio.costOfUnvalued, // base « marché » : positions sans prix au coût, signalées
@@ -97,14 +104,14 @@ export function useWealthSnapshot() {
     stale: portfolio.stale.map(nameOf),
     complete: portfolio.complete,
   }), [portfolio, nameOf]);
-  const privateInvestedValue = useMemo(() => privateValue(privateInvestments, rates), [privateInvestments, rates]);
-  const totalDebtRemaining = useMemo(() => debtRemaining(debts), [debts]);
+  const privateInvestedValue = useSharedMemo("ws.privateInvestedValue", () => privateValue(privateInvestments, rates), [privateInvestments, rates]);
+  const totalDebtRemaining = useSharedMemo("ws.totalDebtRemaining", () => debtRemaining(debts), [debts]);
 
   const valuationBasis = useValuationBasis();
   const { prefs } = usePreferences();
   const includeUnvested = !!prefs.includeUnvested;
   // Actions de l'employeur (lots) : acquis au cours du jour, non acquis à part (valeur indicative)
-  const employer = useMemo(() => employerEquitySummary({ transactions, instruments: inv.instruments, histories: inv.histories, rates }), [transactions, inv.instruments, inv.histories, rates]);
+  const employer = useSharedMemo("ws.employer", () => employerEquitySummary({ transactions, instruments: inv.instruments, histories: inv.histories, rates }), [transactions, inv.instruments, inv.histories, rates]);
   const unvestedIncluded = includeUnvested ? employer.unvestedValue : 0;
   const listedInvestedCapital = invested.total;
   const listedMarketValue = market.total;
@@ -136,7 +143,7 @@ export function useWealthSnapshot() {
   }, [balancesCapped, valuationBasis, transactions, inv.instruments, inv.histories, rates, privateInvestments, debts]);
 
   // Épargne moyenne : définition unique (mois avec soldes uniquement)
-  const savings = useMemo(() => savingsSummary(monthTotals), [monthTotals]);
+  const savings = useSharedMemo("ws.savings", () => savingsSummary(monthTotals), [monthTotals]);
   const avgMonthlySavings = savings.avgMonthlySavings ?? 0;
 
   return {

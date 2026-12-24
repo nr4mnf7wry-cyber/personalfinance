@@ -345,7 +345,7 @@ export default function AccountsClient({
           <p className="text-sm text-gray-500 mb-2">{msg("budget.accountsClient.repartition_du_solde_actuel")}</p>
           <LazyChart width="100%" height={240}>
             <PieChart>
-              <Pie data={balanceData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
+              <Pie isAnimationActive={false} data={balanceData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
                 {balanceData.map((_, i) => <Cell key={i} fill={CATEGORICAL_PALETTE[i % CATEGORICAL_PALETTE.length]} />)}
               </Pie>
               <Tooltip content={<MoneyTooltip />} />

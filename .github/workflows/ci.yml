@@ -16,3 +16,31 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+  # Budgets de performance de la navigation : construit l'application avec un client de base de données factice
+  # (données fictives en mémoire, tests/perf/prisma-stub.js) et mesure chaque navigation principale.
+  # Clé de chiffrement aléatoire générée pour ce seul job (jamais celle de production).
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-save --no-audit --no-fund playwright@1.47.2 && npx playwright install --with-deps chromium
+      - run: npx prisma generate && cp tests/perf/prisma-stub.js node_modules/.prisma/client/default.js
+      - run: npx next build
+        env:
+          NEXTAUTH_SECRET: ci-only
+          NEXTAUTH_URL: http://localhost:3123
+      - name: Mesure des navigations
+        run: |
+          export FIELD_ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+          ALLOW_DEMO_LOGIN=true NEXTAUTH_SECRET=ci-only NEXTAUTH_URL=http://localhost:3123 npx next start -p 3123 &
+          for i in $(seq 60); do curl -sf -o /dev/null http://localhost:3123/login && break; sleep 1; done
+          node tests/perf/navigation-budgets.mjs --port 3123 --out perf-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-results
+          path: perf-results.json

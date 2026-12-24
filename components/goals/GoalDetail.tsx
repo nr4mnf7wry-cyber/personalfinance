@@ -36,7 +36,7 @@ export default function GoalDetail({ id }: { id: string }) {
   const spending = useMemo(() => (p && p.goal.type === "project" ? projectSpending(d.snapshot.entriesAll as any[], p.goal) : []), [p, d.snapshot.entriesAll]);
   if (d.loading) return <PageSkeleton rows={5} />;
   if (d.error) return <ErrorState message={d.error} onRetry={d.reload} />;
-  if (!p) return <EmptyState title="Objectif introuvable" action={<Link href="/objectifs" className="underline">Retour aux objectifs</Link>} />;
+  if (!p) return <EmptyState title="Objectif introuvable" action={<Link href="/plan/objectifs" className="underline">Retour aux objectifs</Link>} />;
   const g = p.goal; const plan = p.plan;
 
   async function patch(body: Record<string, unknown>, ok = "Enregistré") {
@@ -47,7 +47,7 @@ export default function GoalDetail({ id }: { id: string }) {
   async function remove() {
     if (!(await confirmDialog({ title: `Supprimer « ${g.name} » ?`, message: "Les dépenses saisies restent dans votre historique ; seul le lien au projet est retiré.", confirmLabel: "Supprimer", danger: true }))) return;
     const r = await sendJson(`/api/goals/${g.id}`, "DELETE").catch(() => null);
-    if (r?.ok) { await d.reload(); router.push("/objectifs"); } else toast(await errorOf(r, "Suppression impossible"), "error");
+    if (r?.ok) { await d.reload(); router.push("/plan/objectifs"); } else toast(await errorOf(r, "Suppression impossible"), "error");
   }
   const track = g.type === "project" ? projectTracking({ target: p.input.target, contributions: g.contributions, lines: g.lines, spending }) : null;
 
@@ -139,8 +139,8 @@ function Timeline({ p }: { p: any }) {
           <YAxis className={MONEY_AXIS} tick={{ fontSize: 10, fill: SLATE }} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} domain={[0, (max: number) => Math.max(max, data.t ?? 0) * 1.05]} />
           <Tooltip content={<MoneyTooltip />} />
           {data.t != null && <ReferenceLine y={data.t} stroke={GOLD} strokeDasharray="4 3" label={{ value: "Cible", fontSize: 10, fill: SLATE, position: "insideTopRight" }} />}
-          <Line dataKey="Réel" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls />
-          <Line dataKey="Prévu" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls />
+          <Line isAnimationActive={false} dataKey="Réel" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls />
+          <Line isAnimationActive={false} dataKey="Prévu" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls />
         </LineChart>
       </LazyChart>
     </section>
@@ -173,9 +173,9 @@ function Probability({ p }: { p: any }) {
             <XAxis dataKey="label" tick={{ fontSize: 10, fill: SLATE }} tickLine={false} axisLine={false} />
             <YAxis className={MONEY_AXIS} tick={{ fontSize: 10, fill: SLATE }} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} />
             <Tooltip content={<MoneyTooltip />} />
-            <Area dataKey="haut" name="Scénario favorable (90e centile)" stroke="none" fill={VIZ[0]} fillOpacity={0.12} />
-            <Area dataKey="bas" name="Scénario défavorable (10e centile)" stroke="none" fill="#fff" fillOpacity={1} />
-            <Line dataKey="median" name="Médiane" stroke={VIZ[0]} dot={false} strokeWidth={2} />
+            <Area isAnimationActive={false} dataKey="haut" name="Scénario favorable (90e centile)" stroke="none" fill={VIZ[0]} fillOpacity={0.12} />
+            <Area isAnimationActive={false} dataKey="bas" name="Scénario défavorable (10e centile)" stroke="none" fill="#fff" fillOpacity={1} />
+            <Line isAnimationActive={false} dataKey="median" name="Médiane" stroke={VIZ[0]} dot={false} strokeWidth={2} />
             <ReferenceLine y={p.input.target} stroke={GOLD} strokeDasharray="4 3" />
           </ComposedChart>
         </LazyChart>

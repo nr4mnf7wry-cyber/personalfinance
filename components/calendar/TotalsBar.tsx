@@ -17,7 +17,7 @@ function TotalsBar({ t }: { t: CalendarMonth["totals"] }) {
       <dd className="tabular-nums text-sm font-medium">{value == null ? "—" : <Amount value={value} digits={0} />}{sub && <span className="block text-caption font-normal text-muted truncate">{sub}</span>}</dd></div>
   );
   return (
-    <section aria-label="Totaux du mois" className="sticky top-[var(--header-h,56px)] z-20 -mx-4 sm:mx-0 px-4 sm:px-5 py-3 bg-surface/95 backdrop-blur-sm border-b border-line sm:border sm:rounded-xl">
+    <section aria-label="Totaux du mois" className="sticky top-[var(--header-h,56px)] z-20 -mx-4 sm:mx-0 px-4 sm:px-5 py-3 bg-surface border-b border-line sm:border sm:rounded-xl">
       <div className="flex items-end justify-between gap-4">
         <div>
           <p className="text-caption text-muted">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − objectif d'épargne − dépenses variables." /></p>
@@ -31,7 +31,7 @@ function TotalsBar({ t }: { t: CalendarMonth["totals"] }) {
         </div>
       </div>
       <div className="mt-2 h-1.5 rounded bg-line overflow-hidden" role="meter" aria-label="Dépenses variables par rapport au disponible" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used == null ? undefined : Math.round(used * 100)}>
-        {used != null && <div className={`h-full ${PACE[t.pace]} transition-[width,background-color] duration-300`} style={{ width: `${used * 100}%` }} />}
+        {used != null && <div className={`h-full w-full origin-left ${PACE[t.pace]} transition-[transform,background-color] duration-300`} style={{ transform: `scaleX(${Math.min(1, used)})` }} />}
       </div>
       <dl className="mt-3 grid grid-cols-2 min-[480px]:grid-cols-4 gap-x-4 gap-y-2">
         <Cell label="Revenus" value={t.income} sub={t.incomeSource === "estimé" ? "estimés" : t.incomeSource === "confirmé" ? "attendus" : t.incomeSource === "reçu" ? "reçus" : undefined} />

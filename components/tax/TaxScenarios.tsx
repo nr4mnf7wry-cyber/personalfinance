@@ -81,7 +81,7 @@ export default function TaxScenarios({ t, year }: { t: TaxSheet; year: number })
             <input className={`${fieldBase} mt-1 block px-2.5 py-1.5 text-ink`} value={name} maxLength={60} placeholder={SCENARIO_KINDS[draft.kind]} onChange={(e) => setName(e.target.value)} />
           </label>
           <Button variant="primary" onClick={saveScenario}>{msg("tax.taxScenarios.enregistrer_le_scenario")}</Button>
-          {(draft.kind === "pension") && <Link href="/projeter/simulateur?mode=probabiliste" className="text-small text-accent-strong underline-offset-2 hover:underline">{msg("tax.taxScenarios.effet_a_long_terme")}</Link>}
+          {(draft.kind === "pension") && <Link href="/plan/projection?mode=probabiliste" className="text-small text-accent-strong underline-offset-2 hover:underline">{msg("tax.taxScenarios.effet_a_long_terme")}</Link>}
         </div>
         {err && <p className="text-small text-negative" role="alert">{err}</p>}
       </section>

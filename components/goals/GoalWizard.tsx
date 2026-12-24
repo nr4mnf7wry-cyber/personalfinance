@@ -51,7 +51,7 @@ export default function GoalWizard() {
     const res = await sendJson("/api/goals", "POST", body).catch(() => null);
     setBusy(false);
     if (!res?.ok) { toast(await errorOf(res, "Création impossible"), "error"); return; }
-    const g = await res.json(); toast("Objectif créé", "success"); router.push(`/objectifs/${g.id}`);
+    const g = await res.json(); toast("Objectif créé", "success"); router.push(`/plan/objectifs/${g.id}`);
   }
 
   return (
@@ -142,7 +142,7 @@ export default function GoalWizard() {
       )}
 
       <div className="flex justify-between">
-        <Button variant="ghost" onClick={() => (step === 0 ? router.push("/objectifs") : setStep(step - 1))}>{step === 0 ? "Annuler" : "Retour"}</Button>
+        <Button variant="ghost" onClick={() => (step === 0 ? router.push("/plan/objectifs") : setStep(step - 1))}>{step === 0 ? "Annuler" : "Retour"}</Button>
         {step < 2 ? <Button variant="primary" disabled={step === 1 && (!x.name.trim() || !fixedOK)} onClick={() => setStep(step + 1)}>Continuer</Button>
           : <Button variant="primary" disabled={busy || !x.name.trim()} onClick={create}>{busy ? "Création…" : "Créer l'objectif"}</Button>}
       </div>

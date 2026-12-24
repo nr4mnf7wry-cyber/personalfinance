@@ -27,10 +27,10 @@ export default function GoalsList() {
   return (
     <div className="space-y-8">
       <PageHeader title="Projets & objectifs" subtitle="Ce que vous préparez, et à quel rythme">
-        <Link href="/objectifs/nouveau" className={buttonClass("primary")}>Nouvel objectif</Link>
+        <Link href="/plan/objectifs/nouveau" className={buttonClass("primary")}>Nouvel objectif</Link>
       </PageHeader>
       {live.length === 0 ? (
-        <EmptyState title="Aucun objectif pour l'instant" hint="Un mariage, un fonds d'urgence, une maison : donnez-lui une cible et une date, l'application calcule le rythme." action={<Link href="/objectifs/nouveau" className={buttonClass("primary")}>Créer un objectif</Link>} />
+        <EmptyState title="Aucun objectif pour l'instant" hint="Un mariage, un fonds d'urgence, une maison : donnez-lui une cible et une date, l'application calcule le rythme." action={<Link href="/plan/objectifs/nouveau" className={buttonClass("primary")}>Créer un objectif</Link>} />
       ) : (
         <>
           <KpiRow items={[
@@ -50,7 +50,7 @@ export default function GoalsList() {
                 const a = alloc.lines.find((l) => l.id === p.goal.id);
                 return (
                   <li key={p.goal.id}>
-                    <Link href={`/objectifs/${p.goal.id}`} className="block px-5 py-4 hover:bg-gray-50 focus-visible:bg-gray-50">
+                    <Link href={`/plan/objectifs/${p.goal.id}`} className="block px-5 py-4 hover:bg-gray-50 focus-visible:bg-gray-50">
                       <div className="flex items-start gap-3">
                         <TypeIcon type={p.goal.type} />
                         <div className="min-w-0 flex-1 space-y-1.5">
@@ -76,7 +76,7 @@ export default function GoalsList() {
       )}
       {closed.length > 0 && (
         <details className="text-sm"><summary className="cursor-pointer text-muted">Clôturés et archivés ({closed.length})</summary>
-          <ul className="mt-2 card divide-y divide-line">{closed.map((p) => <li key={p.goal.id}><Link href={`/objectifs/${p.goal.id}`} className="block px-5 py-3 hover:bg-gray-50">{p.goal.name}</Link></li>)}</ul>
+          <ul className="mt-2 card divide-y divide-line">{closed.map((p) => <li key={p.goal.id}><Link href={`/plan/objectifs/${p.goal.id}`} className="block px-5 py-3 hover:bg-gray-50">{p.goal.name}</Link></li>)}</ul>
         </details>
       )}
     </div>

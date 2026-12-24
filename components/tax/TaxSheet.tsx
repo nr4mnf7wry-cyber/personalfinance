@@ -38,7 +38,7 @@ export default function TaxSheet() {
   const go = (patch: Record<string, string | null>) => {
     const q = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(patch)) { if (v == null) q.delete(k); else q.set(k, v); }
-    router.replace(`/projeter/fiscalite?${q.toString()}`, { scroll: false });
+    router.replace(`/patrimoine/fiscalite?${q.toString()}`, { scroll: false });
   };
   const t = useTaxSheet(year);
   const years = useMemo(() => Array.from(new Set([now, now - 1, ...Array.from(new Set((t.params ?? []).map((p: any) => p.incomeYear)))])).filter((y) => y >= 2025).sort((a, b) => b - a), [t.params, now]);

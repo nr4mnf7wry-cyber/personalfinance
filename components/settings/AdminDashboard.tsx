@@ -121,7 +121,7 @@ export default function AdminDashboard() {
                 <XAxis dataKey="label" tick={AXIS_TICK} />
                 <YAxis tick={AXIS_TICK} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
-                <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={false} dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
               </BarChart>
             </LazyChart>
           </div>
@@ -133,7 +133,7 @@ export default function AdminDashboard() {
                 <XAxis dataKey="label" tick={AXIS_TICK} />
                 <YAxis tick={AXIS_TICK} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: number) => [`${v} utilisateur${v > 1 ? "s" : ""}`, ""]} />
-                <Bar dataKey="count" fill={SLATE} radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={false} dataKey="count" fill={SLATE} radius={[4, 4, 0, 0]} />
               </BarChart>
             </LazyChart>
             <p className="text-xs text-gray-400 mt-1">{msg("settings.adminDashboard.cout_d_achat_pas")}</p>
@@ -153,7 +153,7 @@ export default function AdminDashboard() {
             <XAxis dataKey="label" tick={AXIS_TICK} />
             <YAxis tick={AXIS_TICK} allowDecimals={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
-            <Bar dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
           </BarChart>
         </LazyChart>
       </div>

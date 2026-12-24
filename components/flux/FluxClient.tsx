@@ -110,7 +110,7 @@ export default function FluxClient() {
             <div key={name} className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <p>« {displayCategory(name)} » ressemble à un projet.</p>
               <div className="flex gap-2">
-                <Link href={`/objectifs/nouveau?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
+                <Link href={`/plan/objectifs/nouveau?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
                 <Button onClick={() => update({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Non merci</Button>
               </div>
             </div>))}

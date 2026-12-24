@@ -9,15 +9,18 @@ import { useDebounced } from "@/lib/hooks/useDebounced";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { buildAppData, withLinkedData, budgetNetIncome } from "@/lib/tax/appData";
-import { computeTax, diffResults, summarize, hashInputs } from "@/lib/tax/engine";
+import { diffResults, summarize, hashInputs } from "@/lib/tax/engine";
 import type { InterestLine } from "@/lib/tax/investments";
-import { findOpportunities, rankOpportunities } from "@/lib/tax/opportunities";
+import { rankOpportunities } from "@/lib/tax/opportunities";
 import { emptyProfile, type TaxProfile } from "@/lib/tax/profile";
 import { profileFromSalary } from "@/lib/tax/salary";
+import { useTaxCompute } from "@/lib/tax/useTaxCompute";
 
 type Change = { label: string; before: number | null; after: number | null; delta: number };
 export type SaveState = "idle" | "saving" | "saved" | "error" | "nokey";
 
+// Empreinte du dernier calcul journalisé, par année : pas de nouvel envoi à chaque visite si rien n'a changé
+const sentHash = new Map<number, string>();
 export function useTaxSheet(year: number) {
   const s = useWealthSnapshot();
   const [interest, setInterest] = useState<InterestLine[]>([]);
@@ -91,17 +94,19 @@ export function useTaxSheet(year: number) {
     });
     return out;
   }, [calcProfile, app, salary.ledger, params, year]);
-  const result = useMemo(() => (linked && app ? computeTax(linked.profile, params, year, app) : null), [linked, app, params, year]);
-  const opportunities = useMemo(() => (linked && app && result ? rankOpportunities(findOpportunities(linked.profile, params, year, app, result), oppStates) : []), [linked, app, result, params, year, oppStates]);
+  // Moteur fiscal dans un Web Worker, mémorisé par empreinte des entrées (lib/tax/useTaxCompute.ts)
+  const tax = useTaxCompute(linked?.profile ?? null, params, year, app);
+  const result = tax.result;
+  const opportunities = useMemo(() => (result ? rankOpportunities(tax.opportunities, oppStates) : []), [result, tax.opportunities, oppStates]);
 
   // Journal des calculs : un nouvel enregistrement quand les entrées changent
   useEffect(() => {
     if (!result || !linked || !app || prevRun.current === undefined || !encryption) return;
     const hash = hashInputs({ p: linked.profile, app, n: params.length, c: params.map((p: any) => `${p.key}${p.value}${p.status}`).join("|") });
-    if (hash === lastHash.current) return;
+    if (hash === lastHash.current || sentHash.get(year) === hash) return; // déjà journalisé (cette page ou une visite précédente)
     const changes = diffResults(prevRun.current?.summary ?? null, result);
     const summary = summarize(result);
-    lastHash.current = hash;
+    lastHash.current = hash; sentHash.set(year, hash);
     sendJson("/api/tax/runs", "POST", { incomeYear: year, inputHash: hash, summary, changes })
       .then((r) => r.json()).then((d) => { if (d.createdAt) { setLastRun({ at: new Date(d.createdAt), changes: prevRun.current ? changes : [] }); prevRun.current = { summary, changes, inputHash: hash }; } }).catch(() => {});
   }, [result, linked, app, params, year, encryption]);
@@ -113,7 +118,7 @@ export function useTaxSheet(year: number) {
 
   return {
     snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error,
-    profile, setProfile, calculating, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
+    profile, setProfile, calculating: calculating || tax.busy, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
     save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: s.refresh,
   };
 }

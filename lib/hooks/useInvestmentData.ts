@@ -13,10 +13,14 @@ export type Instrument = {
 export type Dividend = { id: string; instrumentId: string; date: string; gross: number; withholdingTax: number; net: number; currency: string; note: string | null };
 type Data = { instruments: Instrument[]; dividends: Dividend[]; histories: Record<string, PricePoint[]>; priceErrors: Record<string, string>; taxParams: TaxParam[]; refreshedAt: string | null };
 
-// Cache partagé (une seule mise à jour des prix par session et par minute)
+// Cache partagé : une mise à jour des prix (cours de clôture quotidiens) au plus toutes les 5 minutes ;
+// d'une page à l'autre, les mêmes objets sont rendus tout de suite (aucun recalcul des résultats dérivés).
+const TTL = 5 * 60_000;
 let shared: { at: number; version: number; promise: Promise<Data> } | null = null;
+let resolved: { at: number; version: number; data: Data } | null = null;
+const fresh = () => (resolved && resolved.version === getDataVersion() && Date.now() - resolved.at < TTL ? resolved.data : null);
 function load(force: boolean): Promise<Data> {
-  if (!force && shared && shared.version === getDataVersion() && Date.now() - shared.at < 60_000) return shared.promise;
+  if (!force && shared && shared.version === getDataVersion() && Date.now() - shared.at < TTL) return shared.promise;
   const j = (r: Response) => (r.ok ? r.json() : Promise.reject(new Error(r.url)));
   const promise = Promise.all([
     getJson("/api/instruments"),
@@ -27,7 +31,9 @@ function load(force: boolean): Promise<Data> {
     instruments, dividends: dividends.map((d: any) => ({ ...d, date: String(d.date).slice(0, 10) })),
     histories: prices.histories ?? {}, priceErrors: prices.errors ?? {}, taxParams, refreshedAt: prices.refreshedAt ?? null,
   }));
-  shared = { at: Date.now(), version: getDataVersion(), promise };
+  const at = Date.now(), version = getDataVersion();
+  shared = { at, version, promise };
+  promise.then((data) => { resolved = { at, version, data }; }).catch(() => {});
   promise.catch(() => { shared = null; });
   return promise;
 }
@@ -35,11 +41,11 @@ function load(force: boolean): Promise<Data> {
 const EMPTY: Data = { instruments: [], dividends: [], histories: {}, priceErrors: {}, taxParams: [], refreshedAt: null };
 
 export function useInvestmentData() {
-  const [data, setData] = useState<Data>(EMPTY);
-  const [ready, setReady] = useState(false);
+  const [data, setData] = useState<Data>(() => fresh() ?? EMPTY);
+  const [ready, setReady] = useState(() => fresh() != null);
   const [error, setError] = useState<string | null>(null);
   const run = useCallback((force: boolean) => load(force).then((d) => { setData(d); setError(null); })
     .catch(() => setError("Impossible de charger les instruments et les prix.")).finally(() => setReady(true)), []);
-  useEffect(() => { run(false); }, [run]);
+  useEffect(() => { const f = fresh(); if (f) { setData(f); setReady(true); } else run(false); }, [run]);
   return { ...data, ready, error, refresh: () => run(true) };
 }

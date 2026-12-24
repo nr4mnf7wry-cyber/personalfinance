@@ -111,7 +111,7 @@ export default function CategoriesManager() {
       {(() => { const todo = cats.filter((c) => c.group === "variables" && !c.pillar && suggestPillar(c.name)); return todo.length > 0 && (
         <p className="text-small"><Button variant="secondary" onClick={async () => { for (const c of todo) await sendJson(`/api/categories/${c.id}`, "PATCH", { pillar: suggestPillar(c.name) }); load(); }}>
           Appliquer les {todo.length} piliers suggérés</Button> <span className="text-muted">Vous pourrez les changer une par une.</span></p>); })()}
-      <p className="text-small text-muted">Liens avec la fiscalité (frais de garde, dons, épargne-pension…) : <a className="underline" href="/projeter/fiscalite?vue=salaire">Fiscalité › Salaire</a>.</p>
+      <p className="text-small text-muted">Liens avec la fiscalité (frais de garde, dons, épargne-pension…) : <a className="underline" href="/patrimoine/fiscalite?vue=salaire">Fiscalité › Salaire</a>.</p>
       {legacy.length > 0 && (
         <section className="text-sm text-muted">
           <h2 className="font-semibold text-ink mb-1">{msg("budget.categoriesManager.anciennes_categories_epargne")}</h2>

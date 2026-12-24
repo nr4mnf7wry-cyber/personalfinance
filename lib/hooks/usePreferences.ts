@@ -51,7 +51,7 @@ export function usePreferences() {
   const [, force] = useState(0);
   useEffect(() => {
     const l = () => force((n) => n + 1); listeners.add(l); ensureLoaded();
-    return () => { listeners.delete(l); if (listeners.size === 0) loading = null; };
+    return () => { listeners.delete(l); }; // le magasin reste chargé entre les pages (rechargé seulement après une écriture ailleurs)
   }, []);
   const update = useCallback(async (patch: Preferences) => {
     store = { ...store, prefs: { ...store.prefs, ...patch } }; emit();

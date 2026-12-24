@@ -140,9 +140,9 @@ export default function DashboardSimulator() {
             <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
             <Tooltip content={<MoneyTooltip />} />
             <Legend />
-            <Line type="linear" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
-            <Line type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
-            <Line type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line isAnimationActive={false} type="linear" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line isAnimationActive={false} type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
+            <Line isAnimationActive={false} type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
           </LineChart>
         </LazyChart>
       </div>

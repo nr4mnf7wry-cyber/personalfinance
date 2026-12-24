@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const BlurContext = createContext<{ blurred: boolean; toggle: () => void }>({
@@ -24,6 +25,9 @@ export function BlurProvider({ children }: { children: React.ReactNode }) {
     setBlurred(on);
     if (on) reflect(true);
   }, []);
+  // Le cadre reste monté d'une page à l'autre : on remet l'indication dans la nouvelle adresse
+  const path = usePathname();
+  useEffect(() => { if (blurred) reflect(true); }, [path, blurred]);
   // Classe posée sur <html> : couvre aussi les panneaux rendus hors de la page (portails)
   useEffect(() => { document.documentElement.classList.toggle("blur-numbers", blurred); }, [blurred]);
   const toggle = useCallback(() => setBlurred((b) => {

@@ -617,7 +617,7 @@ export default function InputClient() {
                 <span className="tabular-nums">{filled}/{fillable.length}</span>
               </div>
               <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={fillable.length} aria-valuenow={filled} aria-label={msg("budget.inputClient.categories_renseignees")}>
-                <div className="h-full bg-accent-strong transition-all" style={{ width: `${completion * 100}%` }} />
+                <div className="h-full w-full origin-left bg-accent-strong transition-transform" style={{ transform: `scaleX(${completion})` }} />
               </div>
             </div>
             <dl className="mt-5 space-y-2 text-sm">
