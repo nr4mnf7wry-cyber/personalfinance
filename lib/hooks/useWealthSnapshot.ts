@@ -68,7 +68,6 @@ export function useWealthSnapshot() {
       .finally(() => setDataLoading(false));
   }, []);
 
-  const refresh = useCallback(() => load(true), [load]);
   useEffect(() => { load(false); }, [load]);
 
   // Taux de change de TOUTES les devises utilisées (bourse + non coté)
@@ -146,11 +145,15 @@ export function useWealthSnapshot() {
   const savings = useSharedMemo("ws.savings", () => savingsSummary(monthTotals), [monthTotals]);
   const avgMonthlySavings = savings.avgMonthlySavings ?? 0;
 
+  // Instruments ou dividendes illisibles : erreur affichée (jamais un portefeuille vide pris pour réel)
+  const allError = error ?? inv.error;
+  const invRefresh = inv.refresh;
+  const refreshAll = useCallback(() => { invRefresh(); return load(true); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    loading, error, refresh, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
+    loading, error: allError, refresh: refreshAll, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
     liquidBalance, liquidAsOf: liquid ? { year: liquid.year, month: liquid.month } : null,
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
-    priceErrors: inv.priceErrors, taxParams: inv.taxParams, refreshPrices: inv.refresh,
+    priceErrors: inv.priceErrors, taxParams: inv.taxParams, taxParamsError: inv.taxParamsError, refreshPrices: inv.refresh,
     valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
     listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
     totalWealth, netWorthAt, employer, includeUnvested, netWorthCost, netWorthMarket, grossAssets, avgMonthlySavings, savings, referenceDate,

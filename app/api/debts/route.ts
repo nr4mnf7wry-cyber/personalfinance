@@ -3,6 +3,7 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -15,8 +16,7 @@ export async function GET() {
     });
     return NextResponse.json(debts);
   } catch (err) {
-    console.error("Erreur DB /api/debts GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/debts", err, "Lecture des dettes impossible.");
   }
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -13,8 +14,7 @@ export async function GET() {
     });
     return NextResponse.json(accounts);
   } catch (err) {
-    console.error("Erreur DB /api/accounts GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/accounts", err, "Lecture des comptes impossible.");
   }
 }
 

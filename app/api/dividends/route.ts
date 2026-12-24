@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const list = await prisma.dividend.findMany({ where: { userId: auth.userId }, orderBy: { date: "desc" } }).catch(() => []);
-  return NextResponse.json(list);
+  try {
+    const list = await prisma.dividend.findMany({ where: { userId: auth.userId }, orderBy: { date: "desc" } });
+    return NextResponse.json(list);
+  } catch (err) {
+    return readFailed("/api/dividends", err, "Lecture des dividendes impossible.");
+  }
 }
 
 const schema = z.object({

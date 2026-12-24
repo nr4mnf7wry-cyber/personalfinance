@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 // Préférences d'interface de l'utilisateur (aucune donnée financière).
 const schema = z.object({
@@ -44,8 +45,8 @@ export async function GET() {
   try {
     const u = await prisma.user.findUnique({ where: { id: auth.userId }, select: { preferences: true } });
     return NextResponse.json(u?.preferences ?? {});
-  } catch {
-    return NextResponse.json({});
+  } catch (err) {
+    return readFailed("/api/preferences", err, "Lecture des préférences impossible.");
   }
 }
 

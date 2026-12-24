@@ -23,7 +23,9 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "nokey";
 const sentHash = new Map<number, string>();
 export function useTaxSheet(year: number) {
   const s = useWealthSnapshot();
-  const [interest, setInterest] = useState<InterestLine[]>([]);
+  // null = pas encore lu ; une lecture en échec est une erreur affichée (jamais « aucun intérêt »)
+  const [interest, setInterest] = useState<InterestLine[] | null>(null);
+  const [interestError, setInterestError] = useState<string | null>(null);
   const [stored, setStored] = useState<TaxProfile | null | undefined>(undefined);
   const [profile, setProfileState] = useState<TaxProfile | null>(null);
   const [prefilled, setPrefilled] = useState<Set<string>>(new Set());
@@ -35,7 +37,8 @@ export function useTaxSheet(year: number) {
   const prevRun = useRef<any>(undefined);
   const lastHash = useRef<string | null>(null);
 
-  const loadInterest = useCallback(() => getJson("/api/interest", []).then(setInterest).catch(() => {}), []);
+  const loadInterest = useCallback(() => getJson<InterestLine[]>("/api/interest").then((x) => { setInterest(x); setInterestError(null); })
+    .catch((e: Error) => setInterestError(`Intérêts indisponibles : ${e.message}`)), []);
   useEffect(() => { loadInterest(); }, [loadInterest]);
   useEffect(() => {
     setStored(undefined); setProfileState(null); prevRun.current = undefined; lastHash.current = null;
@@ -45,7 +48,7 @@ export function useTaxSheet(year: number) {
   }, [year]);
 
   const params = s.taxParams as any[];
-  const app = useMemo(() => s.loading ? null : buildAppData({ transactions: s.transactions as any[], instruments: s.instruments as any[], dividends: s.dividends as any[], histories: s.histories as any, rates: s.rates, debts: s.debts as any[], entries: s.entriesAll as any[], employer: s.employer, listedMarketValue: s.listedMarketValue, listedInvestedCapital: s.listedInvestedCapital }, interest, params, year),
+  const app = useMemo(() => s.loading || interest === null ? null : buildAppData({ transactions: s.transactions as any[], instruments: s.instruments as any[], dividends: s.dividends as any[], histories: s.histories as any, rates: s.rates, debts: s.debts as any[], entries: s.entriesAll as any[], employer: s.employer, listedMarketValue: s.listedMarketValue, listedInvestedCapital: s.listedInvestedCapital }, interest, params, year),
     [s.loading, s.transactions, s.instruments, s.dividends, s.histories, s.rates, s.debts, s.entriesAll, s.employer, s.listedMarketValue, s.listedInvestedCapital, interest, params, year]);
 
   // Profil initial : enregistré, sinon pré-rempli depuis les modules (à confirmer)
@@ -117,9 +120,9 @@ export function useTaxSheet(year: number) {
   }, [year]);
 
   return {
-    snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error,
+    snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error ?? s.taxParamsError ?? interestError,
     profile, setProfile, calculating: calculating || tax.busy, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
-    save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: s.refresh,
+    save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: () => { s.refresh(); loadInterest(); },
   };
 }
 export type TaxSheet = ReturnType<typeof useTaxSheet>;

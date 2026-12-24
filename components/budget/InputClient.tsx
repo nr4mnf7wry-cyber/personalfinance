@@ -14,6 +14,7 @@ import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { formatDate, num } from "@/lib/format";
 import { loadRate, toRates, rateOf } from "@/lib/fx/rates";
+import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { msg } from "@/lib/i18n/budget";
@@ -55,6 +56,7 @@ export default function InputClient() {
   const [goalList, setGoalList] = useState<{ id: string; name: string; type: string; status: string; archived: boolean; lines: { id: string; name: string }[] }[]>([]);
   const salary = useSalaryLedger(year);
   const [taxParams, setTaxParams] = useState<TaxParam[]>([]);
+  const [taxParamsError, setTaxParamsError] = useState<string | null>(null);
   const [startBalance, setStartBalance] = useState<number | "">("");
   const [endBalance, setEndBalance] = useState<number | "">("");
   const [investTicker, setInvestTicker] = useState("");
@@ -75,7 +77,8 @@ export default function InputClient() {
   function refetchCategories() {
     getJson("/api/categories").then(setCategories).finally(() => setCatsLoaded(true));
     getJson("/api/goals", []).then(setGoalList).catch(() => {});
-    getJson("/api/tax-parameters", []).then(setTaxParams).catch(() => {});
+    // Lecture en échec : « paramètres fiscaux indisponibles », distinct d'un paramètre absent pour l'année
+    getJson("/api/tax-parameters").then((p) => { setTaxParams(p); setTaxParamsError(null); }).catch(() => setTaxParamsError(TAX_PARAMS_UNAVAILABLE));
   }
 
   useEffect(() => {
@@ -534,6 +537,7 @@ export default function InputClient() {
                             </div>
                           )}
                         </div>
+                        {g === "revenus" && taxParamsError && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && <p role="alert" className="px-4 pb-2 -mt-1 text-xs text-warning">{taxParamsError}</p>}
                         {g === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && (
                           <div className="px-4 pb-2 -mt-1"><SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={year} month={month}
                             person={salaryPersonOf(salary.ledger, c.name)!} net={amounts[c.id] ?? null} params={taxParams} label={c.name} /></div>

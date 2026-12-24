@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
+import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { usePlanner } from "@/lib/hooks/usePlanner";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
@@ -46,7 +47,8 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
   const [params, setParams] = useState<TaxParam[]>([]);
-  useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters", []).then(setParams).catch(() => {}); }, []);
+  // Lecture en échec : « paramètres fiscaux indisponibles » (erreur technique), pas « paramètre absent » pour l'année
+  useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters").then(setParams).catch(() => toast(TAX_PARAMS_UNAVAILABLE, "error")); }, [toast]);
   return (
     <div className="space-y-6">
       <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />

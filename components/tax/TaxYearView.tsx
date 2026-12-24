@@ -50,7 +50,10 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
   const [interest, setInterest] = useState<Interest[]>([]);
   const [form, setForm] = useState({ institution: "", holder: "Moi", grossInterest: "", withholdingTax: "", isRegulated: true });
   const [err, setErr] = useState<string | null>(null);
-  const loadInterest = () => getJson("/api/interest", []).then((x) => { setInterest(x); onChange?.(); }).catch(() => {});
+  // Lecture en échec : erreur affichée, jamais une liste vide (les intérêts disparaîtraient des chiffres)
+  const [interestError, setInterestError] = useState<string | null>(null);
+  const loadInterest = () => getJson<Interest[]>("/api/interest").then((x) => { setInterest(x); setInterestError(null); onChange?.(); })
+    .catch((e: Error) => setInterestError(`Intérêts indisponibles : ${e.message}`));
   useEffect(() => { loadInterest(); }, []);
 
   const tx = s.transactions as any[];
@@ -120,6 +123,8 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
 
   if (s.loading) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
+  if (s.taxParamsError) return <ErrorState message={s.taxParamsError} onRetry={s.refresh} />;
+  if (interestError) return <ErrorState message={interestError} onRetry={loadInterest} />;
 
   return (
     <div>

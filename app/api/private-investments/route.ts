@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/private-investments -> liste avec leur historique de valorisation
 export async function GET() {
@@ -15,8 +16,7 @@ export async function GET() {
     });
     return NextResponse.json(investments);
   } catch (err) {
-    console.error("Erreur DB /api/private-investments GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/private-investments", err, "Lecture des placements non cotés impossible.");
   }
 }
 

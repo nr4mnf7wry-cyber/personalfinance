@@ -4,6 +4,7 @@ import { EMPLOYER_ACQ } from "@/lib/finance/lots";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -15,8 +16,7 @@ export async function GET() {
     });
     return NextResponse.json(transactions);
   } catch (err) {
-    console.error("Erreur DB /api/investments GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/investments", err, "Lecture des transactions impossible.");
   }
 }
 

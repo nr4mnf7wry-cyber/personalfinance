@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { datedSum } from "@/lib/server/days";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
     });
     return NextResponse.json(entries);
   } catch (err) {
-    console.error("Erreur DB /api/entries GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/entries", err, "Lecture des montants du mois impossible.");
   }
 }
 

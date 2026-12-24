@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const rows = await prisma.insightState.findMany({ where: { userId: auth.userId } }).catch(() => []);
-  return NextResponse.json(rows.map((r: any) => ({ ruleKey: r.ruleKey, subjectKey: r.subjectKey, status: r.status, snoozedUntil: r.snoozedUntil ? r.snoozedUntil.toISOString() : null })));
+  try {
+    const rows = await prisma.insightState.findMany({ where: { userId: auth.userId } });
+    return NextResponse.json(rows.map((r: any) => ({ ruleKey: r.ruleKey, subjectKey: r.subjectKey, status: r.status, snoozedUntil: r.snoozedUntil ? r.snoozedUntil.toISOString() : null })));
+  } catch (err) {
+    return readFailed("/api/insights/state", err, "Lecture de l'état des alertes impossible.");
+  }
 }
 
 const schema = z.object({ ruleKey: z.string().max(40), subjectKey: z.string().max(300), action: z.enum(["dismiss", "snooze", "reset"]), days: z.number().int().min(1).max(90).optional() });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
 export async function GET() {
@@ -14,8 +15,7 @@ export async function GET() {
     });
     return NextResponse.json(categories);
   } catch (err) {
-    console.error("Erreur DB /api/categories GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/categories", err, "Lecture des catégories impossible.");
   }
 }
 

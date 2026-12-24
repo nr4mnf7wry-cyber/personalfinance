@@ -3,11 +3,16 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { scenarioParamsSchema } from "@/lib/schemas/scenarioSchema";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const list = await prisma.scenario.findMany({ where: { userId: auth.userId }, orderBy: { updatedAt: "desc" } }).catch(() => []);
-  return NextResponse.json(list);
+  try {
+    const list = await prisma.scenario.findMany({ where: { userId: auth.userId }, orderBy: { updatedAt: "desc" } });
+    return NextResponse.json(list);
+  } catch (err) {
+    return readFailed("/api/scenarios", err, "Lecture des scénarios impossible.");
+  }
 }
 
 export async function POST(req: Request) {
