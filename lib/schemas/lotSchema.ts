@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dayKey, localToday } from "@/lib/dates";
 import { ACQUISITION_TYPES, EMPLOYER_ACQ, type AcquisitionType } from "@/lib/finance/lots";
 
 // Champs de lot (actions de l'employeur) acceptés par l'API des transactions.
@@ -19,7 +20,7 @@ export const lotFields = {
 /** Valeur à l'acquisition obligatoire pour un lot de l'employeur déjà acquis (sinon l'apport serait inconnu). */
 export function lotProblem(d: { type?: string; acquisitionType?: string; fmvAtAcquisition?: number | null; date?: string }): string | null {
   if (d.type === "vente" || !d.acquisitionType || !EMPLOYER_ACQ.has(d.acquisitionType as AcquisitionType)) return null;
-  const acquired = d.date ? Date.parse(d.date) <= Date.now() : true;
+  const acquired = d.date ? dayKey(d.date) <= localToday() : true; // par jour (achat du jour stocké à midi)
   if (acquired && (d.fmvAtAcquisition == null)) return "Indiquez la valeur de marché unitaire à la date d'acquisition (elle détermine l'apport de votre employeur).";
   return null;
 }

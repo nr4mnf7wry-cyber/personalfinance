@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { occurrencesIn } from "@/lib/calendar/fixedCosts";
+import { localToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   const { userId } = auth;
   const fixedCosts = await prisma.fixedCost.findMany({ where: { userId, archived: false } });
   // Charges fixes « payées automatiquement » dont la date est passée : enregistrées une fois (statut visible « auto »)
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday(); // jour à Bruxelles (Vercel tourne en UTC)
   const existing = await prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } });
   const due = occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
   for (const o of due) {

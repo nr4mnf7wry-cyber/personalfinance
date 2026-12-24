@@ -1,4 +1,5 @@
 import { Group } from "@/lib/budget/categories";
+import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
 import { rateOf } from "@/lib/fx/rates";
 
@@ -74,9 +75,10 @@ export function computeMonthTotals(
   // l'employeur (prix payé 0) et les dividendes réinvestis ne passent pas par votre compte.
   const investedByMonth = new Map<string, number>();
   const employerByMonth = new Map<string, { value: number; incomplete: boolean }>();
-  const nowMs = Date.now();
+  const today = localToday();
   for (const tx of transactions) {
-    if (Date.parse(tx.date) > nowMs || tx.lotStatus === "forfeited") continue; // lots non encore acquis ou perdus
+    // lots non encore acquis (jour postérieur à aujourd'hui, Bruxelles) ou perdus
+    if (dayKey(tx.date) > today || tx.lotStatus === "forfeited") continue;
     const d = new Date(tx.date);
     const key = monthKey(d.getFullYear(), d.getMonth() + 1);
     const acq = asAcq(tx.acquisitionType);

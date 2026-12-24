@@ -12,6 +12,7 @@
 //  • Un lot n'est détenu qu'à partir de sa date d'acquisition (date de vesting pour une RSU) ;
 //    avant, il est « non acquis » : exclu du patrimoine par défaut. Un lot perdu est « forfeited ».
 //  • Ventes : lots consommés en FIFO (défaut) ou LIFO selon l'instrument.
+import { dayKey, localToday } from "@/lib/dates";
 
 export type AcquisitionType = "purchase" | "plan_purchase" | "matching" | "free_grant" | "rsu_vest" | "dividend_reinvest";
 export const ACQUISITION_TYPES: AcquisitionType[] = ["purchase", "plan_purchase", "matching", "free_grant", "rsu_vest", "dividend_reinvest"];
@@ -85,14 +86,17 @@ export function lotParts(t: LotTx): { own: number; employer: number | null; rein
   return { own, employer: Math.max(t.fmvAtAcquisition * t.quantity - t.amount, 0), reinvested: 0 };
 }
 
-const isOwnedAt = (t: LotTx, before: number) => t.lotStatus !== "forfeited" && Date.parse(t.date) < before;
 
 /**
  * Construit les lots et attribue les ventes (FIFO par défaut).
- * `before` : seules les opérations strictement antérieures comptent (défaut : maintenant).
+ * `before` : seules les opérations strictement antérieures comptent. Sans `before` : opérations
+ * jusqu'à aujourd'hui inclus (jour calendaire à Bruxelles — un achat du jour compte dès minuit).
  */
 export function buildLots(transactions: LotTx[], opts: { before?: Date; methods?: Record<string, string | undefined> } = {}) {
-  const before = (opts.before ?? new Date(Date.now() + 1)).getTime();
+  const before = opts.before?.getTime();
+  const today = localToday();
+  const isPast = (date: string) => (before != null ? Date.parse(date) < before : dayKey(date) <= today);
+  const isOwnedAt = (t: LotTx) => t.lotStatus !== "forfeited" && isPast(t.date);
   const ordered = [...transactions].sort((a, b) => a.date.localeCompare(b.date) || (a.type === "vente" ? 1 : 0) - (b.type === "vente" ? 1 : 0));
   const lots: Lot[] = [];
   const sales: LotSale[] = [];
@@ -113,10 +117,10 @@ export function buildLots(transactions: LotTx[], opts: { before?: Date; methods?
         status: t.lotStatus === "forfeited" ? "forfeited" : "available",
       };
       lots.push(lot);
-      if (isOwnedAt(t, before)) { const l = open.get(key) ?? []; l.push(lot); open.set(key, l); }
+      if (isOwnedAt(t)) { const l = open.get(key) ?? []; l.push(lot); open.set(key, l); }
       continue;
     }
-    if (Date.parse(t.date) >= before) continue;
+    if (!isPast(t.date)) continue;
     const pool = open.get(key) ?? [];
     const lifo = opts.methods?.[key] === "lifo";
     let left = t.quantity;
@@ -139,15 +143,25 @@ export function buildLots(transactions: LotTx[], opts: { before?: Date; methods?
     const acq = consumed.some((c) => c.acquisition == null) ? null : consumed.reduce((s, c) => s + (c.acquisition as number), 0);
     sales.push({ saleId: t.id, date: t.date, key, quantity: soldQty, netProceeds: proceedsHeld, costs, currency, consumed, result: acq == null ? null : proceedsHeld - acq });
   }
-  const now = before;
   for (const lot of lots) {
     if (lot.status === "forfeited") continue;
-    if (Date.parse(lot.date) >= now) lot.status = "unvested";
+    if (!isPast(lot.date)) lot.status = "unvested";
     else if (lot.remaining <= 1e-9) lot.status = "sold";
-    else if (lot.lockUntil && Date.parse(lot.lockUntil) >= now) lot.status = "locked";
+    else if (lot.lockUntil && !isPast(lot.lockUntil)) lot.status = "locked";
     else lot.status = "available";
   }
   return { lots, sales };
+}
+
+/**
+ * Apports nets cumulés jusqu'au jour `until` inclus (EUR via `rate`) : votre argent seulement — achats frais
+ * compris − ventes nettes de frais et taxes (comme computePerformance). Comparaison par jour : un achat du
+ * dernier jour du mois est dans le point de fin de mois, comme la valeur de marché (portfolioAt).
+ */
+export function netContributionsUntil(transactions: LotTx[], rate: (currency: string | null | undefined) => number, until: Date | string): number {
+  const end = dayKey(until);
+  return transactions.filter((t) => dayKey(t.date) <= end && t.lotStatus !== "forfeited").reduce((sum, t) =>
+    sum + (t.type === "vente" ? -(t.amount - costsOf(t)) : lotParts(t).own) * rate(t.currency), 0);
 }
 
 /** Lots détenus (acquis, non perdus, non entièrement vendus) à la date. */

@@ -12,6 +12,7 @@ import Statement from "@/components/ui/Statement";
 import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { computeLoanState, DEBT_TYPE_LABELS, amortizationSchedule, simulatePrepayment, type ScheduleRow } from "@/lib/finance/loan";
 import { formatDate, formatMonthYear, formatPctSmart } from "@/lib/format";
 import { msg } from "@/lib/i18n/wealth";
@@ -31,7 +32,7 @@ type Debt = {
 };
 
 const emptyForm = {
-  name: "", type: "car", startDate: new Date().toISOString().slice(0, 10),
+  name: "", type: "car", startDate: localToday(),
   amount: "", interestRatePct: "", durationMonths: "", monthlyPayment: "", notes: "",
 };
 
@@ -43,7 +44,7 @@ export default function DebtsClient() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [prepayingId, setPrepayingId] = useState<string | null>(null);
-  const [prepayForm, setPrepayForm] = useState({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+  const [prepayForm, setPrepayForm] = useState({ date: localToday(), amount: "", note: "" });
   const [detailId, setDetailId] = useState<string | null>(null);
   const toast = useToast();
 
@@ -114,7 +115,7 @@ export default function DebtsClient() {
         closeDebt,
       });
     setPrepayingId(null);
-    setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" });
+    setPrepayForm({ date: localToday(), amount: "", note: "" });
     toast(closeDebt ? "Remboursement enregistré, dette soldée." : "Remboursement anticipé enregistré.");
     refetch();
   }
@@ -219,7 +220,7 @@ export default function DebtsClient() {
 
   function menuFor(d: Debt): RowAction[] {
     return [
-      { label: msg("wealth.debtsClient.remboursement_anticipe"), icon: "prepay", onClick: () => { setDetailId(d.id); setPrepayingId(d.id); setPrepayForm({ date: new Date().toISOString().slice(0, 10), amount: "", note: "" }); } },
+      { label: msg("wealth.debtsClient.remboursement_anticipe"), icon: "prepay", onClick: () => { setDetailId(d.id); setPrepayingId(d.id); setPrepayForm({ date: localToday(), amount: "", note: "" }); } },
       { label: msg("wealth.debtsClient.voir_l_echeancier"), icon: "view", onClick: () => setDetailId(d.id) },
       { label: msg("wealth.debtsClient.modifier"), icon: "edit", onClick: () => startEdit(d) },
       { label: msg("wealth.debtsClient.supprimer"), icon: "delete", destructive: true, onClick: () => handleDelete(d.id) },

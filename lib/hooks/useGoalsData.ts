@@ -5,6 +5,7 @@
 // Capacité d'épargne : celle des Hypothèses (par défaut, épargne réelle moyenne des 6 derniers mois).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import type { Entry } from "@/lib/finance/aggregate";
 import { debtRemaining } from "@/lib/finance/metrics";
 import { computeMonthFlow, type MonthFlowRow } from "@/lib/flux/flow";
@@ -16,7 +17,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { blendedReturn } from "@/lib/plan/assumptions";
 
 const endOfMonth = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localToday();
 
 export function avgFixedCharges(entries: Entry[], year: number, month: number, n = 6, min = 3) {
   const vals: number[] = [];

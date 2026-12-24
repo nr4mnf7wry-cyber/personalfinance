@@ -4,6 +4,7 @@ import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import { getJson, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { formatDate, num } from "@/lib/format";
 import { msg } from "@/lib/i18n/wealth";
 
@@ -21,7 +22,7 @@ type PrivateInvestment = {
   valuations: Valuation[];
 };
 
-const emptyForm = { name: "", amountInvested: "", currency: "EUR", startDate: new Date().toISOString().slice(0, 10), expectedReturnPct: "", notes: "" };
+const emptyForm = { name: "", amountInvested: "", currency: "EUR", startDate: localToday(), expectedReturnPct: "", notes: "" };
 
 export default function PrivateInvestments() {
   const confirmDialog = useConfirm();
@@ -32,7 +33,7 @@ export default function PrivateInvestments() {
   const [revaluing, setRevaluing] = useState<string | null>(null);
   const [revalForm, setRevalForm] = useState({ estimatedValue: "", note: "" });
   const [closing, setClosing] = useState<string | null>(null);
-  const [closeForm, setCloseForm] = useState({ date: new Date().toISOString().slice(0, 10), amount: "" });
+  const [closeForm, setCloseForm] = useState({ date: localToday(), amount: "" });
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
 
@@ -80,7 +81,7 @@ export default function PrivateInvestments() {
       body: JSON.stringify({ closedAt: new Date(closeForm.date).toISOString(), closedAmount: Number(closeForm.amount) }),
     });
     setClosing(null);
-    setCloseForm({ date: new Date().toISOString().slice(0, 10), amount: "" });
+    setCloseForm({ date: localToday(), amount: "" });
     refetch();
   }
 
@@ -202,7 +203,7 @@ export default function PrivateInvestments() {
                             {msg("wealth.privateInvestments.reevaluer")}
                           </button>
                           <button
-                            onClick={() => { setClosing(closing === inv.id ? null : inv.id); setCloseForm({ date: new Date().toISOString().slice(0, 10), amount: String(currentValue) }); setMenuOpenId(null); }}
+                            onClick={() => { setClosing(closing === inv.id ? null : inv.id); setCloseForm({ date: localToday(), amount: String(currentValue) }); setMenuOpenId(null); }}
                             className="w-full text-left px-4 py-2 hover:bg-gray-50"
                           >
                             {msg("wealth.privateInvestments.cloturer_j_ai_ete")}

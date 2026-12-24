@@ -119,3 +119,42 @@ describe("H10 M4 M16 : répartition et cible des objectifs", () => {
     expect(sch.goalData({ targetAmount: null })).not.toHaveProperty("targetAmount");
   });
 });
+
+describe("M10 M11 L9 : jour calendaire (Bruxelles) au lieu de l'heure", () => {
+  test("L9 localToday : date du jour à Bruxelles, pas en UTC", async () => {
+    const { localToday } = await import("@/lib/dates");
+    expect(localToday(new Date("2026-12-31T23:30:00Z"))).toBe("2027-01-01"); // 00:30 à Bruxelles
+    expect(localToday(new Date("2026-07-01T22:30:00Z"))).toBe("2026-07-02"); // 00:30 heure d'été
+    expect(localToday(new Date("2026-12-24T12:00:00Z"))).toBe("2026-12-24");
+  });
+
+  // achat du jour saisi le matin : stocké à midi local (11:00 UTC), il est 09:00 à Bruxelles
+  const morning = () => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-24T08:00:00Z")); };
+  const buy = { date: "2026-12-24T11:00:00.000Z", type: "achat", amount: 2000, currency: "EUR", ticker: "IWDA", instrumentId: "iw", quantity: 20 };
+
+  test("M10 achat daté d'aujourd'hui compté dès le matin (épargne investie et positions)", async () => {
+    morning();
+    const { computeMonthTotals } = await import("@/lib/finance/aggregate");
+    const { holdings } = await import("@/lib/finance/metrics");
+    const t = computeMonthTotals([{ year: 2026, month: 12, group: "revenus" as any, category: "S", amount: 1 }], [], [buy] as any);
+    expect(t.find((x) => x.month === 12)!.netInvested).toBe(2000);
+    expect(holdings([buy] as any).map((p) => p.quantity)).toEqual([20]);
+  });
+
+  test("M10 lot employeur daté d'aujourd'hui : valeur à l'acquisition exigée dès le matin", async () => {
+    morning();
+    const { lotProblem } = await import("@/lib/schemas/lotSchema");
+    expect(lotProblem({ type: "achat", acquisitionType: "rsu_vest", fmvAtAcquisition: null, date: buy.date })).toMatch(/valeur de marché/);
+    expect(lotProblem({ type: "achat", acquisitionType: "rsu_vest", fmvAtAcquisition: null, date: "2026-12-25T11:00:00.000Z" })).toBeNull();
+  });
+
+  test("M11 apports nets en fin de mois : achat du dernier jour inclus, ventes nettes de frais", async () => {
+    const { netContributionsUntil } = await import("@/lib/finance/lots") as any;
+    const tx = [
+      { date: "2026-11-30T11:00:00.000Z", type: "achat", amount: 1000, fees: 5, currency: "EUR", ticker: "A", quantity: 10 },
+      { date: "2026-11-15T11:00:00.000Z", type: "vente", amount: 500, fees: 10, tob: 3.5, currency: "EUR", ticker: "B", quantity: 5 },
+      { date: "2026-12-01T11:00:00.000Z", type: "achat", amount: 700, currency: "EUR", ticker: "A", quantity: 7 },
+    ];
+    expect(netContributionsUntil(tx, () => 1, new Date(2026, 10, 30))).toBeCloseTo(1005 - 486.5, 6);
+  });
+});

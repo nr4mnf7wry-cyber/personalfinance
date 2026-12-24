@@ -11,6 +11,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { ACQUISITION_TYPES, ACQ_LABEL, ACQ_HELP, EMPLOYER_ACQ, RECEIVED_ACQ, asAcq, type AcquisitionType } from "@/lib/finance/lots";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Instrument } from "@/lib/hooks/useInvestmentData";
@@ -19,7 +20,7 @@ import { useProgressive, MoreRows } from "@/lib/hooks/useProgressive";
 import { msg } from "@/lib/i18n/investments";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday(); // jour à Bruxelles (pas UTC)
 const empty = {
   instrumentId: "", ticker: "", label: "", date: today(), type: "achat" as "achat" | "vente", quantity: "", unitPrice: "", currency: "EUR",
   fees: "", tob: "", otherTaxes: "", reyndersTax: "", cgtWithheld: "",

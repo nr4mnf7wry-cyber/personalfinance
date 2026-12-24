@@ -1,5 +1,6 @@
 // Fiscalité belge des placements — estimations traçables (paramètre, année, source).
 // Aide à la lecture de la déclaration, PAS un calcul d'impôt ni un conseil fiscal.
+import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ } from "@/lib/finance/lots";
 import { priceAt, PricePoint } from "@/lib/finance/valuation";
 import { rateOf, Rates } from "@/lib/fx/rates";
@@ -97,7 +98,7 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
   for (const t of ordered) {
     const key = t.instrumentId ?? t.ticker;
     if (instOf(key)?.isPensionSavings) { excluded.add(key); continue; }
-    if (t.lotStatus === "forfeited" || Date.parse(t.date) > Date.now()) continue; // lot perdu ou pas encore acquis
+    if (t.lotStatus === "forfeited" || dayKey(t.date) > localToday()) continue; // lot perdu ou pas encore acquis (par jour)
     const r = rateOf(rates, t.currency);
     const p = pools.get(key) ?? { qty: 0, basis: 0, refApplied: false, unknown: false, empUnknown: false };
     // franchissement du 31/12/2025 : la base des titres détenus devient leur valeur à cette date
@@ -158,7 +159,7 @@ export function employerEquityTax(params: TaxParam[], year: number, transactions
   const disc = getParam(params, "employer.lockup_discount_pct", year);
   const minY = getParam(params, "employer.lockup_min_years", year);
   const lots = transactions.filter((t) => t.type !== "vente" && t.lotStatus !== "forfeited" && EMPLOYER_ACQ.has(asAcq(t.acquisitionType))
-    && Date.parse(t.date) <= Date.now() && (t.benefitTaxYear ?? new Date(t.date).getFullYear()) === year).map((t) => {
+    && dayKey(t.date) <= localToday() && (t.benefitTaxYear ?? new Date(t.date).getFullYear()) === year).map((t) => {
     const r = rateOf(rates, t.currency);
     const gross = t.fmvAtAcquisition != null ? Math.max(t.fmvAtAcquisition * t.quantity - t.amount, 0) * r : null;
     const lockYears = t.lockUntil ? (Date.parse(t.lockUntil) - Date.parse(t.date)) / (365.25 * 86_400_000) : 0;

@@ -10,6 +10,7 @@ import Segmented from "@/components/ui/Segmented";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/finance/valuation";
@@ -142,7 +143,7 @@ function L({ t, children }: { t: string; children: React.ReactNode }) {
 function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instrument; history: { date: string; price: number; currency: string; source: string }[]; onSaved: () => void }) {
   const [f, setF] = useState({ ...instrument, ter: instrument.ter ?? ("" as any), isin: instrument.isin ?? "" });
   const [notice, setNotice] = useState<string | null>(null);
-  const [nav, setNav] = useState({ date: new Date().toISOString().slice(0, 10), price: "" });
+  const [nav, setNav] = useState({ date: localToday(), price: "" });
   const isInsurance = f.type === "pension_insurance";
 
   async function save() {
@@ -195,7 +196,7 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
         <h3 className="text-sm font-semibold">{isInsurance ? "Valeur du contrat (relevé)" : "Ajouter une VNI / un prix"}</h3>
         <p className="text-xs text-muted mt-0.5">{isInsurance ? "Une assurance épargne-pension n'a pas de VNI : saisissez la valeur indiquée sur votre relevé." : "Prioritaire sur la source automatique le même jour."}</p>
         <div className="flex flex-wrap items-end gap-2 mt-3">
-          <L t="Date"><input type="date" className={inputClass} value={nav.date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
+          <L t="Date"><input type="date" className={inputClass} value={nav.date} max={localToday()} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
           <L t={isInsurance ? "Valeur totale" : `Prix (${f.currency})`}><input type="number" step="0.0001" min="0" className={`${inputClass} w-32`} value={nav.price} onChange={(e) => setNav({ ...nav, price: e.target.value })} /></L>
           <Button variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
         </div>
