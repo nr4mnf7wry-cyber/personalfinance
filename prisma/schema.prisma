@@ -208,6 +208,7 @@ model Transaction {
   unitPrice   Float      // prix unitaire, dans la devise ci-dessous
   currency    String     @default("EUR") // devise du prix unitaire (EUR, USD, GBP...)
   amount      Float      // quantity * unitPrice, dans la devise ci-dessus
+  fxRateToEur Float?     // taux BCE devise → EUR du jour de la transaction, figé à la création (null : inconnu ; EUR = 1)
   sector      String?
   // Lien vers l'instrument (ISIN, type, source de prix) — repris automatiquement pour l'historique
   instrumentId String?
@@ -231,9 +232,9 @@ model Transaction {
   planName           String?
   employer           String?
   lotStatus          String?   // null = selon les dates ; "forfeited" = perdu (départ, conditions non remplies)
-  taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie), en devise de la transaction
+  taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie / 281.10), en EUR (jamais converti)
   benefitTaxYear     Int?
-  payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage
+  payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage, en EUR
 
   monthEntry  MonthEntry?
 
@@ -519,6 +520,7 @@ model Dividend {
   withholdingTax Float      @default(0)
   net            Float
   currency       String     @default("EUR")
+  fxRateToEur    Float?     // taux BCE devise → EUR du jour du dividende, figé à la création (null : inconnu ; EUR = 1)
   note           String?
   createdAt      DateTime   @default(now())
 

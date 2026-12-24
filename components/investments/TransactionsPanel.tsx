@@ -205,9 +205,9 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted">{msg("investments.transactionsPanel.fiscalite_de_cet_avantage")}</summary>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                  <F t="Avantage imposable reconnu" tip={msg("investments.transactionsPanel.montant_repris_sur_votre")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
+                  <F t="Avantage imposable reconnu (€)" tip={msg("investments.transactionsPanel.montant_repris_sur_votre")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
                   <F t="Année de revenus"><input inputMode="numeric" className={inputClass} placeholder={f.date.slice(0, 4)} value={f.benefitTaxYear} onChange={(e) => setF({ ...f, benefitTaxYear: e.target.value })} /></F>
-                  <F t="Retenu via la paie" tip={msg("investments.transactionsPanel.precompte_et_cotisations_deja")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
+                  <F t="Retenu via la paie (€)" tip={msg("investments.transactionsPanel.precompte_et_cotisations_deja")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
                   <label className="flex items-center gap-2 text-sm mt-5"><input type="checkbox" checked={f.forfeited} onChange={(e) => setF({ ...f, forfeited: e.target.checked })} />{msg("investments.transactionsPanel.lot_perdu_depart_conditions")}</label>
                 </div>
               </details>

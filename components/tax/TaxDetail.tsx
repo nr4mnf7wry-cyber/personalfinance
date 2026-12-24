@@ -24,7 +24,8 @@ export function Detail({ t, section }: { t: Sheet; section: "revenus" | "deducti
   );
 }
 
-export function Limits() {
+/** `year` = année de revenus affichée ; l'exercice d'imposition est l'année suivante. */
+export function Limits({ year }: { year: number }) {
   return (
     <details className="text-small">
       <summary className="cursor-pointer text-muted">{msg("tax.taxDetail.limites_du_calcul")}</summary>
@@ -33,7 +34,7 @@ export function Limits() {
         <li>{msg("tax.taxDetail.non_estimes_signales_quand")}</li>
         <li>{msg("tax.taxDetail.repartition_federal_regional_de")}</li>
         <li>{msg("tax.taxDetail.taxe_de_circulation_et_2")}</li>
-        <li>Codes de la déclaration : non affichés tant qu'ils ne sont pas vérifiés pour l'exercice {new Date().getFullYear() + 1}.</li>
+        <li>Codes de la déclaration : non affichés tant qu'ils ne sont pas vérifiés pour l'exercice {year + 1}.</li>
       </ul>
     </details>
   );

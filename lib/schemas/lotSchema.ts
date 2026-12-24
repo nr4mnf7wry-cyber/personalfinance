@@ -11,9 +11,9 @@ export const lotFields = {
   planName: z.string().max(120).nullable().optional(),
   employer: z.string().max(120).nullable().optional(),
   lotStatus: z.enum(["forfeited"]).nullable().optional(),
-  taxableBenefit: z.number().min(0).nullable().optional(),
+  taxableBenefit: z.number().min(0).nullable().optional(), // EUR (fiche de paie), quelle que soit la devise du titre
   benefitTaxYear: z.number().int().min(2000).max(2100).nullable().optional(),
-  payrollTaxWithheld: z.number().min(0).nullable().optional(),
+  payrollTaxWithheld: z.number().min(0).nullable().optional(), // EUR
 };
 
 /** Valeur à l'acquisition obligatoire pour un lot de l'employeur déjà acquis (sinon l'apport serait inconnu). */

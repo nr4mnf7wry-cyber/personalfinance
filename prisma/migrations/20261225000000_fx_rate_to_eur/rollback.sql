@@ -1,0 +1,2 @@
+ALTER TABLE "Transaction" DROP COLUMN IF EXISTS "fxRateToEur";
+ALTER TABLE "Dividend" DROP COLUMN IF EXISTS "fxRateToEur";

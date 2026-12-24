@@ -12,7 +12,7 @@ import Statement from "@/components/ui/Statement";
 import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
-import { computeLoanState, DEBT_TYPE_LABELS, amortizationSchedule, simulatePrepayment, type ScheduleRow } from "@/lib/finance/loan";
+import { DEBT_TYPE_LABELS, loanStateAt, loanTimeline, simulatePrepayment, type LoanState, type ScheduleRow } from "@/lib/finance/loan";
 import { formatDate, formatMonthYear, formatPctSmart } from "@/lib/format";
 import { msg } from "@/lib/i18n/wealth";
 
@@ -123,9 +123,11 @@ export default function DebtsClient() {
   const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const rowsData = debts.map((d) => {
     const prepaid = totalPrepaid(d);
-    const st = computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid);
-    const schedule = amortizationSchedule(st.remainingBalance, d.interestRatePct, d.monthlyPayment, nextMonth);
-    const end = schedule.length ? schedule[schedule.length - 1].date : null;
+    // une seule source : échéancier rejoué avec les remboursements anticipés datés (lib/finance/loan)
+    const st = loanStateAt(d, now);
+    const schedule = st.remainingBalance > 0.005 ? loanTimeline(d).rows.filter((r) => r.date >= nextMonth) : [];
+    const last = schedule[schedule.length - 1];
+    const end = last && last.balance <= 0.005 ? last.date : null;
     const remainingInterest = schedule.reduce((x, r) => x + r.interest, 0);
     const repaidPct = d.amount > 0 ? Math.min(Math.max(((d.amount - st.remainingBalance) / d.amount) * 100, 0), 100) : 0;
     return { d, st, prepaid, schedule, end, remainingInterest, repaidPct, active: st.remainingBalance > 0.005 };
@@ -183,6 +185,7 @@ export default function DebtsClient() {
                         <span className="text-caption tabular-nums text-muted">{formatPctSmart(repaidPct, 0)}</span>
                       </span>
                       <span className="block text-caption text-muted mt-0.5">Fin prévue : {monthYear(end)}</span>
+                      {st.insufficientPayment && <span role="status" className="block text-caption text-warning mt-0.5">Mensualité insuffisante : elle ne couvre pas les intérêts, le solde augmente.</span>}
                     </>
                   )}
                 </span>
@@ -229,7 +232,7 @@ export default function DebtsClient() {
 
 
 function DebtDetail({ row, prepayForm, setPrepayForm, onPrepay, startPrepay }: {
-  row: { d: Debt; st: ReturnType<typeof computeLoanState>; schedule: ScheduleRow[]; end: Date | null; remainingInterest: number; prepaid: number };
+  row: { d: Debt; st: LoanState; schedule: ScheduleRow[]; end: Date | null; remainingInterest: number; prepaid: number };
   prepayForm: { date: string; amount: string; note: string }; setPrepayForm: (f: any) => void;
   onPrepay: (id: string, close: boolean) => void; startPrepay: boolean;
 }) {
@@ -246,6 +249,8 @@ function DebtDetail({ row, prepayForm, setPrepayForm, onPrepay, startPrepay }: {
         <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.interets_restants")}</dt><dd className="font-semibold tabular-nums"><Amount value={row.remainingInterest} /></dd></div>
         <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.fin_prevue")}</dt><dd className="font-semibold">{my(row.end)}</dd></div>
       </dl>
+
+      {st.insufficientPayment && <p role="status" className="text-caption text-warning">Mensualité insuffisante : elle ne couvre pas les intérêts. Le solde augmente et l'échéancier n'est pas fiable ; vérifiez la mensualité et le taux.</p>}
 
       <section aria-labelledby="h-prepay" className="rounded-lg border border-line p-3">
         <h3 id="h-prepay" className="text-h3 text-ink">{msg("wealth.debtsClient.remboursement_anticipe")}</h3>

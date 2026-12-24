@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { EMPLOYER_ACQ } from "@/lib/finance/lots";
+import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
@@ -68,6 +69,8 @@ export async function POST(req: Request) {
     instrumentId = inst.id;
   }
 
+  // taux BCE du jour de la transaction, figé (EUR = 1 ; échec du service : null, jamais de valeur de repli)
+  const fxRateToEur = await fetchEcbRateToEur(currency, fxDay(d.date));
   const tx = await prisma.transaction.create({
     data: {
       userId,
@@ -87,6 +90,8 @@ export async function POST(req: Request) {
       amount: d.quantity * d.unitPrice,
       sector: d.sector,
       ...lotData(d),
+      // colonne ajoutée par la migration 20261225000000_fx_rate_to_eur (client Prisma à régénérer)
+      ...({ fxRateToEur } as {}),
     },
   });
   // Lot reçu de l'employeur : l'instrument est marqué « action de l'employeur » (allocation, concentration)

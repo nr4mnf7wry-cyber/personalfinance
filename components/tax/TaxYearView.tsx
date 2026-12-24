@@ -210,7 +210,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           <dl>
             <Row l="Plus-values réalisées" v={<Amount value={cgt.gains} />} />
             <Row l="Moins-values de l'année" v={cgt.losses > 0 ? <>−<Amount value={cgt.losses} /></> : <Amount value={0} />} />
-            <Row l="Résultat net" v={<Amount value={cgt.net} />} strong />
+            <Row l="Résultat net (base : coût moyen pondéré)" v={<Amount value={cgt.net} />} strong />
             {cgt.ok && <><Row l={<>Exonération ({eur(cgt.exemption)})</>} v={<Amount value={Math.min(cgt.exemption, Math.max(cgt.net, 0))} />} /><Row l={`Taxe estimée (${cgt.ratePct} %)`} v={<Amount value={cgt.estimatedTax} />} strong /></>}
             <Row l="Taxe retenue par les intermédiaires" v={<Amount value={cgt.withheld} />} />
           </dl>

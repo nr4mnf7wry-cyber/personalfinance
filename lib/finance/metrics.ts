@@ -6,7 +6,7 @@
 //                       capital propre (prix payé + frais) + apport employeur + revenus réinvestis (lib/lots)
 //  • Valeur de marché = quantité restante × dernier cours connu
 //  • Patrimoine net   = liquidités + investissements (sur la base choisie) + non coté − dettes restantes
-import { computeLoanState } from "@/lib/finance/loan";
+import { loanStateAt } from "@/lib/finance/loan";
 import { buildLots, heldLots, type LotTx } from "@/lib/finance/lots";
 import { rateOf, Rates } from "@/lib/fx/rates";
 
@@ -87,7 +87,7 @@ export function privateValue(list: PrivateInv[], rates: Rates) {
   return sumPrivate(list.filter((i) => !i.closedAt), rates, () => true);
 }
 
-export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number }[] };
+export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number; date?: string | null }[] };
 
 /** Non coté à une date : placements ouverts à cette date, dernière valorisation ≤ date (sinon montant investi). */
 export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
@@ -113,11 +113,9 @@ export function liquidBalanceOfMonth(balances: BalanceLike[], year: number, mont
   return b ? (b.endBalance as number) : null;
 }
 
+/** Capital restant dû à `asOf` : seuls les remboursements anticipés datés au plus tard à `asOf` sont déduits. */
 export function debtRemaining(debts: DebtLike[], asOf: Date = new Date()) {
-  return debts.reduce((s, d) => {
-    const prepaid = (d.prepayments ?? []).reduce((p, x) => p + x.amount, 0);
-    return s + computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid, asOf).remainingBalance;
-  }, 0);
+  return debts.reduce((s, d) => s + loanStateAt(d, asOf).remainingBalance, 0);
 }
 
 export type BalanceLike = { year: number; month: number; endBalance: number | null };

@@ -35,10 +35,12 @@ export type AppTaxData = {
   pensionSavingsFromInvestments: number | null;   // versements épargne-pension de l'année (personne 1)
   dividends: { gross: number; withheld: number; recoverable: number | null; reason?: string } | null;
   regulatedInterest: { holder: string; gross: number; exempt: number; taxable: number; withheld: number }[];
+  // épargne réglementée saisie mais paramètre de l'année absent (non répartie par personne)
+  regulatedInterestMissing?: { gross: number; withheld: number; reason?: string } | null;
   otherInterest: { gross: number; withheld: number } | null;
   tob: { paid: number } | null;
   reynders: number | null;
-  cgt: { estimatedTax: number | null; withheld: number; net: number; exemption: number | null; unusedExemption: number | null; ratePct: number | null; reason?: string } | null;
+  cgt: { estimatedTax: number | null; withheld: number; net: number; exemption: number | null; unusedExemption: number | null; ratePct: number | null; reason?: string; incomplete?: string[] } | null;
   unrealizedGain: number | null;                  // plus-value latente approximative (valeur − prix d'acquisition)
   securitiesAccountValue: number | null;          // approximation de la valeur moyenne (taxe sur comptes-titres)
   employerEquity: { recognized: number; estimated: number; payrollWithheld: number } | null;
@@ -395,7 +397,7 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
       const sv = region ? P.get(`${region.toLowerCase()}.servicevouchers.rate`, region) : { v: null, p: null };
       const v = sv.v != null ? d.serviceVouchers! * sv.v / 100 : null;
       total += red(i, `sv${i}`, "Titres-services", v, ps(sv), "Montant × taux régional", [{ label: "Achats", value: d.serviceVouchers, source: "Profil fiscal" }], "Profil fiscal");
-      if (v == null) warnings.push({ text: "Titres-services : réduction régionale non paramétrée pour 2026, non estimée.", step: "deductions" });
+      if (v == null) warnings.push({ text: `Titres-services : réduction régionale non paramétrée pour ${incomeYear}, non estimée.`, step: "deductions" });
     }
     // Actions de l'employeur avec avantage fiscal (montant saisi)
     if ((d.employerSharesReduction ?? 0) > 0) total += red(i, `empred${i}`, "Réduction pour acquisition d'actions de l'employeur", d.employerSharesReduction, [], "Montant saisi (vérifiez sur votre fiche)", [], "Profil fiscal", "saisi");
@@ -409,12 +411,20 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
     if (m.regionalBenefitClaimed != null) {
       pr[0].reductions = Math.min(pr[0].reductions + m.regionalBenefitClaimed, pr[0].basicTax);
       lines.push({ id: `wb${k}`, section: "deductions", label: `Avantage fiscal habitation propre — ${m.label || "prêt"}`, amount: r2(-m.regionalBenefitClaimed), status: "saisi", treatment: "Réduction régionale", source: "Profil fiscal (déclaration précédente)", rule: "Montant saisi.", inputs: [], params: [] });
-    } else if (m.contractYear != null && m.contractYear < 2020 && profile.region === "VL") {
-      const wb = P.get("vl.woonbonus.amount", "VL");
-      lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: "Réduction régionale (prêt conclu avant 2020)", source: "—", rule: "Régime du prêt applicable, montant non paramétré : saisissez l'avantage de votre dernière déclaration.", inputs: [{ label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" }], params: ps(wb) });
-      warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » antérieur à 2020 : un bonus logement flamand peut s'appliquer, non estimé.`, step: "immobilier" });
-    } else if (m.contractYear != null && m.contractYear >= 2020 && profile.region === "VL") {
-      lines.push({ id: `wb${k}`, section: "deductions", label: `Prêt habitation propre — ${m.label || "prêt"}`, amount: 0, status: "calcule", treatment: "Pas d'avantage régional", source: "Profil fiscal", rule: "En Flandre, le bonus logement n'existe plus pour les prêts conclus à partir du 01/01/2020.", inputs: [{ label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" }], params: [] });
+    } else if (m.contractYear != null && profile.region === "VL") {
+      // date de fin du bonus logement flamand : paramètre (vlaanderen.be), jamais codée en dur
+      const end = P.get("vl.woonbonus.end_year", "VL");
+      const yr: TraceInput = { label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" };
+      if (end.v == null) {
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: "Réduction régionale", source: "—", rule: "Fin du bonus logement flamand non paramétrée pour cette année : régime du prêt non déterminé.", inputs: [yr], params: ps(end) });
+        warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » : régime du bonus logement flamand non paramétré pour ${incomeYear}, non estimé.`, step: "immobilier" });
+      } else if (m.contractYear < end.v) {
+        const wb = P.get("vl.woonbonus.amount", "VL");
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: `Réduction régionale (prêt conclu avant ${end.v})`, source: "—", rule: "Régime du prêt applicable, montant non paramétré : saisissez l'avantage de votre dernière déclaration.", inputs: [yr], params: ps(wb, end) });
+        warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » antérieur à ${end.v} : un bonus logement flamand peut s'appliquer, non estimé.`, step: "immobilier" });
+      } else {
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Prêt habitation propre — ${m.label || "prêt"}`, amount: 0, status: statusOf(ps(end), "calcule"), treatment: "Pas d'avantage régional", source: "Profil fiscal", rule: `En Flandre, le bonus logement n'existe plus pour les prêts conclus à partir du 01/01/${end.v}.`, inputs: [yr], params: ps(end) });
+      }
     }
   });
 
@@ -478,9 +488,11 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
   addB("ssc", "Cotisations sociales", sscTot, "calcule");
   const csss = sum(profile.persons.map((p, i) => (p.employee?.csssWithheld ?? 0) * pr[i].factor));
   if (csss > 0) { addB("csss", "Cotisation spéciale sécu", csss, "saisi"); lines.push({ id: "csss", section: "autres", label: "Cotisation spéciale de sécurité sociale", amount: r2(csss), status: "saisi", treatment: "Retenue sur salaire ; régularisation finale non estimée", source: "Profil fiscal", rule: "Montant retenu (projeté si partiel). Le barème définitif sur le revenu du ménage n'est pas paramétré.", inputs: [], params: [] }); }
-  const movable = (app.dividends ? app.dividends.withheld - (app.dividends.recoverable ?? 0) : 0) + sum(app.regulatedInterest.map((x) => x.withheld)) + (app.otherInterest?.withheld ?? 0);
+  const regMissing = app.regulatedInterestMissing ?? null;
+  const movable = (app.dividends ? app.dividends.withheld - (app.dividends.recoverable ?? 0) : 0) + sum(app.regulatedInterest.map((x) => x.withheld)) + (regMissing?.withheld ?? 0) + (app.otherInterest?.withheld ?? 0);
   if (app.dividends) lines.push({ id: "divwht", section: "placements", label: "Précompte mobilier sur dividendes", amount: r2(app.dividends.withheld), status: "repris", treatment: "Impôt libératoire retenu à la source", source: "Repris de Placements (dividendes)", rule: "Somme des précomptes saisis (belges et étrangers convertis)", inputs: [{ label: "Dividendes bruts", value: r2(app.dividends.gross), source: "Placements" }], params: [] });
   app.regulatedInterest.forEach((h, k) => lines.push({ id: `regint${k}`, section: "placements", label: `Épargne réglementée — ${h.holder}`, amount: r2(h.withheld), status: "repris", treatment: `Exonéré jusqu'à ${r2(h.exempt)} € ; précompte au-delà`, source: "Repris de Fiscalité (intérêts)", rule: "Exonération par personne", inputs: [{ label: "Intérêts bruts", value: r2(h.gross), source: "Saisie intérêts" }], params: ps(P.get("savings.regulated_exemption"), P.get("savings.regulated_wht_rate")) }));
+  if (regMissing) lines.push({ id: "regint_missing", section: "placements", label: "Épargne réglementée", amount: null, status: "manquant", treatment: "Exonération par personne non calculée : paramètre de l'année absent", source: "Repris de Fiscalité (intérêts)", rule: "Précompte retenu repris ; exonération et précompte attendu non estimés.", inputs: [{ label: "Intérêts bruts", value: r2(regMissing.gross), source: "Saisie intérêts" }, { label: "Précompte retenu", value: r2(regMissing.withheld), source: "Saisie intérêts" }], params: ps(P.get("savings.regulated_exemption"), P.get("savings.regulated_wht_rate")), note: regMissing.reason });
   if (app.otherInterest) lines.push({ id: "othint", section: "placements", label: "Autres intérêts (précompte)", amount: r2(app.otherInterest.withheld), status: "repris", treatment: "Précompte libératoire", source: "Repris de Fiscalité (intérêts)", rule: "Montant retenu", inputs: [{ label: "Bruts", value: r2(app.otherInterest.gross), source: "Saisie intérêts" }], params: [] });
   addB("movable", "Précompte mobilier", movable, "repris");
   // Précompte immobilier
@@ -511,7 +523,7 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
   addB("tob", "Taxe sur les opérations de bourse", app.tob?.paid, "repris");
   if (app.reynders) { lines.push({ id: "reynders", section: "placements", label: "Taxe Reynders (fonds obligataires)", amount: r2(app.reynders), status: "repris", treatment: "Précompte à la vente", source: "Repris de Placements", rule: "Somme des montants saisis", inputs: [], params: [] }); addB("reynders", "Taxe Reynders", app.reynders, "repris"); }
   if (app.cgt) {
-    lines.push({ id: "cgt", section: "placements", label: "Taxe sur les plus-values", amount: app.cgt.estimatedTax == null ? null : r2(app.cgt.estimatedTax), status: app.cgt.estimatedTax == null ? "manquant" : "estime", treatment: "Imposition distincte des plus-values réalisées", source: "Repris de Placements (calcul par lot)", rule: "(plus-values nettes − exonération) × taux", inputs: [{ label: "Plus-values nettes réalisées", value: r2(app.cgt.net), source: "Placements" }, { label: "Exonération", value: app.cgt.exemption, source: "Paramètre" }], params: ps(P.get("cgt.rate"), P.get("cgt.exemption")), note: app.cgt.reason });
+    lines.push({ id: "cgt", section: "placements", label: "Taxe sur les plus-values", amount: app.cgt.estimatedTax == null ? null : r2(app.cgt.estimatedTax), status: app.cgt.estimatedTax == null ? "manquant" : app.cgt.incomplete?.length ? "a_verifier" : "estime", treatment: "Imposition distincte des plus-values réalisées", source: "Repris de Placements (calcul par lot)", rule: "(plus-values nettes − exonération) × taux", inputs: [{ label: "Plus-values nettes réalisées", value: r2(app.cgt.net), source: "Placements" }, { label: "Exonération", value: app.cgt.exemption, source: "Paramètre" }], params: ps(P.get("cgt.rate"), P.get("cgt.exemption")), note: [app.cgt.reason, ...(app.cgt.incomplete ?? [])].filter(Boolean).join(" ") || undefined });
     addB("cgt", "Taxe sur les plus-values", app.cgt.estimatedTax, "estime");
   }
   // Taxe sur comptes-titres
@@ -538,12 +550,12 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
 
   const totalBurden = sum(burden.map((b) => b.amount));
   const grossIncome = sum(pr.map((p) => p.gross)) + sum(profile.persons.map((p) => p.selfEmployed?.netProfit)) + sum(pr.map((p) => p.replacement + p.other)) + realEstateTotal
-    + (app.dividends?.gross ?? 0) + sum(app.regulatedInterest.map((x) => x.gross)) + (app.otherInterest?.gross ?? 0) + sum(profile.persons.map((p) => sum([p.employee?.arrears, p.employee?.severance])));
+    + (app.dividends?.gross ?? 0) + sum(app.regulatedInterest.map((x) => x.gross)) + (regMissing?.gross ?? 0) + (app.otherInterest?.gross ?? 0) + sum(profile.persons.map((p) => sum([p.employee?.arrears, p.employee?.severance])));
   const indirect = burden.find((b) => b.key === "indirect")?.amount ?? 0;
 
   // Déjà payé : montants réellement retenus (non projetés)
   const alreadyPaid = sum(profile.persons.map((p) => sum([p.employee?.withholding, p.employee?.socialContrib, p.employee?.csssWithheld, p.replacement?.withholding, p.selfEmployed?.prepayments, p.selfEmployed?.socialContrib])))
-    + (profile.prepayments ?? 0) + (app.dividends?.withheld ?? 0) + sum(app.regulatedInterest.map((x) => x.withheld)) + (app.otherInterest?.withheld ?? 0) + (app.tob?.paid ?? 0) + (app.reynders ?? 0) + (app.cgt?.withheld ?? 0)
+    + (profile.prepayments ?? 0) + (app.dividends?.withheld ?? 0) + sum(app.regulatedInterest.map((x) => x.withheld)) + (regMissing?.withheld ?? 0) + (app.otherInterest?.withheld ?? 0) + (app.tob?.paid ?? 0) + (app.reynders ?? 0) + (app.cgt?.withheld ?? 0)
     + sum(profile.properties.map((p) => p.propertyTaxReal)) + veh + sum(profile.otherLevies.map((o) => o.amount));
   const stillDue = Math.max(totalBurden - indirect - alreadyPaid, 0);
 
@@ -590,7 +602,11 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
   }
 
   const used = Array.from(P.used.values());
-  const complete = scaleOk && base.v != null && muni != null && !lines.some((l) => l.amount == null && (l.section === "revenus" || l.section === "calcul"));
+  // incomplet : un revenu ou un calcul manquant, une réduction ou une ligne de placements non estimée
+  // faute de paramètre, ou des ventes laissées hors du calcul des plus-values
+  const complete = scaleOk && base.v != null && muni != null
+    && !lines.some((l) => l.amount == null && (l.section === "revenus" || l.section === "calcul" || ((l.section === "deductions" || l.section === "placements") && l.status === "manquant")))
+    && !(app.cgt?.incomplete?.length);
   const dl = P.get("ipp.assessment_deadline_mmdd");
   const assessmentBy = dl.v != null ? `${String(Math.round(dl.v) % 100).padStart(2, "0")}/${String(Math.floor(dl.v / 100)).padStart(2, "0")}/${incomeYear + 2}` : null;
 

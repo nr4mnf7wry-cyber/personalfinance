@@ -1,6 +1,7 @@
 import { Group } from "@/lib/budget/categories";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
-import { rateOf } from "@/lib/fx/rates";
+import { eurAmountOf } from "@/lib/fx/historical";
+import { rateOf, type Rates } from "@/lib/fx/rates";
 
 export type Entry = {
   year: number;
@@ -31,7 +32,19 @@ export type MonthTotals = {
 };
 
 export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null };
-export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number };
+export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number; fxRateToEur?: number | null };
+
+/**
+ * Sortie réelle du compte pour une transaction, en EUR (contrôle mensuel de la saisie) :
+ * achat = montant + frais + taxes ; vente = −(montant − frais − taxes retenues). Taux du jour de
+ * l'opération (fxRateToEur) s'il est connu, sinon taux du jour ; devise sans taux : 0 (exclue, comme rateOf).
+ */
+export function investmentCashFlowEur(t: { type: string; amount: number; currency?: string | null; fxRateToEur?: number | null; fees?: number | null; tob?: number | null; otherTaxes?: number | null; reyndersTax?: number | null; cgtWithheld?: number | null }, rates: Rates): number {
+  const cash = t.type === "vente"
+    ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0))
+    : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
+  return eurAmountOf({ amount: cash, currency: t.currency, fxRateToEur: t.fxRateToEur }, rates).value ?? 0;
+}
 
 export function monthKey(year: number, month: number) {
   return `${year}-${String(month).padStart(2, "0")}`;
@@ -88,7 +101,8 @@ export function computeMonthTotals(
     }
     if (tx.type !== "vente" && acq === "dividend_reinvest") continue;
     const signed = tx.type === "vente" ? -tx.amount : tx.amount;
-    investedByMonth.set(key, (investedByMonth.get(key) ?? 0) + signed * rateOf(rates, tx.currency));
+    // taux du jour de l'opération s'il a été enregistré : l'épargne d'un mois passé ne bouge plus avec le change
+    investedByMonth.set(key, (investedByMonth.get(key) ?? 0) + (eurAmountOf({ amount: signed, currency: tx.currency, fxRateToEur: tx.fxRateToEur }, rates).value ?? 0));
   }
   // S'assurer qu'un mois avec seulement des transactions (mais aucune ligne de saisie)
   // existe bien dans le résultat, sinon son épargne investie serait invisible
