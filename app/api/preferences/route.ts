@@ -29,6 +29,12 @@ const schema = z.object({
   categoryCleanupDismissed: z.boolean().optional(),
   dismissedProjectSuggestions: z.array(z.string().max(120)).max(100).optional(),
   goalAllocationMode: z.enum(["priority", "fixed"]).optional(),
+  // Hypothèses du Plan (un seul jeu : objectifs, projection, vue d'ensemble) — paramètres de modèle, modifiables
+  assumptions: z.object({
+    assets: z.record(z.enum(["equity", "bond", "cash", "real_estate"]), z.object({ expectedReturnPct: z.number().min(-20).max(30), volatilityPct: z.number().min(0).max(80) })).optional(),
+    inflationPct: z.number().min(-5).max(20).optional(), salaryGrowthPct: z.number().min(-10).max(20).optional(),
+    savingsCapacity: z.number().min(-1e7).max(1e7).nullable().optional(), allocationMode: z.enum(["priority", "fixed"]).optional(), updatedAt: z.string().max(40).optional(),
+  }).optional(),
   monthEndReflection: z.boolean().optional(),
   excludeLockedSavings: z.boolean().optional(),
 }).strict();

@@ -3,17 +3,18 @@ import { msg } from "@/lib/i18n/common";
 export type Tab = { href: string; label: string };
 export type Section = { href: string; label: string; tabs?: Tab[]; base?: string; short?: string }; // base : préfixe d'URL de la section si différent de href ; short : libellé mobile
 
-// Architecture : 5 sections + la Saisie (une action, à part).
-//  Vue d'ensemble — où j'en suis ?   Flux — où va l'argent ce mois-ci ? (calendrier, analyse)
-//  Patrimoine — qu'est-ce que je possède ?   Projets & objectifs — pour quoi je mets de côté ?
-//  Projeter — et dans 10 ans ? (simulateur, fiscalité)
+// Architecture : 3 sections + la Saisie (une action, à part).
+//  Vue d'ensemble — où j'en suis ?
+//  Plan — ce mois (planificateur), objectifs, projection : un modèle et un jeu d'hypothèses communs
+//  Patrimoine — ce que je possède, mes dettes et ma fiscalité
 export const SECTIONS: Section[] = [
   { href: "/dashboard", label: msg("common.dashboardGeneral.vue_d_ensemble") },
   {
-    href: "/budget", label: "Flux",
+    href: "/plan", label: "Plan",
     tabs: [
-      { href: "/budget", label: "Calendrier" },
-      { href: "/budget/analyse", label: msg("common.analyseClient.analyse") },
+      { href: "/plan", label: "Ce mois" },
+      { href: "/plan/objectifs", label: "Objectifs" },
+      { href: "/plan/projection", label: "Projection" },
     ],
   },
   {
@@ -22,14 +23,7 @@ export const SECTIONS: Section[] = [
       { href: "/patrimoine", label: msg("common.taxSheet.synthese") },
       { href: "/patrimoine/investissements", label: msg("common.adminDashboard.investissements") },
       { href: "/patrimoine/dettes", label: msg("common.debtsClient.dettes") },
-    ],
-  },
-  { href: "/objectifs", label: "Projets & objectifs", short: "Objectifs" },
-  {
-    href: "/projeter/simulateur", base: "/projeter", label: msg("common.navigation.projeter"),
-    tabs: [
-      { href: "/projeter/simulateur", label: msg("common.projeter_simulateur.simulateur") },
-      { href: "/projeter/fiscalite", label: msg("common.taxYearView.fiscalite") },
+      { href: "/patrimoine/fiscalite", label: msg("common.taxYearView.fiscalite") },
     ],
   },
 ];
@@ -44,6 +38,7 @@ export const SETTINGS: Section = {
     { href: "/parametres/categories", label: msg("common.nav.categories") },
     { href: "/parametres/charges-fixes", label: "Charges fixes" },
     { href: "/parametres/foyer", label: "Ménage" },
+    { href: "/parametres/profil-fiscal", label: "Profil fiscal" },
     { href: "/parametres/fiscalite", label: msg("common.nav.parametres_fiscaux") },
     { href: "/parametres/export", label: msg("common.nav.export") },
   ],

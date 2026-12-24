@@ -28,7 +28,7 @@ export function FeasBadge({ f }: { f: Feasibility }) {
 export function Progress({ pct, label }: { pct: number | null; label: string }) {
   return (
     <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct == null ? undefined : Math.round(pct * 100)} className="h-1.5 rounded bg-line overflow-hidden">
-      {pct != null && <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${Math.round(pct * 100)}%` }} />}
+      {pct != null && <div className="h-full w-full origin-left bg-accent transition-transform duration-500" style={{ transform: `scaleX(${Math.min(1, Math.max(0, pct))})` }} />}
     </div>
   );
 }

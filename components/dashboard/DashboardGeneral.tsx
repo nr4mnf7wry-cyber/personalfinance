@@ -103,18 +103,18 @@ export default function DashboardGeneral() {
           <h2 className="text-small text-muted">Reste à dépenser ce mois</h2>
           <p className={`text-2xl font-semibold tabular-nums ${t?.reste != null && t.reste < 0 ? "text-negative" : ""}`}>{t?.reste == null ? "—" : <Amount value={t.reste} digits={0} />}</p>
           <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <>soit <Amount value={t.perDay} digits={0} /> par jour ({t.daysLeft} j)</> : t && t.income == null ? "Revenus du mois non confirmés" : ""}</p>
-          <Link href="/budget" className="text-caption text-accent-strong hover:underline">Ouvrir le calendrier</Link>
+          <Link href="/plan" className="text-caption text-accent-strong hover:underline">Ouvrir le calendrier</Link>
         </section>
 
         <section className="card p-5 space-y-2" aria-label={msg("dashboard.dashboardGeneral.objectif_principal")}>
           <h2 className="text-small text-muted">{msg("dashboard.dashboardGeneral.objectif_principal")}</h2>
           {main ? (
-            <Link href={`/objectifs/${main.goal.id}`} className="block space-y-2 group">
+            <Link href={`/plan/objectifs?objectif=${main.goal.id}`} className="block space-y-2 group">
               <div className="flex items-center justify-between gap-2"><span className="font-medium truncate group-hover:underline">{main.goal.name}</span><FeasBadge f={main.plan.feasibility} /></div>
               <Progress pct={main.plan.pct} label={`Progression de ${main.goal.name}`} />
               <p className="text-small text-muted tabular-nums">{main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />} / {main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />} · {main.plan.pct === 1 ? "atteint" : `vers ${fmtMonth(main.plan.completion)}`}</p>
             </Link>
-          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/objectifs/nouveau" className="underline">Créer un objectif</Link></p>}
+          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/objectifs?nouveau=1" className="underline">Créer un objectif</Link></p>}
         </section>
       </div>
       {!s.balances.some((b: any) => b.endBalance != null) && !prefs.onboardingDismissed && (

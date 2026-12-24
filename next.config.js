@@ -3,8 +3,19 @@ const nextConfig = {
   // Anciennes adresses -> nouvelle organisation des pages
   async redirects() {
     return [
-      { source: "/explorer", destination: "/budget/analyse", permanent: false },
-      { source: "/patrimoine/comptes", destination: "/budget#repartition", permanent: false },
+      { source: "/explorer", destination: "/plan/analyse", permanent: false },
+      { source: "/patrimoine/comptes", destination: "/plan#repartition", permanent: false },
+      // Section « Plan » (Ce mois, Objectifs, Projection) et Fiscalité sous Patrimoine
+      { source: "/budget", destination: "/plan", permanent: false },
+      { source: "/budget/analyse", destination: "/plan/analyse", permanent: false },
+      { source: "/objectifs", destination: "/plan/objectifs", permanent: false },
+      { source: "/objectifs/nouveau", destination: "/plan/objectifs?nouveau=1", permanent: false },
+      { source: "/plan/objectifs/nouveau", destination: "/plan/objectifs?nouveau=1", permanent: false },
+      { source: "/plan/objectifs/:id", destination: "/plan/objectifs?objectif=:id", permanent: false },
+      { source: "/objectifs/:id", destination: "/plan/objectifs?objectif=:id", permanent: false },
+      { source: "/projeter", destination: "/plan/projection", permanent: false },
+      { source: "/projeter/simulateur", destination: "/plan/projection", permanent: false },
+      { source: "/projeter/fiscalite", destination: "/patrimoine/fiscalite", permanent: false },
       // Pages retirées (simplification) : leurs anciennes adresses mènent à l'endroit où l'information vit désormais
       { source: "/dashboard/signaux", destination: "/dashboard", permanent: false },
       { source: "/dashboard/revues", destination: "/dashboard", permanent: false },

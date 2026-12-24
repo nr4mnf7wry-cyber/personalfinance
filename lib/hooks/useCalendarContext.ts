@@ -5,7 +5,9 @@ import type { Cat, SheetGoal } from "@/components/calendar/EntrySheet";
 import { getJson } from "@/lib/api";
 import { plannedAllocations } from "@/lib/flux/flow";
 
-type Goal = { id: string; name: string; type: string; status: string; archived: boolean; monthlyPlanned: number | null; fundingSource: string | null; lines: { id: string; name: string }[] };
+export type CtxGoal = { id: string; name: string; type: string; status: string; archived: boolean; monthlyPlanned: number | null; fundingSource: string | null; lines: { id: string; name: string }[];
+  contributionDay?: number | null; contributionOverrides?: Record<string, { day?: number; unscheduled?: boolean }> | null };
+type Goal = CtxGoal;
 
 export function useCalendarContext() {
   const [cats, setCats] = useState<Cat[]>([]); const [goals, setGoals] = useState<Goal[] | null>(null); const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
@@ -21,5 +23,5 @@ export function useCalendarContext() {
     return all.length ? Math.round(all.reduce((a, g) => a + (g.monthlyPlanned ?? 0), 0) * 100) / 100 : null;
   }, [goals]);
   const activeGoals = useMemo(() => plannedAllocations((goals ?? []).map((g) => ({ ...g, monthlyPlanned: g.monthlyPlanned }))), [goals]);
-  return { cats, goals: goals ?? [], projects, accounts, plannedSavings, activeGoals, ready: goals != null };
+  return { cats, goals: goals ?? [], setGoals, projects, accounts, plannedSavings, activeGoals, ready: goals != null };
 }

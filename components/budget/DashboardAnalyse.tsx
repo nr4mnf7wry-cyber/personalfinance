@@ -317,7 +317,7 @@ export default function DashboardAnalyse() {
                 <XAxis dataKey="label" tick={AXIS_TICK} />
                 <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
                 <Tooltip content={<MoneyTooltip />} />
-                <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
               </LineChart>
             </LazyChart>
           </div>
@@ -338,7 +338,7 @@ export default function DashboardAnalyse() {
                   <XAxis dataKey="label" tick={AXIS_TICK} />
                   <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
                   <Tooltip content={<MoneyTooltip />} />
-                  <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
+                  <Line isAnimationActive={false} type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
               </LazyChart>
             </div>
@@ -372,7 +372,7 @@ export default function DashboardAnalyse() {
                   <XAxis dataKey="label" tick={AXIS_TICK} />
                   <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
                   <Tooltip content={<MoneyTooltip />} />
-                  <Line type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
+                  <Line isAnimationActive={false} type="linear" dataKey="montant" stroke={GOLD} strokeWidth={2} dot={false} />
                 </LineChart>
               </LazyChart>
             </div>
@@ -426,8 +426,8 @@ export default function DashboardAnalyse() {
                       <YAxis type="category" dataKey="label" tick={AXIS_TICK} width={130} />
                       <Tooltip content={<MoneyTooltip />} cursor={{ fill: CURSOR_FILL }} />
                       <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="previous" name={`${selYear - 1}`} fill={VIZ[3]} radius={[0, 3, 3, 0]} />
-                      <Bar dataKey="current" name={`${selYear}`} fill={VIZ[1]} radius={[0, 3, 3, 0]} />
+                      <Bar isAnimationActive={false} dataKey="previous" name={`${selYear - 1}`} fill={VIZ[3]} radius={[0, 3, 3, 0]} />
+                      <Bar isAnimationActive={false} dataKey="current" name={`${selYear}`} fill={VIZ[1]} radius={[0, 3, 3, 0]} />
                     </BarChart>
                   </LazyChart>
                 </ChartFrame>
@@ -462,8 +462,8 @@ export default function DashboardAnalyse() {
                     <YAxis tick={AXIS_TICK} tickFormatter={(v: number) => `${num(v, 0)} %`} width={48} />
                     <Tooltip content={<MoneyTooltip pctKeys={["rate", "ma3"]} />} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Line type="linear" dataKey="rate" stroke={VIZ[3]} dot={{ r: 2 }} name="Taux mensuel" />
-                    <Line type="linear" dataKey="ma3" stroke={VIZ[1]} strokeWidth={2} dot={false} name="Moyenne mobile 3 mois" />
+                    <Line isAnimationActive={false} type="linear" dataKey="rate" stroke={VIZ[3]} dot={{ r: 2 }} name="Taux mensuel" />
+                    <Line isAnimationActive={false} type="linear" dataKey="ma3" stroke={VIZ[1]} strokeWidth={2} dot={false} name="Moyenne mobile 3 mois" />
                   </LineChart>
                 </LazyChart>
               </ChartFrame>
@@ -482,8 +482,8 @@ export default function DashboardAnalyse() {
                     <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
                     <Tooltip content={<MoneyTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Line type="linear" dataKey={`${selYear}`} stroke={VIZ[0]} strokeWidth={2} dot={false} />
-                    <Line type="linear" dataKey={`${selYear - 1}`} stroke={VIZ[3]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+                    <Line isAnimationActive={false} type="linear" dataKey={`${selYear}`} stroke={VIZ[0]} strokeWidth={2} dot={false} />
+                    <Line isAnimationActive={false} type="linear" dataKey={`${selYear - 1}`} stroke={VIZ[3]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
                   </LineChart>
                 </LazyChart>
               </ChartFrame>

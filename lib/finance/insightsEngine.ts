@@ -60,7 +60,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       const over = (r.actual / r.budget - 1) * 100;
       if (over > t) out.push({ ruleKey: "budget_overrun", subjectKey: `${ym}:${r.name}`, severity: over > 2 * t ? "action" : "attention",
         title: `${displayCategory(r.name)} : limite indicative dépassée de ${num(over, 0)} %`,
-        explanation: `Dépensé ${eur(r.actual)} pour une limite indicative de ${eur(r.budget)} ce mois-ci (seuil d'alerte : +${t} %).`, href: "/budget", linkLabel: "Voir le flux" });
+        explanation: `Dépensé ${eur(r.actual)} pour une limite indicative de ${eur(r.budget)} ce mois-ci (seuil d'alerte : +${t} %).`, href: "/plan", linkLabel: "Voir le flux" });
     }
   }
 
@@ -70,14 +70,14 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       const months = g.current! / ctx.avgFixed;
       if (months < n) out.push({ ruleKey: "reserve_low", subjectKey: `${ym}:${g.id}`, severity: months < n / 2 ? "action" : "attention",
         title: `${g.name} : passé sous ${n} mois de charges`,
-        explanation: `${eur(g.current!)} couvrent ${num(months, 1)} mois de charges fixes moyennes (${eur(ctx.avgFixed)} par mois, 3 à 6 derniers mois saisis).`, href: `/objectifs/${g.id}`, linkLabel: "Voir l'objectif" });
+        explanation: `${eur(g.current!)} couvrent ${num(months, 1)} mois de charges fixes moyennes (${eur(ctx.avgFixed)} par mois, 3 à 6 derniers mois saisis).`, href: `/plan/objectifs?objectif=${g.id}`, linkLabel: "Voir l'objectif" });
     }
   }
   if (cfg("goal_plan_risk").enabled) {
     for (const g of (ctx.goals ?? []).filter((x) => x.feasibility === "at_risk" || x.feasibility === "not_feasible")) {
       out.push({ ruleKey: "goal_plan_risk", subjectKey: `${ym}:${g.id}`, severity: g.feasibility === "not_feasible" ? "action" : "attention",
         title: `${g.name} : ${g.feasibility === "not_feasible" ? "hors de portée au rythme actuel" : "en retard sur le plan"}`,
-        explanation: `Versement requis ${g.required != null ? eur(g.required) : "—"} par mois, prévu ${g.planned != null ? eur(g.planned) : "—"}.`, href: `/objectifs/${g.id}`, linkLabel: "Voir les options" });
+        explanation: `Versement requis ${g.required != null ? eur(g.required) : "—"} par mois, prévu ${g.planned != null ? eur(g.planned) : "—"}.`, href: `/plan/objectifs?objectif=${g.id}`, linkLabel: "Voir les options" });
     }
   }
 
@@ -89,7 +89,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       out.push({ ruleKey: "savings_rate_low", subjectKey: `${last.year}-${last.month}`, severity: "attention",
         title: `Taux d'épargne sous ${t} % depuis ${n} mois`,
         explanation: `Taux d'épargne : ${known.map((m) => `${MONTHS[m.month - 1]} ${num((m.savingsRate as number), 1)} %`).join(", ")} (épargne = variation des soldes + investi net, ÷ revenus).`,
-        href: "/budget/analyse", linkLabel: "Analyser" });
+        href: "/plan/analyse", linkLabel: "Analyser" });
     }
   }
 
@@ -130,7 +130,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
     const t = cfg("goal_off_track").threshold ?? 50;
     for (const g of ctx.simulatedGoals) if (g.probability * 100 < t) out.push({ ruleKey: "goal_off_track", subjectKey: `${g.name}:${g.at.slice(0, 10)}`, severity: "attention",
       title: `« ${g.name} » : ${Math.round(g.probability * 100)} % de chances`,
-      explanation: `Selon la simulation du ${formatDate(g.at)} (seuil : ${t} %). Relancez-la après tout changement d'épargne.`, href: "/projeter/simulateur?mode=probabiliste", linkLabel: "Simuler" });
+      explanation: `Selon la simulation du ${formatDate(g.at)} (seuil : ${t} %). Relancez-la après tout changement d'épargne.`, href: "/plan/projection?mode=probabiliste", linkLabel: "Simuler" });
   }
 
   // Actions de l'employeur — aucun montant dans les textes (quantités et pourcentages seulement)

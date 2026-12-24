@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import CalendarView from "@/components/calendar/CalendarView";
+import Planner from "@/components/planner/Planner";
 import SalaryInline from "@/components/tax/SalaryInline";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -12,9 +12,9 @@ import PageHeader from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { MONTH_LABELS } from "@/lib/budget/categories";
-import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
 import { usePeriod } from "@/lib/hooks/usePeriod";
+import { usePlanner } from "@/lib/hooks/usePlanner";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { expectedAccountBalances, missingBalances } from "@/lib/savings/balances";
@@ -24,22 +24,24 @@ import { salaryPersonOf } from "@/lib/tax/salary";
 const InputClient = dynamic(() => import("@/components/budget/InputClient"), { ssr: false });
 
 export default function SaisieClient() {
+  // Vue principale : le planificateur (Calendrier | Liste). « Totaux du mois » (saisie mensuelle par catégorie) reste accessible par le menu.
   const [vue, setVue] = useState<"calendrier" | "totaux">("calendrier");
   useEffect(() => { if (new URLSearchParams(window.location.search).get("vue") === "totaux") setVue("totaux"); }, []);
   const choose = (v: "calendrier" | "totaux") => { setVue(v); const u = new URL(window.location.href); if (v === "totaux") u.searchParams.set("vue", v); else u.searchParams.delete("vue"); window.history.replaceState(window.history.state, "", u.toString()); };
-  const Toggle = (
-    <div className="flex rounded-lg border border-line p-0.5 text-small" role="radiogroup" aria-label="Mode de saisie">
-      {(["calendrier", "totaux"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={vue === v} onClick={() => choose(v)} className={`px-3 py-1 rounded-md ${vue === v ? "bg-ink text-surface" : "text-muted"}`}>{v === "calendrier" ? "Calendrier" : "Totaux du mois"}</button>)}
+  if (vue === "totaux") return (
+    <div className="space-y-4">
+      <PageHeader title="Totaux du mois" subtitle="Saisie d'un total par catégorie (sans date)"><Button onClick={() => choose("calendrier")}>← Planificateur</Button></PageHeader>
+      <InputClient />
     </div>
   );
-  if (vue === "totaux") return <div className="space-y-4"><div className="flex justify-end">{Toggle}</div><InputClient /></div>;
-  return <SaisieCalendar toggle={Toggle} />;
+  return <SaisieCalendar onTotals={() => choose("totaux")} />;
 }
 
-function SaisieCalendar({ toggle }: { toggle: React.ReactNode }) {
+function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   const { year, month, setPeriod } = usePeriod();
-  const ctx = useCalendarContext();
-  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings });
+  const toast = useToast();
+  const c = usePlanner(year, month, toast);
+  const ctx = c.ctx;
   const salary = useSalaryLedger(year);
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
@@ -47,9 +49,9 @@ function SaisieCalendar({ toggle }: { toggle: React.ReactNode }) {
   useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters", []).then(setParams).catch(() => {}); }, []);
   return (
     <div className="space-y-6">
-      <PageHeader title="Saisie" subtitle={`${MONTH_LABELS[month - 1]} ${year}`} menu={[{ label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]}>{toggle}</PageHeader>
+      <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
       <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
-      <CalendarView mode="entry" year={year} month={month} onMonth={setPeriod} c={c} cats={ctx.cats} projects={ctx.projects} accounts={ctx.accounts}
+      <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod}
         renderExtra={(cat, amount, date) => cat && cat.group === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, cat.name) != null ? (
           <SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={Number(date.slice(0, 4))} month={Number(date.slice(5, 7))}
             person={salaryPersonOf(salary.ledger, cat.name)!} net={amount} params={params} label={cat.name} />) : null} />

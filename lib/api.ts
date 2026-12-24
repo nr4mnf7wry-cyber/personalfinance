@@ -26,18 +26,39 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
     return orig(input, init);
   };
 }
-export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
+// Cache des réponses GET (« stale-while-revalidate ») : une donnée déjà chargée est rendue tout de suite à la
+// page suivante, sans requête. Clé = adresse + version des données : toute écriture invalide le cache.
+// Au-delà de 60 s, la copie est encore servie et une relecture part en arrière-plan (données du foyer, cours…).
+const responses = new Map<string, { v: number; at: number; r: { ok: boolean; status: number; body: unknown } }>();
+const FRESH = 60_000, MAX_AGE = 10 * 60_000;
+function load(url: string) {
   let p = pendingGets.get(url);
   if (!p) {
+    const v = dataVersion;
     p = fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+    p.then((r) => { if (r.ok) responses.set(url, { v, at: Date.now(), r }); }).catch(() => {});
     pendingGets.set(url, p);
     p.finally(() => pendingGets.delete(url)).catch(() => {});
   }
-  const r = await p;
+  return p;
+}
+/** Copie en cache d'une réponse (lecture synchrone, pour afficher sans attendre) ; undefined si absente ou périmée. */
+export function peekJson<T = any>(url: string): T | undefined {
+  const c = responses.get(url);
+  return c && c.v === dataVersion && Date.now() - c.at < MAX_AGE && c.r.ok ? (c.r.body as T) : undefined;
+}
+export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
+  const c = responses.get(url);
+  if (c && c.v === dataVersion && Date.now() - c.at < MAX_AGE) {
+    if (Date.now() - c.at > FRESH) load(url);
+    return c.r.body as T;
+  }
+  return finish(await load(url), fallback);
+}
+function finish<T>(r: { ok: boolean; status: number; body: unknown }, fallback?: T): T {
   if (!r.ok) { if (fallback !== undefined) return fallback; throw new Error((r.body as any)?.error ?? `Erreur ${r.status}`); }
   return r.body as T;
 }
-
 /** POST / PUT / PATCH / DELETE avec un corps JSON. Renvoie la réponse brute (statut + message). */
 export function sendJson(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<Response> {
   // une écriture rend obsolètes les lectures partagées de la même ressource

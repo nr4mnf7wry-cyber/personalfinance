@@ -1,23 +1,24 @@
 "use client";
-// Assistant en 3 étapes : type → montant et date → financement. Le plan s'affiche dès la 2e étape.
-import { useRouter, useSearchParams } from "next/navigation";
+// Assistant en 3 étapes (dans un tiroir) : type → montant et date → financement et sources. Le plan s'affiche dès la 2e étape.
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { PlanOptions, FeasBadge, FUNDING_LABEL, TypeIcon, TYPE_HINT, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import { PlanOptions, FeasBadge, TypeIcon, TYPE_HINT, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { fieldBase } from "@/components/ui/Field";
-import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { resolveGoal, type GoalRow } from "@/lib/goals/current";
 import { planGoal, type GoalType } from "@/lib/goals/plan";
-import { useGoalsData } from "@/lib/hooks/useGoalsData";
+import type { GoalSource } from "@/lib/goals/sources";
+import type { GoalsData } from "@/lib/hooks/useGoalsData";
 
 const field = `${fieldBase} w-full px-3 py-2 mt-1`;
 type Draft = { type: GoalType; name: string; targetMode: "fixed" | "calculated"; targetAmount: number | null; reserveMonths: number | null; targetDate: string; period: string;
-  fundingSource: string; monthlyPlanned: number | null; priority: number; expectedReturnPct: number | null; linkedCategory: string; debtId: string; lines: { name: string; budget: number | null }[] };
+  fundingSource: string; monthlyPlanned: number | null; priority: number; expectedReturnPct: number | null; linkedCategory: string; debtId: string; lines: { name: string; budget: number | null }[]; sources: GoalSource[]; contributionDay: number | null };
 
 export function draftRow(x: Draft): GoalRow {
   return { id: "draft", name: x.name || "Nouvel objectif", type: x.type, targetMode: x.targetMode, targetAmount: x.targetAmount ?? 0, targetDate: x.targetDate ? `${x.targetDate}-01` : null,
@@ -26,16 +27,22 @@ export function draftRow(x: Draft): GoalRow {
     archived: false, closingSummary: null, closedAt: null, createdAt: "", lines: [], contributions: [] };
 }
 
-export default function GoalWizard() {
-  const q = useSearchParams() ?? new URLSearchParams(); const router = useRouter(); const toast = useToast();
-  const d = useGoalsData();
+export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; onCreated: (id: string) => void; onCancel: () => void }) {
+  const q = useSearchParams() ?? new URLSearchParams(); const toast = useToast();
   const [step, setStep] = useState(q.get("type") ? 1 : 0);
   const [busy, setBusy] = useState(false);
   const [x, setX] = useState<Draft>({ type: (q.get("type") as GoalType) ?? "project", name: q.get("nom") ?? "", targetMode: "fixed", targetAmount: null, reserveMonths: 3, targetDate: "",
-    period: "", fundingSource: "reste-libre", monthlyPlanned: null, priority: 3, expectedReturnPct: 4, linkedCategory: q.get("categorie") ?? "", debtId: "", lines: [] });
+    period: "", fundingSource: "reste-libre", monthlyPlanned: null, priority: 3, expectedReturnPct: null, linkedCategory: q.get("categorie") ?? "", debtId: "", lines: [], sources: [], contributionDay: null });
   const set = (p: Partial<Draft>) => setX((o) => ({ ...o, ...p }));
   const row = useMemo(() => draftRow(x), [x]);
-  const r = useMemo(() => resolveGoal(row, d.sources), [row, d.sources]);
+  const r0 = useMemo(() => resolveGoal(row, d.sources), [row, d.sources]);
+  // Aperçu du montant actuel avec les sources choisies (même répartition que les objectifs existants)
+  const r = useMemo(() => {
+    if (!x.sources.length) return r0;
+    const tot = x.sources.reduce<number | null>((a, s) => { const v = d.sourceValues.get(`${s.kind}:${s.ref ?? ""}`)?.value; return a == null || v == null ? null : a + (d.assumptions.allocationMode === "fixed" ? v * (s.pct ?? 0) / 100 : v); }, 0);
+    const cur = tot == null ? null : r0.input.target != null ? Math.min(tot, r0.input.target) : tot;
+    return { ...r0, input: { ...r0.input, current: cur }, currentSource: "Sources choisies (au plus, avant les objectifs plus prioritaires)" };
+  }, [r0, x.sources, d.sourceValues, d.assumptions.allocationMode]);
   const plan = useMemo(() => planGoal(r.input, d.capacity.value), [r.input, d.capacity.value]);
   if (d.loading) return <PageSkeleton rows={3} />;
   const fixedOK = x.targetMode === "calculated" || (x.targetAmount != null && x.targetAmount > 0);
@@ -47,16 +54,16 @@ export default function GoalWizard() {
       reserveMonths: x.type === "reserve" ? x.reserveMonths : null, targetDate: x.targetDate ? `${x.targetDate}-01` : null, period: x.period || null, priority: x.priority,
       fundingSource: x.fundingSource || null, monthlyPlanned: x.monthlyPlanned, expectedReturnPct: x.type === "wealth" ? x.expectedReturnPct : null,
       linkedCategory: x.type === "project" ? x.linkedCategory || null : null, debtId: x.type === "debt" ? x.debtId || null : null, status: "funding",
-      lines: x.lines.filter((l) => l.name.trim()) };
+      lines: x.lines.filter((l) => l.name.trim()), sources: x.sources.length ? x.sources : null, contributionDay: x.contributionDay };
     const res = await sendJson("/api/goals", "POST", body).catch(() => null);
     setBusy(false);
     if (!res?.ok) { toast(await errorOf(res, "Création impossible"), "error"); return; }
-    const g = await res.json(); toast("Objectif créé", "success"); router.push(`/objectifs/${g.id}`);
+    const g = await res.json(); toast("Objectif créé", "success"); await d.reload(); onCreated(g.id);
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <PageHeader title="Nouvel objectif" subtitle={`Étape ${step + 1} sur 3`} />
+    <div className="space-y-6">
+      <p className="text-small text-muted">Étape {step + 1} sur 3</p>
       <ol className="flex gap-2 text-caption" aria-label="Étapes">
         {["Type", "Montant et date", "Financement"].map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className={`flex-1 border-t-2 pt-1 ${i <= step ? "border-accent text-ink" : "border-line text-muted"}`}>{s}</li>)}
       </ol>
@@ -114,13 +121,14 @@ export default function GoalWizard() {
 
       {step === 2 && (
         <div className="space-y-4">
-          <label className="block text-small"><span className="text-muted">Financé par</span>
-            <select className={field} value={x.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}>{Object.entries(FUNDING_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <SourcesEditor value={x.sources} onChange={(v) => set({ sources: v })} d={d} />
+          <label className="block text-small"><span className="text-muted">Jour du versement mensuel (facultatif — sinon « à planifier » dans Ce mois)</span>
+            <input type="number" min={1} max={31} className={field} value={x.contributionDay ?? ""} onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
           <CurrencyInput label="Versement mensuel prévu" value={x.monthlyPlanned} onChange={(v) => set({ monthlyPlanned: v })} hint={plan.required != null ? "Le versement requis s'affiche dans le plan ci-dessous." : undefined} />
           <label className="block text-small"><span className="text-muted">Priorité (1 = la plus haute)</span>
             <select className={field} value={x.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           {x.type === "wealth" && (
-            <label className="block text-small"><span className="text-muted">Rendement annuel attendu (%) — hypothèse, pas une promesse</span>
+            <label className="block text-small"><span className="text-muted">Rendement propre à cet objectif (%) — vide = celui des Hypothèses</span>
               <input type="number" step={0.5} min={-5} max={15} className={field} value={x.expectedReturnPct ?? ""} onChange={(e) => set({ expectedReturnPct: e.target.value === "" ? null : Number(e.target.value) })} /></label>
           )}
           {x.type === "project" && (
@@ -142,7 +150,7 @@ export default function GoalWizard() {
       )}
 
       <div className="flex justify-between">
-        <Button variant="ghost" onClick={() => (step === 0 ? router.push("/objectifs") : setStep(step - 1))}>{step === 0 ? "Annuler" : "Retour"}</Button>
+        <Button variant="ghost" onClick={() => (step === 0 ? onCancel() : setStep(step - 1))}>{step === 0 ? "Annuler" : "Retour"}</Button>
         {step < 2 ? <Button variant="primary" disabled={step === 1 && (!x.name.trim() || !fixedOK)} onClick={() => setStep(step + 1)}>Continuer</Button>
           : <Button variant="primary" disabled={busy || !x.name.trim()} onClick={create}>{busy ? "Création…" : "Créer l'objectif"}</Button>}
       </div>

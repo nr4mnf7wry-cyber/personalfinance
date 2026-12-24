@@ -42,6 +42,19 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 - `lib/calendar/` : `month.ts` (calcul unique Saisie/Flux, piliers Kakeibo, saisie « 12,5+8 »), `fixedCosts.ts` (occurrences), `consistency.ts` (invariant total = sans date + datées), `schema.ts`.
 - `lib/savings/` : `savings.ts` (stock, flux, effet marché, rapprochement), `balances.ts` (soldes pré-remplis, soldes manquants).
 - `lib/hooks/useCalendarMonth.ts` (cache par mois, préchargement, ajouts optimistes), `useCalendarContext.ts`, `useAlerts.ts` (≤ 2 alertes).
-- `components/calendar/` : `CalendarView` (partagé), `TotalsBar`, `EntrySheet`, `SaisieClient`, `FixedCostsManager`.
+- `components/calendar/` : `EntrySheet`, `SaisieClient`, `FixedCostsManager` (le calendrier partagé est désormais le planificateur, ci-dessous).
 - API : `/api/days` (+ `[id]`), `/api/fixed-costs` (+ `[id]`), `/api/balances` (soldes par compte), `/api/flow` (début et fin de mois).
 - Détails et chiffres : docs/simplification.md.
+
+## Plan, planificateur et performance de navigation (décembre 2026)
+- Navigation : Vue d'ensemble · Plan (Ce mois, Objectifs, Projection) · Patrimoine (Synthèse, Investissements, Dettes, Fiscalité) · + Saisie.
+- `app/(app)/layout.tsx` : cadre persistant (en-tête, navigation, fournisseurs) — les pages ne se remontent plus. `app/(app)/loading.tsx` : squelette.
+- `components/layout/AppShell.tsx` : transition de page sans attente (onglet actif immédiat, squelette après 40 ms, jamais d'attente sur les données), préchargement code + données au survol/focus/toucher (`lib/routeData.ts`).
+- `lib/api.ts` : cache stale-while-revalidate des GET, clé = version des données (toute écriture invalide).
+- Moteur fiscal dans un Web Worker (`lib/tax/tax.worker.ts`, `lib/tax/useTaxCompute.ts`), mémorisé par empreinte des entrées.
+- Planificateur : `components/planner/` (Planner, SummaryBar, parts, dnd), `lib/planner/model.ts` (postes, vue Liste = synthèse), `lib/hooks/usePlanner.ts` (actions optimistes, annulation), API `/api/planned`. Un seul composant pour Saisie et Plan › Ce mois.
+- Hypothèses uniques : `lib/plan/assumptions.ts`, `lib/hooks/useAssumptions.ts` (préférences), `components/plan/AssumptionsPanel.tsx`.
+- Sources des objectifs : `lib/goals/sources.ts` (cascade par priorité ou parts fixes + versements payés après la date de valeur) ; `feasibilityCheck` dans `lib/goals/plan.ts`.
+- Fiscalité : une page (`components/tax/TaxSheet.tsx`) ; profil dans Paramètres › Profil fiscal (`components/tax/TaxProfilePage.tsx`).
+- Budgets de performance en CI : `tests/perf/navigation-budgets.mjs` (job « perf », client de base factice `tests/perf/prisma-stub.js`, données fictives).
+- Migrations additives : `20261224090000_planner`, `20261224100000_plan_goals` (chacune avec rollback.sql). Table `TaxScenario` conservée (archive), interface retirée.

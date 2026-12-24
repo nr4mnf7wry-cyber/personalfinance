@@ -1,16 +1,21 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
-import PageHeader from "@/components/ui/PageHeader";
+import { PendingPath } from "@/components/layout/pendingPath";
+import { PageSkeleton } from "@/components/ui/States";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
+import { preloadRouteData } from "@/lib/routeData";
 
 // Gabarit commun des pages connectées : navigation + zone de contenu (+ en-tête optionnel).
 // Gère aussi le mouvement commun : en-tête condensé au défilement, apparitions des sections,
 // transitions de page (View Transitions API quand elle existe, sinon passage instantané).
-export default function AppShell({ title, subtitle, children }: { title?: string; subtitle?: string; children: React.ReactNode }) {
+const SKELETON_AFTER = 40; // ms : en dessous, la nouvelle page arrive directement (pas de squelette clignotant)
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const path = usePathname();
   const router = useRouter();
@@ -25,31 +30,75 @@ export default function AppShell({ title, subtitle, children }: { title?: string
     io.observe(mark);
     return () => { io.disconnect(); mark.remove(); };
   }, []);
+  // Transition de page. Au clic : l'onglet visé s'allume tout de suite ; si la nouvelle page n'est pas montée
+  // en 50 ms, la zone de contenu montre un squelette. La transition (View Transitions API) ne dure donc jamais plus
+  // que ce délai et n'attend aucune donnée : le contenu arrive ensuite.
+  // Pas de requestAnimationFrame ici : le navigateur ne peint aucune image pendant la capture d'une transition,
+  // l'attendre bloquait l'écran jusqu'au délai maximal (≈ 4 s, voir le diagnostic de navigation).
+  const [target, setTarget] = useState<string | null>(null);
+  const [skeleton, setSkeleton] = useState(false);
+  const settle = useRef<(() => void) | null>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    const viaVT = settle.current != null;
+    settle.current?.(); settle.current = null; setTarget(null); setSkeleton(false);
+    if (first.current) { first.current = false; return; }
+    if (!viaVT && !reducedMotion()) main.current?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+  }, [path]);
+  useEffect(() => {
+    if (!target) return;
+    const t = setTimeout(() => setSkeleton(true), SKELETON_AFTER);
+    const giveUp = setTimeout(() => { setTarget(null); setSkeleton(false); }, 10_000); // navigation annulée
+    return () => { clearTimeout(t); clearTimeout(giveUp); };
+  }, [target]);
   useEffect(() => {
     const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
-    if (!doc.startViewTransition) return;
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element).closest("a");
-      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target || reducedMotion()) return;
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download")) return;
       const url = new URL(a.href, location.href);
-      if (url.origin !== location.origin || url.pathname === location.pathname) return;
+      if (url.origin !== location.origin || url.pathname === location.pathname || url.pathname.startsWith("/api")) return;
+      // Écrans tactiles (mobiles) : pas de capture de transition (trop coûteuse sur un processeur lent) ; l'onglet
+      // s'allume à l'image suivante et le contenu apparaît en fondu (opacité seule). Le lien navigue lui-même.
+      if (!doc.startViewTransition || reducedMotion() || matchMedia("(pointer: coarse)").matches) { flushSync(() => setTarget(url.pathname)); return; }
       e.preventDefault();
       doc.startViewTransition!(() => new Promise<void>((resolve) => {
-        const from = location.pathname; router.push(url.pathname + url.search + url.hash);
-        const t0 = performance.now();
-        const wait = () => (location.pathname !== from || performance.now() - t0 > 250 ? requestAnimationFrame(() => resolve()) : requestAnimationFrame(wait));
-        wait();
+        const t = setTimeout(() => { settle.current = null; flushSync(() => { setTarget(url.pathname); setSkeleton(true); }); resolve(); }, SKELETON_AFTER);
+        settle.current = () => { clearTimeout(t); resolve(); };
+        flushSync(() => setTarget(url.pathname));
+        router.push(url.pathname + url.search + url.hash);
       }));
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [router]);
+  // Préchargement au survol, au focus ou au toucher d'un lien interne (une fois par adresse) : le code et la
+  // structure de la page suivante sont prêts avant le clic. Les liens visibles sont déjà préchargés par Next.
+  useEffect(() => {
+    const done = new Set<string>();
+    const warm = (e: Event) => {
+      const a = (e.target as Element | null)?.closest?.("a[href^='/']") as HTMLAnchorElement | null;
+      if (!a || a.target) return;
+      const href = a.getAttribute("href")!.split("#")[0];
+      if (!href || done.has(href) || href.startsWith("/api")) return;
+      done.add(href);
+      router.prefetch(href, { kind: "full" as any });
+      preloadRouteData(href.split("?")[0]);
+    };
+    const opts = { capture: true, passive: true } as const;
+    document.addEventListener("pointerover", warm, opts); document.addEventListener("focusin", warm, opts); document.addEventListener("touchstart", warm, opts);
+    return () => { document.removeEventListener("pointerover", warm, opts); document.removeEventListener("focusin", warm, opts); document.removeEventListener("touchstart", warm, opts); };
+  }, [router]);
+
   return (
     <BlurProvider>
-      <Nav />
-      <main ref={main} id="main" className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-10">
-        {title && <PageHeader title={title} subtitle={subtitle} />}
-        {children}
+      <PendingPath.Provider value={target}>
+        <Nav />
+      </PendingPath.Provider>
+      <main ref={main} id="main" aria-busy={skeleton || undefined} className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-10">
+        {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
+        <div hidden={skeleton}>{children}</div>
+        {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}
       </main>
     </BlurProvider>
   );

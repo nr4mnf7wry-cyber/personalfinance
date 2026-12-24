@@ -241,8 +241,8 @@ export default function InvestmentsPage() {
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     {showBand && <Area type="linear" dataKey="gain" name="Plus-value latente" stroke="none" fill={POSITIVE} fillOpacity={0.14} legendType="square" isAnimationActive={false} />}
                     {showBand && <Area type="linear" dataKey="loss" name="Moins-value latente" stroke="none" fill={NEGATIVE} fillOpacity={0.14} legendType="square" isAnimationActive={false} />}
-                    <Line type="linear" dataKey="Valeur de marché" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls={false} />
-                    <Line type="stepAfter" dataKey="Apports nets" name="Votre argent investi" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+                    <Line isAnimationActive={false} type="linear" dataKey="Valeur de marché" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls={false} />
+                    <Line isAnimationActive={false} type="stepAfter" dataKey="Apports nets" name="Votre argent investi" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
                   </ComposedChart>
                 </LazyChart>
                 {history.some((h) => h["Valeur de marché"] == null) && (

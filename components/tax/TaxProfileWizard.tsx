@@ -65,7 +65,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
       <div className="flex justify-between gap-2">
         <Button variant="ghost" disabled={idx === 0} onClick={() => onStep(STEPS[idx - 1].key)}>{msg("tax.taxProfileWizard.etape_precedente")}</Button>
         {idx < STEPS.length - 1 ? <Button variant="primary" onClick={() => onStep(STEPS[idx + 1].key)}>{msg("tax.taxProfileWizard.etape_suivante")}</Button>
-          : <Link href={`/projeter/fiscalite?annee=${year}`} className="inline-flex items-center rounded-lg bg-ink text-white text-sm font-medium px-4 py-2">{msg("tax.taxProfileWizard.voir_la_synthese")}</Link>}
+          : <Link href={`/patrimoine/fiscalite?annee=${year}`} className="inline-flex items-center rounded-lg bg-ink text-white text-sm font-medium px-4 py-2">{msg("tax.taxProfileWizard.voir_la_synthese")}</Link>}
       </div>
     </div>
   );

@@ -62,10 +62,12 @@ function writeCache(currency: string, rate: number, date: string | null) {
   try { localStorage.setItem(`fx:${currency}`, JSON.stringify({ rate, date })); } catch { /* stockage indisponible */ }
 }
 
+const triedAt = new Map<string, number>();
 export function loadRate(currency: string): Promise<RateInfo> {
   const c = currency.toUpperCase();
   const known = infos.get(c);
-  if (known && known.status === "live") return Promise.resolve(known);
+  // Taux en direct : gardé ; taux de secours : pas de nouvel essai avant 10 min (pas de requête à chaque page)
+  if (known && (known.status === "live" || Date.now() - (triedAt.get(c) ?? 0) < 600_000)) return Promise.resolve(known);
   const pending = inflight.get(c);
   if (pending) return pending;
   const p = fetch(`/api/exchange-rate?from=${encodeURIComponent(c)}&to=EUR`)
@@ -75,7 +77,7 @@ export function loadRate(currency: string): Promise<RateInfo> {
       const live = data && typeof data.rate === "number" ? { rate: data.rate, date: data.date ?? null } : null;
       const info = resolveRate(c, live, live ? null : readCache(c));
       if (info.status === "live") writeCache(c, info.rate, info.date);
-      infos.set(c, info);
+      infos.set(c, info); triedAt.set(c, Date.now());
       inflight.delete(c);
       emit();
       return info;

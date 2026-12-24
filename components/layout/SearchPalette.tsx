@@ -55,18 +55,18 @@ export default function Palette({ onClose }: { onClose: () => void }) {
       it.push(indexOf({ ...i, run: i.run ?? (() => go(i.href!)) }, [i.label, ...fields], boost));
     add({ id: "a-saisie", group: "Actions", label: msg("layout.commandPalette.ajouter_une_saisie"), action: "Ajouter", href: "/input" }, ["saisir mois depense revenu solde invoer add entry"], 1);
     add({ id: "a-blur", group: "Actions", label: blurred ? "Afficher les montants" : "Masquer les montants", action: "Exécuter", run: () => { toggle(); onClose(); } }, ["confidentialite flou prive privacy verbergen"], 1);
-    add({ id: "a-sim", group: "Actions", label: msg("layout.commandPalette.lancer_une_simulation_probabiliste"), action: "Ouvrir", href: "/projeter/simulateur?mode=probabiliste" }, ["monte carlo projection retraite pensioen"]);
+    add({ id: "a-sim", group: "Actions", label: msg("layout.commandPalette.lancer_une_simulation_probabiliste"), action: "Ouvrir", href: "/plan/projection?mode=probabiliste" }, ["monte carlo projection retraite pensioen"]);
     add({ id: "a-export", group: "Actions", label: msg("layout.commandPalette.exporter_mes_donnees"), action: "Ouvrir", href: "/parametres/export" }, ["csv excel sauvegarde export"]);
     for (const s of [...SECTIONS, SAISIE, SETTINGS]) for (const t of s.tabs ?? [{ href: s.href, label: s.label }])
       add({ id: t.href, group: "Pages", label: t.label === s.label ? s.label : `${s.label} › ${t.label}`, action: "Ouvrir", href: t.href }, [], 1);
     add({ id: "p-aide", group: "Pages", label: msg("layout.commandPalette.aide_definitions"), action: "Ouvrir", href: "/aide" }, ["help hulp lexique glossaire"]);
-    for (const [v, l, k] of TAX_VIEWS) add({ id: `t-${v}`, group: "Fiscalité", label: l, action: "Ouvrir", href: `/projeter/fiscalite${v === "synthese" ? "" : `?vue=${v}`}` }, [k, "fiscalite impot"]);
+    for (const [v, l, k] of TAX_VIEWS) add({ id: `t-${v}`, group: "Fiscalité", label: l, action: "Ouvrir", href: `/patrimoine/fiscalite${v === "synthese" ? "" : `?vue=${v}`}` }, [k, "fiscalite impot"]);
     for (const c of CONCEPTS) add({ id: `h-${c.id}`, group: c.topic === "fiscalite" ? "Fiscalité" : "Aide", label: c.title, hint: "Définition", action: "Voir l'explication", href: `/aide#${c.id}` }, [c.short, ...(c.synonyms ?? [])]);
     if (data) {
-      for (const c of data.categories) add({ id: `c-${c.id}`, group: "Catégories", label: displayCategory(c.name), hint: c.group, action: "Analyser", href: `/budget/analyse` }, [c.name, c.group]);
-      for (const a of data.accounts) add({ id: `ac-${a.id}`, group: "Comptes", label: a.name, action: "Ouvrir", href: "/budget#comptes" }, [a.bank ?? a.institution]);
+      for (const c of data.categories) add({ id: `c-${c.id}`, group: "Catégories", label: displayCategory(c.name), hint: c.group, action: "Analyser", href: `/plan/analyse` }, [c.name, c.group]);
+      for (const a of data.accounts) add({ id: `ac-${a.id}`, group: "Comptes", label: a.name, action: "Ouvrir", href: "/plan#repartition" }, [a.bank ?? a.institution]);
       for (const i of data.instruments) add({ id: `i-${i.id}`, group: "Placements", label: i.name, hint: i.ticker ?? i.isin ?? undefined, action: "Voir la position", href: "/patrimoine/investissements?vue=positions" }, [i.ticker, i.isin, i.type]);
-      for (const g of data.goals) add({ id: `g-${g.id}`, group: "Objectifs", label: g.name, action: "Ouvrir", href: `/objectifs/${g.id}` }, ["objectif doel goal"]);
+      for (const g of data.goals) add({ id: `g-${g.id}`, group: "Objectifs", label: g.name, action: "Ouvrir", href: `/plan/objectifs?objectif=${g.id}` }, ["objectif doel goal"]);
       for (const t of data.transactions.slice(0, 300)) add({ id: `tx-${t.id}`, group: "Transactions", label: `${t.type === "vente" ? "Vente" : "Achat"} ${t.label ?? t.ticker ?? ""}`, hint: formatDate(t.date), action: "Ouvrir", href: "/patrimoine/investissements?vue=transactions" }, [t.ticker, formatDate(t.date)], -1);
     }
     return it;

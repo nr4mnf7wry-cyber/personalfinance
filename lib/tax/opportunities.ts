@@ -83,7 +83,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
     const e = profile.persons[i].employee; if (!e || p.profCostsMethod == null) return;
     if (e.actualCosts == null && (e.commuteKmOneWay ?? 0) >= 30) {
       out.push({ key: `costs${i}`, title: "Comparer frais réels et forfait", description: `Avec ${e.commuteKmOneWay} km aller simple, vos frais réels pourraient dépasser le forfait de ${E(p.profCosts ?? 0)}. Saisissez une estimation de vos frais réels pour la comparer.`,
-        saving: null, netEffect: "Les frais réels doivent être prouvés (kilomètres, factures).", conditions: ["Le montant forfaitaire au kilomètre n'est pas paramétré : estimation à faire vous-même."], deadline: null, status: "available", feasibility: 0.4, link: { href: "/projeter/fiscalite?vue=profil&etape=revenus", label: "Saisir les frais réels" } });
+        saving: null, netEffect: "Les frais réels doivent être prouvés (kilomètres, factures).", conditions: ["Le montant forfaitaire au kilomètre n'est pas paramétré : estimation à faire vous-même."], deadline: null, status: "available", feasibility: 0.4, link: { href: "/parametres/profil-fiscal?etape=revenus", label: "Saisir les frais réels" } });
     } else if (e.actualCosts != null) {
       const alt = sim((pp) => { pp.persons[i].employee!.actualCosts = null; });
       out.push({ key: `costs${i}`, title: "Frais réels ou forfait", description: p.profCostsMethod === "reels" ? "Vos frais réels dépassent le forfait : ils sont retenus." : "Le forfait est plus avantageux que vos frais réels : il est retenu.", saving: p.profCostsMethod === "reels" ? Math.round(-alt) : 0, netEffect: null, conditions: ["Conservez les justificatifs des frais réels."], deadline: null, status: "used", feasibility: 1, link: null });
@@ -104,7 +104,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
     if (over.length) {
       const shift = Math.min(over.reduce((a, h) => a + h.taxable, 0), under);
       out.push({ key: "interest", title: "Répartir l'épargne réglementée", description: `${over.map((h) => h.holder).join(", ")} dépasse l'exonération de ${E(ex)} d'intérêts.${profile.persons.length === 2 ? " Un compte au nom de votre partenaire utiliserait son exonération." : ""}`,
-        saving: profile.persons.length === 2 ? Math.round(shift * wr / 100) : 0, netEffect: null, conditions: ["L'exonération est personnelle (compte joint : moitié chacun).", "Taux d'intérêt des comptes à comparer."], deadline: null, status: profile.persons.length === 2 ? "available" : "na", feasibility: 0.7, link: { href: "/projeter/fiscalite?vue=placements", label: "Intérêts" } });
+        saving: profile.persons.length === 2 ? Math.round(shift * wr / 100) : 0, netEffect: null, conditions: ["L'exonération est personnelle (compte joint : moitié chacun).", "Taux d'intérêt des comptes à comparer."], deadline: null, status: profile.persons.length === 2 ? "available" : "na", feasibility: 0.7, link: { href: "/patrimoine/fiscalite?detail=placements", label: "Intérêts" } });
     }
   }
 
@@ -119,7 +119,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
   // 7. Enfants et frais de garde
   const kids = profile.dependants.filter((d) => d.kind === "child");
   const youngNoCare = kids.filter((d) => d.birthYear != null && year - d.birthYear < 14 && d.childcarePaid == null);
-  if (youngNoCare.length) out.push({ key: "childcare", title: "Frais de garde d'enfants", description: `${youngNoCare.length} enfant(s) de moins de 14 ans sans frais de garde saisis : crèche, accueil extrascolaire et stages agréés donnent droit à une réduction.`, saving: null, netEffect: null, conditions: ["Attestation fiscale de l'organisme de garde.", "Plafond journalier par enfant."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 0.8, link: { href: "/projeter/fiscalite?vue=profil&etape=deductions", label: "Compléter" } });
+  if (youngNoCare.length) out.push({ key: "childcare", title: "Frais de garde d'enfants", description: `${youngNoCare.length} enfant(s) de moins de 14 ans sans frais de garde saisis : crèche, accueil extrascolaire et stages agréés donnent droit à une réduction.`, saving: null, netEffect: null, conditions: ["Attestation fiscale de l'organisme de garde.", "Plafond journalier par enfant."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 0.8, link: { href: "/parametres/profil-fiscal?etape=deductions", label: "Compléter" } });
 
   // 8. Répartition des déductions entre partenaires (imposition commune)
   if (base.joint && profile.persons.length === 2) {
@@ -164,7 +164,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
 
   // 12. Obligations de déclaration
   const r = profile.reporting;
-  if (r.foreignAccounts === true && r.declaredCPC !== true) out.push({ key: "cpc", title: "Comptes à l'étranger : obligations de déclaration", description: "Les comptes (y compris les comptes-titres) détenus à l'étranger doivent être mentionnés dans la déclaration et communiqués au Point de contact central de la Banque nationale.", saving: null, netEffect: "Obligation légale : des amendes s'appliquent en cas d'oubli.", conditions: ["Une seule communication par compte (sauf changement)."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 1, link: { href: "/projeter/fiscalite?vue=profil&etape=placements", label: "Checklist" } });
+  if (r.foreignAccounts === true && r.declaredCPC !== true) out.push({ key: "cpc", title: "Comptes à l'étranger : obligations de déclaration", description: "Les comptes (y compris les comptes-titres) détenus à l'étranger doivent être mentionnés dans la déclaration et communiqués au Point de contact central de la Banque nationale.", saving: null, netEffect: "Obligation légale : des amendes s'appliquent en cas d'oubli.", conditions: ["Une seule communication par compte (sauf changement)."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 1, link: { href: "/parametres/profil-fiscal?etape=placements", label: "Checklist" } });
   if (r.foreignLifeInsurance === true) out.push({ key: "lifeins", title: "Assurance-vie étrangère : à déclarer", description: "Les contrats d'assurance-vie souscrits à l'étranger se mentionnent dans la déclaration.", saving: null, netEffect: null, conditions: [], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 1, link: null });
 
   return out;

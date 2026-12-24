@@ -46,6 +46,7 @@ model User {
   createdInvites    HouseholdInvite[]
   monthFlows     MonthFlow[]
   salaryLedgers  SalaryLedger[]
+  plannedItems PlannedItem[]
   dayEntries     DayEntry[]
   fixedCosts     FixedCost[]
 }
@@ -371,6 +372,12 @@ model Goal {
   expectedReturnPct Float? // objectifs d'investissement uniquement
   status        String    @default("preparation") // preparation | funding | spending | closed
   linkedCategory String?  // catégorie de dépenses liée automatiquement (ex. « Mariage »)
+  // Planificateur : jour du versement mensuel (null = « À planifier ») et exceptions par mois
+  // { "AAAA-MM": { day?: number, unscheduled?: boolean } }
+  contributionDay       Int?
+  contributionOverrides Json?
+  // Sources du montant actuel : [{ kind: account|position|pension|savings, ref?, pct? }] (montant toujours calculé)
+  sources               Json?
   debtId        String?
   closedAt      DateTime?
   closingSummary Json?    // prévu vs réel figé à la clôture
@@ -715,6 +722,27 @@ model DayEntry {
 }
 
 // Charge fixe planifiée (issue de la détection des récurrences, confirmée par vous)
+// Planificateur : dépense (ou rentrée) prévue pour un mois, datée ou non (sans date = « À planifier »).
+// Payée = une ligne DayEntry réelle créée au moment du paiement (paidEntryId) : les totaux réels restent la seule source.
+model PlannedItem {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year        Int
+  month       Int
+  date        String?  // AAAA-MM-JJ ; null = à planifier
+  name        String
+  group       String   // revenus | fixes | variables
+  category    String
+  amount      Float
+  projectId   String?
+  paidEntryId String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, year, month])
+}
+
 model FixedCost {
   id          String   @id @default(cuid())
   userId      String

@@ -9,8 +9,11 @@ import Amount from "@/components/ui/Amount";
 import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
 import { num } from "@/lib/format";
+import { portfolioAllocation } from "@/lib/hooks/useGoalProbability";
+import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
+import { blendedReturn } from "@/lib/plan/assumptions";
 import { AXIS_TICK, GOLD, GRID, INK, NEGATIVE, POSITIVE, SLATE, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
 
 
@@ -28,7 +31,10 @@ function projectWealth(start: number, monthlySavings: number, annualReturnPct: n
 }
 
 export default function DashboardSimulator() {
-  const { loading, grossAssets, avgMonthlySavings } = useWealthSnapshot();
+  const snap = useWealthSnapshot(); const { loading, grossAssets, avgMonthlySavings } = snap;
+  // Valeurs de départ tirées des Hypothèses du Plan (capacité d'épargne, rendement pondéré par votre allocation actuelle)
+  const gd = useGoalsDataFrom(snap); const A = gd.assumptions;
+  const alloc = portfolioAllocation(gd); const blended = alloc ? blendedReturn(A.assets, alloc) : null;
 
   const [startWealth, setStartWealth] = useState<number | "">("");
   const [monthlySavings, setMonthlySavings] = useState<number | "">("");
@@ -38,12 +44,13 @@ export default function DashboardSimulator() {
 
   // Préremplit avec les vraies données une fois chargées, sans écraser une saisie manuelle ensuite
   useEffect(() => {
-    if (!loading && !initialized) {
+    if (!loading && !gd.loading && !initialized) {
       setStartWealth(Math.round(grossAssets));
-      setMonthlySavings(Math.round(avgMonthlySavings));
+      setMonthlySavings(Math.round(A.savingsCapacity ?? avgMonthlySavings));
+      if (blended != null) setReturnRate(blended);
       setInitialized(true);
     }
-  }, [loading, initialized, grossAssets, avgMonthlySavings]);
+  }, [loading, gd.loading, initialized, grossAssets, avgMonthlySavings, A.savingsCapacity, blended]);
 
   const scenarios = useMemo(() => {
     const start = Number(startWealth) || 0;
@@ -140,9 +147,9 @@ export default function DashboardSimulator() {
             <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} />
             <Tooltip content={<MoneyTooltip />} />
             <Legend />
-            <Line type="linear" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
-            <Line type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
-            <Line type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line isAnimationActive={false} type="linear" dataKey="Prudent" stroke={SLATE} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
+            <Line isAnimationActive={false} type="linear" dataKey="Réaliste" stroke={INK} strokeWidth={2.5} dot={false} />
+            <Line isAnimationActive={false} type="linear" dataKey="Optimiste" stroke={GOLD} strokeWidth={1.5} dot={false} strokeDasharray="4 4" />
           </LineChart>
         </LazyChart>
       </div>

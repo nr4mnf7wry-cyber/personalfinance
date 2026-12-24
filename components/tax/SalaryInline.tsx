@@ -31,7 +31,7 @@ export default function SalaryInline({ ledger, update, encryption, year, month, 
         <select value={line?.kind ?? "normal"} onChange={(e) => put({ kind: e.target.value as SalaryKind })} className="rounded border border-line bg-surface px-1 py-0.5">
           {SALARY_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
       {est && line?.gross != null && (est.withholding != null || est.onss != null) && (
-        <Link href="/projeter/fiscalite?vue=salaire" className="tabular-nums hover:text-ink" title="Détail et rapprochement dans Fiscalité › Salaire">
+        <Link href="/parametres/profil-fiscal#salaire" className="tabular-nums hover:text-ink" title="Détail et rapprochement dans Fiscalité › Salaire">
           Précompte estimé : {est.withholding == null ? "—" : <span className="money">{formatEur(est.withholding, 0)}</span>} · ONSS : {est.onss == null ? "à vérifier" : <span className="money">{formatEur(est.onss, 0)}</span>}{est.unexplained ? " · écart à vérifier" : ""}
         </Link>
       )}

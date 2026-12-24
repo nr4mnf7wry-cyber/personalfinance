@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Note } from "@/components/help/Help";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
@@ -51,21 +50,15 @@ export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; c
 }
 
 export default function TaxOpportunities({ t, year }: { t: TaxSheet; year: number }) {
-  const router = useRouter();
   const list = t.opportunities as Opp[];
   const total = list.filter((o) => !o.userStatus && o.status !== "used").reduce((a, o) => a + (o.saving ?? 0), 0);
-  const simulate = (o: Opp) => {
-    const q = new URLSearchParams({ vue: "scenarios", annee: String(year) });
-    if (o.simulate?.pensionExtra) { q.set("type", "pension"); q.set("montant", String(Math.round(o.simulate.pensionExtra))); }
-    router.replace(`/projeter/fiscalite?${q.toString()}`, { scroll: false });
-  };
   return (
     <div className="space-y-6">
       <Note>Optimisations légales et courantes uniquement. Chaque économie est calculée par le moteur sur votre profil (avec / sans) ; elle reste une estimation. Classement : économie × facilité de mise en œuvre.</Note>
       <p className="text-small">Économies encore possibles (somme indicative, certaines s'excluent) : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>
       {list.length ? (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {list.map((o) => <OpportunityCard key={o.key} o={o} onState={(s) => t.setOppState(o.key, s)} onSimulate={o.simulate?.pensionExtra ? () => simulate(o) : undefined} />)}
+          {list.map((o) => <OpportunityCard key={o.key} o={o} onState={(s) => t.setOppState(o.key, s)} />)}
         </div>
       ) : <p className="text-small text-muted">{msg("tax.taxOpportunities.aucune_opportunite_detectee_completez")}</p>}
     </div>

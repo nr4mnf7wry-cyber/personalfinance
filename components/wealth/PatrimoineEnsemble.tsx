@@ -203,8 +203,8 @@ export default function PatrimoineEnsemble() {
                 <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} />
                 <Tooltip content={<MoneyTooltip statusKey="status" />} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area type="linear" dataKey="Liquidités" stackId="1" stroke={VIZ[0]} fill={VIZ[0]} fillOpacity={0.18} strokeWidth={1.5} />
-                <Area type="linear" dataKey="Investissements" stackId="1" stroke={VIZ[1]} fill={VIZ[1]} fillOpacity={0.22} strokeWidth={1.5} />
+                <Area isAnimationActive={false} type="linear" dataKey="Liquidités" stackId="1" stroke={VIZ[0]} fill={VIZ[0]} fillOpacity={0.18} strokeWidth={1.5} />
+                <Area isAnimationActive={false} type="linear" dataKey="Investissements" stackId="1" stroke={VIZ[1]} fill={VIZ[1]} fillOpacity={0.22} strokeWidth={1.5} />
               </AreaChart>
             </LazyChart>
             {missingMonths.length > 0 && (

@@ -103,9 +103,9 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
             <Tooltip content={<MoneyTooltip statusKey="status" />} cursor={{ fill: CURSOR_FILL }} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <ReferenceLine y={0} stroke={AXIS_LINE} />
-            <Bar dataKey="Revenus" fill={VIZ[0]} radius={[2, 2, 0, 0]} />
-            <Bar dataKey="Dépenses" fill={VIZ[1]} radius={[2, 2, 0, 0]} />
-            <Line type="linear" dataKey="Net" name="Solde net" stroke={VIZ[2]} strokeWidth={2} dot={{ r: 2 }} />
+            <Bar isAnimationActive={false} dataKey="Revenus" fill={VIZ[0]} radius={[2, 2, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="Dépenses" fill={VIZ[1]} radius={[2, 2, 0, 0]} />
+            <Line isAnimationActive={false} type="linear" dataKey="Net" name="Solde net" stroke={VIZ[2]} strokeWidth={2} dot={{ r: 2 }} />
             {outliers.map((o) => (
               <ReferenceDot key={o.label + o.key} x={o.label} y={clipped ? normalMax : o.value} r={0}
                 label={{ value: `${clipped ? "↑ " : ""}${o.cause}`, position: "top", fontSize: 11, fill: AXIS_TEXT }} />
