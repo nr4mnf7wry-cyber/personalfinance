@@ -114,7 +114,7 @@ export default function DashboardSimulator() {
               <button
                 key={y}
                 onClick={() => setYears(y)}
-                className={`flex-1 min-w-0 px-1 py-2 whitespace-nowrap ${years === y ? "bg-ink text-white" : "bg-surface text-gray-600 hover:bg-gray-50"}`}
+                className={`flex-1 min-w-0 px-1 py-2 whitespace-nowrap ${years === y ? "bg-ink text-surface" : "bg-surface text-gray-600 hover:bg-gray-50"}`}
               >
                 {y} ans
               </button>

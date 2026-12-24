@@ -44,7 +44,7 @@ export default function CurrencyInput({ label, value, onChange, hint, min, max, 
     <div className={clsx("min-w-0", className)}>
       <label htmlFor={id} className="block text-small text-muted mb-1">{label}</label>
       <div className="relative">
-        <input id={id} inputMode="decimal" autoComplete="off" value={text}
+        <input id={id} data-money-input="" inputMode="decimal" autoComplete="off" value={text}
           aria-invalid={!!error} aria-describedby={`${id}-help`}
           onFocus={() => setFocused(true)}
           onChange={(e) => { setText(e.target.value); const r = validate(e.target.value); setError(r.err); if (!r.err) onChange(r.v); }}

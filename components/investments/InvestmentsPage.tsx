@@ -17,9 +17,9 @@ import TransactionsPanel from "@/components/investments/TransactionsPanel";
 import Amount from "@/components/ui/Amount";
 import { fieldBase } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
-import { PrimaryKpi } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
 import Segmented from "@/components/ui/Segmented";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import PrivateInvestments from "@/components/wealth/PrivateInvestments";
 import { MONTH_SHORT } from "@/lib/budget/categories";
@@ -154,80 +154,60 @@ export default function InvestmentsPage() {
       </PageHeader>
 
       {/* Contrôle segmenté (pas un 3e niveau d'onglets) : change la vue de cette page */}
-      <div className="mb-8"><Segmented label={msg("investments.investmentsPage.vues_des_investissements")} items={TABS} value={tab} onChange={selectTab} /></div>
+      <div className="mb-6 overflow-x-auto no-scrollbar tabs-scroll"><Segmented label={msg("investments.investmentsPage.vues_des_investissements")} items={TABS} value={tab} onChange={selectTab} /></div>
 
       {tab === "synthese" && (
         tx.length === 0 ? (
           <EmptyState title={msg("investments.investmentsPage.aucun_investissement_enregistre")} hint={msg("investments.investmentsPage.ajoutez_une_premiere_transaction")} />
         ) : (
-          <div className="space-y-10">
+          <div className="space-y-8">
             <section>
-              <PrimaryKpi
-                label={`Valeur de marché${current.complete ? "" : " (positions valorisées)"}`}
-                value={current.marketValue}
-                note={<span className="inline-flex flex-wrap items-center gap-1.5">
-                  {oldestPrice ? `Cours au ${formatDate(oldestPrice)} (plus ancien cours utilisé)` : "Aucun cours"}
-                  {current.stale.length > 0 && <button type="button" onClick={() => selectTab("positions")} className="rounded bg-warning-soft text-warning px-1.5 py-0.5 hover:underline">{current.stale.length} cours périmé{current.stale.length > 1 ? "s" : ""} →</button>}
-                  {!current.complete && <button type="button" onClick={() => selectTab("positions")} className="rounded bg-negative-soft text-negative px-1.5 py-0.5 hover:underline">{current.unavailable.length} position{current.unavailable.length > 1 ? "s" : ""} sans cours →</button>}
-                </span>}
-              />
-              <p className="text-sm mt-2 tabular-nums">
-                <span className="text-muted">Résultat — {PERIOD_LABEL[period].toLowerCase()} : </span>
-                {perf.periodResult == null ? <span className="text-muted">{msg("investments.positionsPanel.indisponible")}</span> : (
-                  <span className={perf.periodResult >= 0 ? "text-positive" : "text-negative"}>{perf.periodResult >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.periodResult)} /></span>
-                )}
-                <InfoTip text={msg("investments.investmentsPage.variation_de_valeur_sur")} />
-              </p>
-              {perf.employerContributions > 0 && (
-                <p className="text-small text-muted mt-1">dont actions reçues de l'employeur sur la période : <Amount value={perf.employerContributions} digits={0} /></p>
-              )}
+              <Statement label={`Valeur de marché${current.complete ? "" : " (positions valorisées)"}`} value={current.marketValue}
+                aside={[{ label: `Résultat — ${PERIOD_LABEL[period].toLowerCase()}`, value: perf.periodResult, sub: perf.employerContributions > 0 ? <>dont actions reçues de l'employeur : <Amount value={perf.employerContributions} digits={0} /></> : undefined }]}
+                explain={oldestPrice ? `Cours au ${formatDate(oldestPrice)} (plus ancien cours utilisé)` : "Aucun cours"}
+                status={[
+                  ...(current.stale.length ? [{ text: `${current.stale.length} cours périmé${current.stale.length > 1 ? "s" : ""} — mettre à jour`, onClick: () => selectTab("positions") }] : []),
+                  ...(!current.complete ? [{ tone: "negative" as const, text: `${current.unavailable.length} position${current.unavailable.length > 1 ? "s" : ""} sans cours — compléter`, onClick: () => selectTab("positions") }] : []),
+                  ...perf.reasons.map((r) => ({ tone: "muted" as const, text: r })),
+                  ...(excludedNames.length ? [{ tone: "muted" as const, text: `Performance calculée hors ${excludedNames.join(", ")} (prix ou taux indisponible aujourd'hui)` }] : []),
+                ]} />
               <div className="mt-6"><EmployerBlock s={s} prefs={prefs} /></div>
               <div className="mt-5 max-w-3xl">
                 <SplitBar own={split.own} employer={split.employer} reinvested={split.reinvested} gain={split.gain} marketValue={current.marketValue} />
               </div>
 
-              <dl className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 border-t border-line pt-4 mt-5">
+              <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 border-t border-line pt-5 mt-6">
                 {items.map((i) => (
                   <div key={i.label}>
-                    <dt className="text-xs text-muted">{i.label}<InfoTip text={i.tip} /></dt>
-                    <dd className={`text-base font-semibold tabular-nums mt-0.5 ${i.value == null ? "text-gray-400" : i.value >= 0 ? "text-positive" : "text-negative"}`}>
+                    <dt className="text-small text-muted">{i.label}<InfoTip text={i.tip} /></dt>
+                    <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${i.value == null ? "text-gray-400" : i.value >= 0 ? "text-positive" : "text-negative"}`}>
                       {pct(i.value)} {i.value != null && <span className="text-xs font-normal text-muted">{i.tag}</span>}
                     </dd>
                   </div>
                 ))}
                 <div>
-                  <dt className="text-xs text-muted">{msg("investments.positionsPanel.resultat_latent")}<InfoTip text={msg("investments.investmentsPage.valeur_de_marche_actuelle")} /></dt>
-                  <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.unrealized == null ? "text-gray-400" : perf.unrealized >= 0 ? "text-positive" : "text-negative"}`}>
+                  <dt className="text-small text-muted">{msg("investments.positionsPanel.resultat_latent")}<InfoTip text={msg("investments.investmentsPage.valeur_de_marche_actuelle")} /></dt>
+                  <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${perf.unrealized == null ? "text-gray-400" : perf.unrealized >= 0 ? "text-positive" : "text-negative"}`}>
                     {perf.unrealized == null ? "—" : <>{perf.unrealized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.unrealized)} /></>}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">{msg("investments.investmentsPage.resultat_realise")}<InfoTip text={msg("investments.investmentsPage.gains_ou_pertes_des")} /></dt>
-                  <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.realized == null ? "text-gray-400" : perf.realized >= 0 ? "text-ink" : "text-negative"}`}>
+                  <dt className="text-small text-muted">{msg("investments.investmentsPage.resultat_realise")}<InfoTip text={msg("investments.investmentsPage.gains_ou_pertes_des")} /></dt>
+                  <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${perf.realized == null ? "text-gray-400" : perf.realized >= 0 ? "text-ink" : "text-negative"}`}>
                     {perf.realized == null ? "—" : <>{perf.realized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.realized)} /></>}
                   </dd>
                 </div>
               </dl>
               {xirrTwrNote && <p className="mt-3 text-small text-gray-700 max-w-3xl">{xirrTwrNote}</p>}
-              {perf.reasons.length > 0 && (
-                <ul className="mt-4 text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 space-y-0.5">
-                  {perf.reasons.map((r) => <li key={r}>{r}</li>)}
-                </ul>
-              )}
-              {excludedNames.length > 0 && (
-                <p className="mt-4 text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">
-                  Performance calculée hors {excludedNames.join(", ")} (prix ou taux indisponible aujourd'hui).
-                </p>
-              )}
               <p className="text-caption text-muted mt-3 inline-flex items-center gap-1">{msg("investments.investmentsPage.notes_de_calcul")}<InfoTip text={`Montants en devise convertis au taux de change actuel. Rendements avant impôts. ${annual ? "Rendements annualisés (période de plus d'un an)." : "Rendements cumulés sur la période (moins d'un an : pas d'annualisation)."} Période : ${PERIOD_LABEL[period].toLowerCase()}.`} /></p>
             </section>
 
             <section aria-label={msg("investments.patrimoineEnsemble.evolution")}>
               <div className="flex items-baseline justify-between mb-3">
-                <h2 className="text-base font-semibold">{msg("investments.patrimoineEnsemble.evolution")}</h2>
+                <h2 className="text-h2 text-ink">{msg("investments.patrimoineEnsemble.evolution")}</h2>
                 <p className="text-xs text-muted">{msg("investments.investmentsPage.fin_de_mois_d")}</p>
               </div>
-              <div className="card p-4">
+              <div>
                 <ChartFrame title={msg("investments.investmentsPage.valeur_de_marche_et")} question={msg("investments.investmentsPage.mes_placements_valent_ils")}
                   actions={<label className="flex items-center gap-1.5 text-caption text-muted"><input type="checkbox" checked={showBand} onChange={(e) => setShowBand(e.target.checked)} />{msg("investments.investmentsPage.resultat_latent")}</label>}
                   summary={history.length ? `Fin ${history[history.length - 1].label} : ${history[history.length - 1]["Valeur de marché"] == null ? "valeur de marché non disponible" : (history[history.length - 1]["Valeur de marché"]! >= history[history.length - 1]["Apports nets"] ? "valeur au-dessus de votre argent investi" : "valeur sous votre argent investi")}. Votre argent investi : ligne en escalier pointillée.` : "Pas de données."}
@@ -257,7 +237,7 @@ export default function InvestmentsPage() {
 
       {tab === "positions" && <PositionsPanel snapshot={s} thresholds={thresholds} />}
       {tab === "transactions" && (
-        <div className="space-y-10">
+        <div className="space-y-8">
           <TransactionsPanel instruments={s.instruments} transactions={tx} plans={prefs.employerPlans ?? []} onChanged={() => { s.refresh(); s.refreshPrices(); }} />
           <PlansEditor plans={prefs.employerPlans ?? []} onSave={(p) => update({ employerPlans: p })} />
         </div>

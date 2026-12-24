@@ -34,7 +34,7 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
         {([["employee", "Salarié"], ["selfEmployed", "Indépendant / dirigeant"], ["replacement", "Remplacement (chômage, maladie, pension)"], ["otherIncome", "Autres"]] as const).map(([k, l]) => {
           const on = person[k] != null;
           return <button key={k} aria-pressed={on} onClick={() => up((d) => { const pp = d.persons[i] as any; pp[k] = on ? null : k === "employee" ? emptyEmployee() : k === "selfEmployed" ? { netProfit: null, socialContrib: null, vapz: null, prepayments: null } : k === "replacement" ? { unemployment: null, sickness: null, pension: null, withholding: null } : { sideActivity: null, copyright: null, maintenanceReceived: null }; })}
-            className={clsx("text-small px-3 py-1.5 rounded-full border", on ? "bg-ink text-white border-ink" : "border-gray-300 text-muted hover:text-ink")}>{l}</button>;
+            className={clsx("text-small px-3 py-1.5 rounded-full border", on ? "bg-ink text-surface border-ink" : "border-gray-300 text-muted hover:text-ink")}>{l}</button>;
         })}
       </div>
       {e && (

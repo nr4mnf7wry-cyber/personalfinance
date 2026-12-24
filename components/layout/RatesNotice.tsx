@@ -1,17 +1,21 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { formatDate } from "@/lib/format";
 import { useRateIssues } from "@/lib/hooks/useRates";
 
-// Bandeau visible dès qu'un taux de change n'a pas pu être obtenu en direct.
+// Note discrète quand un taux de change n'a pas pu être obtenu en direct — seulement sur les pages qui
+// affichent des montants en devises (patrimoine, investissements, vue d'ensemble, objectifs, projection, fiscalité).
+const WITH_FX = [/^\/dashboard/, /^\/patrimoine(?!\/dettes)/, /^\/plan\/objectifs/, /^\/plan\/projection/];
 export default function RatesNotice() {
   const issues = useRateIssues();
-  if (issues.length === 0) return null;
+  const path = usePathname() ?? "";
+  if (issues.length === 0 || !WITH_FX.some((r) => r.test(path))) return null;
   const cached = issues.filter((i) => i.status === "cached");
   const missing = issues.filter((i) => i.status === "missing");
   const fmt = (d: string | null) => (d ? formatDate(d) : "date inconnue");
   return (
-    <div role="status" className="bg-warning-soft border-b border-warning-line text-sm text-warning">
-      <div className="max-w-6xl mx-auto px-4 py-1.5 space-y-0.5 text-xs sm:text-sm">
+    <div role="status" className="rates-note">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-1.5 space-y-0.5">
         {cached.length > 0 && (
           <p>
             Taux du jour indisponible — dernier taux connu :{" "}

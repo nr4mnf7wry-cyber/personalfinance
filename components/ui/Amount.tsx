@@ -1,9 +1,9 @@
 // Montant affiché : formatage fr-BE et masquage (mode confidentialité) intégrés.
 // Seul moyen d'afficher un montant dans l'interface ; un texte libre contenant des montants passe par <Masked>.
-// `subtle` : symbole monétaire plus petit et plus clair que le chiffre (relevés, montants principaux).
+// Symbole monétaire plus petit et atténué que le chiffre (règle commune « relevé ») ; subtle={false} pour l'éviter.
 import { formatEur } from "@/lib/format";
 
-export default function Amount({ value, className = "", digits = 2, subtle = false }: { value: number; className?: string; digits?: number; subtle?: boolean }) {
+export default function Amount({ value, className = "", digits = 2, subtle = true }: { value: number; className?: string; digits?: number; subtle?: boolean }) {
   const s = formatEur(value, digits);
   if (!subtle) return <span className={`money tabular-nums ${className}`}>{s}</span>;
   const m = s.match(/^(.*?)[\s\u00a0\u202f]?€$/);

@@ -18,6 +18,7 @@ import Amount from "@/components/ui/Amount";
 import Drawer from "@/components/ui/Drawer";
 import { fieldBase } from "@/components/ui/Field";
 import PageHeader from "@/components/ui/PageHeader";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { downloadCsv } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
@@ -85,20 +86,18 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
   const r = t.result!;
   const refund = r.ipp.result < 0;
   const comp = completeness(t.profile!);
+  // Profil incomplet sans impôt calculé : pas de « 0 € » trompeur, on invite à compléter
+  const noIncome = !r.complete && Math.abs(r.ipp.total) < 0.5 && Math.abs(r.ipp.result) < 0.5;
   const opps = (t.opportunities as any[]).filter((o) => !o.userStatus && o.status !== "used");
   return (
     <div className="space-y-6">
       {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré : le profil fiscal ne peut pas être enregistré.</p>}
-      {/* 1. Trois chiffres */}
-      <section aria-label="Résultat" className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1.4fr] gap-px bg-line rounded-lg overflow-hidden border border-line">
-        <Figure label="Impôt estimé" value={r.ipp.total} note={<>tous prélèvements : <Amount value={r.totalBurden} digits={0} /></>} />
-        <Figure label="Déjà payé" value={r.ipp.credits} note="précomptes et versements anticipés" />
-        <div className="bg-surface p-4">
-          <p className="text-caption text-muted">{refund ? "Remboursement attendu" : "Supplément à payer"}</p>
-          <p className={`text-display tabular-nums leading-tight ${refund ? "text-positive" : "text-ink"}`} aria-live="polite"><Amount value={Math.abs(r.ipp.result)} digits={0} /></p>
-          <p className="text-caption text-muted flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</p>
-        </div>
-      </section>
+      {/* 1. Trois chiffres : le résultat en chiffre principal, l'impôt estimé et le déjà payé en appui */}
+      <Statement label={noIncome ? "Résultat de l'impôt" : refund ? "Remboursement attendu" : "Supplément à payer"} value={noIncome ? null : Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
+        unknown="Profil à compléter"
+        status={noIncome ? [{ tone: "muted" as const, text: <>Indiquez vos revenus dans le <Link href={`/parametres/profil-fiscal?annee=${year}&etape=revenus`}>profil fiscal</Link> pour calculer l'impôt</> }] : undefined}
+        aside={[{ label: "Impôt estimé", value: r.ipp.total, sub: <>tous prélèvements : <Amount value={r.totalBurden} digits={0} /></> }, { label: "Déjà payé", value: r.ipp.credits, sub: "précomptes et versements anticipés" }]}
+        explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">estimation incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
 
       <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start">
         {/* 2. Cascade */}
@@ -116,7 +115,7 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
           <section aria-label="Informations manquantes" className="space-y-2">
             <h2 className="text-h3">Informations manquantes {comp.missing.length + r.missingParams.length > 0 && <span className="text-muted font-normal">· {comp.missing.length + r.missingParams.length}</span>}</h2>
             {comp.missing.length === 0 && r.missingParams.length === 0 ? <p className="text-small text-muted">Profil complet ({comp.pct} %).</p> : (
-              <ul className="text-small divide-y divide-line border border-line rounded-lg bg-surface">
+              <ul className="text-small divide-y divide-line border-y border-line">
                 {comp.missing.slice(0, 5).map((m) => <li key={m.key}><Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}&etape=${m.step}`}>
                   <span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span><span className="text-ink">{m.label}</span> <span className="text-muted">— {m.impact}</span></span></Link></li>)}
                 {comp.missing.length > 5 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {comp.missing.length - 5} autres dans le profil fiscal</Link></li>}
@@ -136,16 +135,6 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
   );
 }
 
-function Figure({ label, value, note }: { label: string; value: number; note: React.ReactNode }) {
-  return (
-    <div className="bg-surface p-4">
-      <p className="text-caption text-muted">{label}</p>
-      <p className="text-h2 tabular-nums"><Amount value={value} digits={0} /></p>
-      <p className="text-caption text-muted">{note}</p>
-    </div>
-  );
-}
-
 // Cascade : barres horizontales (une par étape du moteur), décalées comme un pont ; clic = détail
 function Cascade({ r, open }: { r: NonNullable<Sheet["result"]>; open: (d: DetailKey) => void }) {
   const steps = r.waterfall.filter((s) => !(s.kind === "plus" || s.kind === "minus") || Math.abs(s.value) >= 0.5);
@@ -161,16 +150,16 @@ function Cascade({ r, open }: { r: NonNullable<Sheet["result"]>; open: (d: Detai
   const lo = Math.min(0, ...rows.map((x) => x.from)); const span = Math.max(max, Math.max(...rows.map((x) => x.to)) - lo);
   const color = (k: string, v: number) => (k === "minus" ? "bg-positive/70" : k === "plus" ? "bg-negative/70" : k === "end" ? (v < 0 ? "bg-positive" : "bg-ink") : "bg-gray-400");
   return (
-    <section aria-label="Du revenu brut au résultat" className="card p-4 space-y-1">
+    <section aria-label="Du revenu brut au résultat" className="space-y-1">
       <h2 className="text-h3 mb-2">Du revenu brut au résultat</h2>
       <ol className="space-y-1">
         {rows.map((s, i) => (
           <li key={i} className={s.label === "Impôt selon le barème" ? "pt-2 mt-1 border-t border-line" : ""}>
-            <button type="button" onClick={() => open(STEP_DETAIL[s.label] ?? "calcul")} className="w-full grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6.5rem] items-center gap-3 text-small rounded px-1 py-1 hover:bg-gray-50 text-left"
+            <button type="button" onClick={() => open(STEP_DETAIL[s.label] ?? "calcul")} className="w-full grid grid-cols-[minmax(0,8.5rem)_minmax(3rem,1fr)_5.5rem] sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6.5rem] items-center gap-2 sm:gap-3 text-small rounded px-1 py-1 hover:bg-gray-50 text-left"
               aria-label={`${s.label} : ${Math.round(s.value)} euros — voir le détail`}>
               <span className={`truncate ${s.kind === "subtotal" || s.kind === "end" ? "font-medium text-ink" : "text-muted"}`}>{s.label}</span>
               <span className="relative h-3" aria-hidden="true">
-                <span className={`absolute inset-y-0 rounded-sm ${color(s.kind, s.value)}`} style={{ left: `${((s.from - lo) / span) * 100}%`, width: `${Math.max(0.4, ((s.to - s.from) / span) * 100)}%` }} />
+                <span className={`absolute inset-y-0 rounded-sm ${color(s.kind, s.value)}`} style={{ left: `${((s.from - lo) / span) * 100}%`, width: `max(3px, ${((s.to - s.from) / span) * 100}%)` }} />
               </span>
               <span className={`tabular-nums text-right ${s.kind === "end" ? "font-semibold" : ""}`}>{s.kind === "minus" ? "−" : s.kind === "plus" ? "+" : ""}<Amount value={Math.abs(s.value)} digits={0} /></span>
             </button>

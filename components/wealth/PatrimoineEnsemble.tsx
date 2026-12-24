@@ -8,8 +8,9 @@ import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
-import { PrimaryKpi } from "@/components/ui/Kpi";
+import { ChangeLine } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
 import HouseholdWealth from "@/components/wealth/HouseholdWealth";
@@ -27,7 +28,7 @@ import { formatPct , num } from "@/lib/format";
 import { setValuationBasis } from "@/lib/hooks/useValuationBasis";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/wealth";
-import { VIZ, EMPLOYER, NEGATIVE, GRID, AXIS_TICK, AXIS_LINE, axisEuro } from "@/lib/theme";
+import { VIZ, EMPLOYER, GRID, AXIS_TICK, AXIS_LINE, axisEuro } from "@/lib/theme";
 
 type Line = { key: string; label: string; value: number; color: string; note?: string };
 
@@ -100,15 +101,20 @@ export default function PatrimoineEnsemble() {
   const missingMonths = evolution.filter((e) => e.Liquidités == null);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <PageHeader title={msg("wealth.patrimoineEnsemble.patrimoine")}>
         <ValuationSwitch basis={s.valuationBasis} />
       </PageHeader>
 
-      <section className="depth space-y-3" data-no-reveal>
-        <PrimaryKpi shared label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth} change={wealthChange(s)} status={wealthStatus(s)} />
-        <DataAsOf s={s} />
-      </section>
+      <Statement label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
+        tip="Total des actifs − dettes restantes, sur la base choisie (prix d'acquisition ou valeur de marché)."
+        aside={[{ label: "Total des actifs", value: totalAssets }, { label: "Dettes", value: debts }]}
+        explain={<><ChangeLine change={wealthChange(s)} />{wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}<div className="mt-2"><DataAsOf s={s} /></div></>}
+        status={[
+          ...(s.pricesReady && mv.unpriced.length ? [{ text: <>Prix indisponible : {mv.unpriced.join(", ")} <Link href="/patrimoine/investissements?vue=positions">corriger</Link></> }] : []),
+          ...(s.pricesReady && mv.stale.length ? [{ text: <>Prix périmé : {mv.stale.join(", ")} <Link href="/patrimoine/investissements?vue=positions">mettre à jour</Link></> }] : []),
+          ...(mv.excluded.length ? [{ text: <>Taux de change indisponible : {mv.excluded.join(", ")} exclu{mv.excluded.length > 1 ? "s" : ""} des totaux</> }] : []),
+        ]} />
       <SavingsStock s={s} />
 
       <section className="grid lg:grid-cols-[1.15fr_1fr] gap-10 items-start">
@@ -119,41 +125,41 @@ export default function PatrimoineEnsemble() {
             <div className="h-2.5 rounded-full overflow-hidden flex bg-gray-100" style={{ width: `${(totalAssets / scale) * 100}%` }}>
               {assetLines.filter((l) => l.value > 0).map((l) => <div key={l.key} style={{ width: `${totalAssets > 0 ? (l.value / totalAssets) * 100 : 0}%`, backgroundColor: l.color }} />)}
             </div>
-            {debts > 0 && <div className="h-2.5 rounded-full" style={{ width: `${(debts / scale) * 100}%`, backgroundColor: NEGATIVE, opacity: 0.75 }} />}
+            {debts > 0 && <div className="h-2.5 rounded-full bg-ink/25" style={{ width: `${(debts / scale) * 100}%` }} />}
           </div>
           <dl className="mt-4 text-sm">
-            <dt className="text-caption uppercase tracking-wide text-muted pb-1">{msg("wealth.patrimoineEnsemble.actifs")}</dt>
+            <dt className="text-small font-medium text-muted pb-1">{msg("wealth.patrimoineEnsemble.actifs")}</dt>
             {assetLines.map((l) => (
               <div key={l.key} className="flex items-center justify-between gap-3 py-2 border-t border-line">
                 <dt className="flex items-center gap-2 text-gray-700 min-w-0"><span aria-hidden="true" className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: l.color }} /><span className="truncate">{l.label}</span>{l.note && <span className="text-caption text-muted hidden sm:inline">· {l.note}</span>}</dt>
-                <dd className="tabular-nums text-ink"><Amount value={l.value} /></dd>
+                <dd className="tabular-nums text-ink"><Amount value={l.value} digits={0} /></dd>
               </div>
             ))}
-            <div className="flex items-center justify-between py-2 border-t border-line font-medium"><dt>{msg("wealth.patrimoineEnsemble.total_des_actifs")}</dt><dd className="tabular-nums"><Amount value={totalAssets} /></dd></div>
-            <dt className="text-caption uppercase tracking-wide text-muted pt-4 pb-1">{msg("wealth.patrimoineEnsemble.passifs")}</dt>
+            <div className="flex items-center justify-between py-2 border-t border-line font-medium"><dt>{msg("wealth.patrimoineEnsemble.total_des_actifs")}</dt><dd className="tabular-nums"><Amount value={totalAssets} digits={0} /></dd></div>
+            <dt className="text-small font-medium text-muted pt-4 pb-1">{msg("wealth.patrimoineEnsemble.passifs")}</dt>
             <div className="flex items-center justify-between gap-3 py-2 border-t border-line">
-              <dt className="flex items-center gap-2 text-gray-700"><span aria-hidden="true" className="w-2 h-2 rounded-sm" style={{ backgroundColor: NEGATIVE, opacity: 0.75 }} />{msg("wealth.patrimoineEnsemble.dettes_capital_restant_du")}</dt>
-              <dd className="tabular-nums text-ink">{debts > 0 ? <>−<Amount value={debts} /></> : <Amount value={0} />}</dd>
+              <dt className="flex items-center gap-2 text-gray-700"><span aria-hidden="true" className="w-2 h-2 rounded-sm bg-ink/25" />{msg("wealth.patrimoineEnsemble.dettes_capital_restant_du")}</dt>
+              <dd className="tabular-nums text-ink">{debts > 0 ? <>−<Amount value={debts} digits={0} /></> : <Amount value={0} digits={0} />}</dd>
             </div>
-            <div className="flex items-center justify-between py-2.5 border-t-2 border-ink/20 mt-1 font-semibold text-ink"><dt>{msg("wealth.patrimoineEnsemble.patrimoine_net")}</dt><dd className="tabular-nums"><Amount value={s.totalWealth} /></dd></div>
+            <div className="flex items-center justify-between py-2.5 border-t-2 border-ink/20 mt-1 font-semibold text-ink"><dt>{msg("wealth.patrimoineEnsemble.patrimoine_net")}</dt><dd className="tabular-nums"><Amount value={s.totalWealth} digits={0} /></dd></div>
           </dl>
           <Link href="/patrimoine/dettes" className="text-small text-accent-strong hover:underline">{msg("wealth.patrimoineEnsemble.voir_les_dettes")}</Link>
         </div>
 
         {/* Valorisation des investissements cotés : les deux bases, toujours visibles */}
-        <div className="card p-5">
-          <h2 className="text-h3 text-ink">{msg("wealth.patrimoineEnsemble.investissements_cotes")}</h2>
+        <div className="lg:border-l lg:border-line lg:pl-8">
+          <h2 className="text-h2 text-ink">{msg("wealth.patrimoineEnsemble.investissements_cotes")}</h2>
           <dl className="grid grid-cols-2 gap-4 mt-4">
             <div>
               <dt className="text-xs text-muted">{msg("wealth.patrimoineEnsemble.prix_d_acquisition")}</dt>
-              <dd className="text-lg font-semibold tabular-nums"><Amount value={s.listedInvestedCapital} /></dd>
+              <dd className="text-lg font-semibold tabular-nums"><Amount value={s.listedInvestedCapital} digits={0} /></dd>
               <p className="text-xs text-muted">{listedSplit.employer > 0 ? <>{msg("wealth.patrimoineEnsemble.votre_argent")}<Amount value={listedSplit.own} digits={0} />{msg("wealth.patrimoineEnsemble.apport_de_l_employeur")}<Amount value={listedSplit.employer} digits={0} />{listedSplit.reinvested > 0 && <>{msg("wealth.patrimoineEnsemble.dividendes_reinvestis")}<Amount value={listedSplit.reinvested} digits={0} /></>}</> : "Ce que vous avez payé (frais compris) pour les titres détenus"}</p>
             </div>
             <div>
               <dt className="text-xs text-muted flex items-center gap-1.5">Valeur de marché
                 {s.pricesReady && (mv.unpriced.length + mv.excluded.length > 0 ? <StatusBadge status="missing" /> : mv.stale.length > 0 ? <StatusBadge status="stale" /> : <StatusBadge status="live" />)}
               </dt>
-              <dd className="text-lg font-semibold tabular-nums">{s.pricesReady ? <Amount value={mv.pricedTotal} /> : <span className="text-gray-400">{msg("wealth.patrimoineEnsemble.chargement")}</span>}</dd>
+              <dd className="text-lg font-semibold tabular-nums">{s.pricesReady ? <Amount value={mv.pricedTotal} digits={0} /> : <span className="text-gray-400">{msg("wealth.patrimoineEnsemble.chargement")}</span>}</dd>
               <p className="text-xs text-muted">{mv.complete ? "Quantité × dernier prix (cours, VNI, relevé)" : "Positions avec un prix valide uniquement"}</p>
             </div>
           </dl>
@@ -166,21 +172,6 @@ export default function PatrimoineEnsemble() {
               {s.listedInvestedCapital > 0 && ` (${formatPct((gain / s.listedInvestedCapital) * 100, 1, true)})`}
             </p>
           )}
-          {s.pricesReady && mv.unpriced.length > 0 && (
-            <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-3">
-              Prix indisponible pour {mv.unpriced.join(", ")} : exclu{mv.unpriced.length > 1 ? "s" : ""} de la valeur de marché{market ? " et compté à son prix d'acquisition dans le patrimoine net" : ""}.
-            </p>
-          )}
-          {s.pricesReady && mv.stale.length > 0 && (
-            <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-3">
-              Prix périmé pour {mv.stale.join(", ")} — <Link href="/patrimoine/investissements?vue=positions" className="underline">{msg("wealth.patrimoineEnsemble.voir_les_positions")}</Link>.
-            </p>
-          )}
-          {mv.excluded.length > 0 && (
-            <p className="text-xs text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2 mt-3">
-              Taux de change indisponible : {mv.excluded.join(", ")} exclu{mv.excluded.length > 1 ? "s" : ""} des totaux.
-            </p>
-          )}
           <Link href="/patrimoine/investissements" className="inline-block text-sm text-accent-strong font-medium mt-4">{msg("wealth.patrimoineEnsemble.voir_les_positions_2")}</Link>
         </div>
       </section>
@@ -191,7 +182,7 @@ export default function PatrimoineEnsemble() {
           <p className="text-xs text-muted">Liquidités en fin de mois + investissements {market ? "en valeur de marché en fin de mois" : "au prix d'acquisition"}</p>
         </div>
         {evolution.length > 0 ? (
-          <div className="card p-4">
+          <div>
             <ChartFrame title={msg("wealth.patrimoineEnsemble.liquidites_et_investissements")} question={`${evolution[0].label} → ${evolution[evolution.length - 1].label}, empilés`}
               summary={`${evolution.length - missingMonths.length} mois avec solde sur ${evolution.length}. Un mois sans solde saisi est un trou, pas un zéro.`}
               table={{ columns: [{ label: msg("wealth.patrimoineEnsemble.mois") }, { label: msg("wealth.patrimoineEnsemble.liquidites"), numeric: true }, { label: `Investissements (${basisNote})`, numeric: true }, { label: msg("wealth.patrimoineEnsemble.total"), numeric: true }],

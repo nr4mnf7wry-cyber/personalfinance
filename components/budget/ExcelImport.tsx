@@ -135,7 +135,7 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
               <button
                 onClick={confirmImport}
                 disabled={confirming}
-                className="px-4 py-2 rounded-lg bg-ink text-white hover:bg-gray-800 disabled:opacity-50"
+                className="px-4 py-2 rounded-lg bg-ink text-surface hover:bg-gray-800 disabled:opacity-50"
               >
                 {confirming ? "Import en cours..." : `Confirmer l'import (${result.monthCount} mois)`}
               </button>

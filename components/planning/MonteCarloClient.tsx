@@ -10,9 +10,10 @@ import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
+import Drawer from "@/components/ui/Drawer";
 import { fieldBase, inputClass } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
-import { PageSkeleton, ErrorState } from "@/components/ui/States";
+import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
@@ -59,6 +60,9 @@ export default function MonteCarloClient() {
   const [compare, setCompare] = useState<string[]>([]);
   const [cmp, setCmp] = useState<{ name: string; params: ScenarioParams; out: McOutput }[] | null>(null);
   const [name, setName] = useState("");
+  // Paramètres ouverts sur ordinateur, repliés sur mobile (décidé au premier rendu : pas de décalage)
+  const [isDesktop] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
+  const [settingsOpen, setSettingsOpen] = useState(isDesktop);
 
   useEffect(() => {
     setGoalsReady(false);
@@ -171,11 +175,8 @@ export default function MonteCarloClient() {
   const last = out ? (view === "real" ? out.real : out.nominal) : null;
   const set = (patch: Partial<ScenarioParams>) => setP({ ...p, ...patch });
 
-  return (
-    <div className="space-y-10">
-      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-8 items-start">
-        {/* -------- Hypothèses -------- */}
-        <form className="card p-5 space-y-5 min-w-0" onSubmit={(e) => { e.preventDefault(); simulate(); }} aria-label={msg("planning.monteCarloClient.hypotheses_de_la_simulation")}>
+  const settingsForm = (
+        <form className={`space-y-5 min-w-0 ${isDesktop ? "pt-4" : ""}`} onSubmit={(e) => { e.preventDefault(); simulate(); if (!isDesktop) setSettingsOpen(false); }} aria-label={msg("planning.monteCarloClient.hypotheses_de_la_simulation")}>
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><F t="Point de départ">
               <select className={inputClass} value={p.startBasis} onChange={(e) => set({ startBasis: e.target.value as any })}>
@@ -246,11 +247,33 @@ export default function MonteCarloClient() {
             <Button variant="ghost" onClick={() => { if (defaults) { setP(defaults); simulate(defaults); } }}>{msg("planning.monteCarloClient.reinitialiser")}</Button>
           </div>
         </form>
+  );
+
+  return (
+    <div className="space-y-10">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
+        {/* -------- Paramètres (panneau repliable ; le résultat vient d'abord) -------- */}
+        {isDesktop ? (
+          <details className="mc-settings lg:order-2" open={settingsOpen} onToggle={(e) => setSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary className="mc-settings-summary">Paramètres de la simulation</summary>
+            {settingsForm}
+          </details>
+        ) : (
+          <>
+            <div className="mc-settings flex items-center justify-between gap-3"><span className="text-sm font-semibold text-ink">Paramètres de la simulation</span><Button size="sm" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">Modifier</Button></div>
+            {/* Mobile : paramètres dans une feuille du bas */}
+            <Drawer open={settingsOpen} title="Paramètres de la simulation" onClose={() => setSettingsOpen(false)}>{settingsForm}</Drawer>
+          </>
+        )}
 
         {/* -------- Résultat -------- */}
-        <div className="space-y-6 min-w-0">
+        <div className="space-y-6 min-w-0 lg:order-1">
+          {out && toInput(p).input.startValue <= 0 && p.monthlySavings <= 0 && (
+            <EmptyState title="Rien à projeter pour l'instant" hint="Indiquez votre épargne mensuelle dans les paramètres (ou la capacité d'épargne des Hypothèses) pour lancer la projection."
+              action={<Button onClick={() => setSettingsOpen(true)}>Ouvrir les paramètres</Button>} />
+          )}
           {err && <ErrorState message={err} />}
-          {out && last && (
+          {out && last && !(toInput(p).input.startValue <= 0 && p.monthlySavings <= 0) && (
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
@@ -259,10 +282,10 @@ export default function MonteCarloClient() {
                   <p className="text-xs text-muted tabular-nums">{msg("planning.monteCarloClient.1_chance_sur_10")}<Amount value={last.p10[p.years]} digits={0} />{msg("planning.monteCarloClient.1_sur_10_au")}<Amount value={last.p90[p.years]} digits={0} /></p>
                 </div>
                 <div role="radiogroup" aria-label={msg("planning.monteCarloClient.unite")} className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface text-sm">
-                  {(["real", "nominal"] as const).map((v) => <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`px-3 py-1.5 rounded-md ${view === v ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{v === "real" ? "Euros d'aujourd'hui" : "Euros courants"}</button>)}
+                  {(["real", "nominal"] as const).map((v) => <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)} className={`px-3 py-1.5 rounded-md ${view === v ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{v === "real" ? "Euros d'aujourd'hui" : "Euros courants"}</button>)}
                 </div>
               </div>
-              <div className="card p-4">
+              <div>
                 <LazyChart width="100%" height={300}>
                   <ComposedChart data={series}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />

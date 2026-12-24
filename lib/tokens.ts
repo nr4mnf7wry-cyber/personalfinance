@@ -51,9 +51,10 @@ export const viz = ["#1F3A64", "#A8823C", "#3E9CA3", "#60689F", "#76542D", "#744
 
 // Échelle typographique (taille, interlignage, graisse).
 export const type = {
-  display: ["2.25rem", { lineHeight: "2.5rem", letterSpacing: "-0.02em", fontWeight: "600" }],
-  h1: ["1.5rem", { lineHeight: "2rem", letterSpacing: "-0.015em", fontWeight: "600" }],
-  h2: ["1.125rem", { lineHeight: "1.5rem", letterSpacing: "-0.01em", fontWeight: "600" }],
+  // Échelle « relevé » : 44 (chiffre principal) · 20 (titres) · 15 · 13 · 12
+  display: ["2.75rem", { lineHeight: "3rem", letterSpacing: "-0.03em", fontWeight: "600" }],
+  h1: ["1.25rem", { lineHeight: "1.75rem", letterSpacing: "-0.01em", fontWeight: "600" }],
+  h2: ["1.0625rem", { lineHeight: "1.5rem", letterSpacing: "-0.005em", fontWeight: "600" }],
   h3: ["0.9375rem", { lineHeight: "1.375rem", fontWeight: "600" }],
   body: ["0.875rem", { lineHeight: "1.375rem" }],
   small: ["0.8125rem", { lineHeight: "1.25rem" }],

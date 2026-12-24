@@ -90,7 +90,7 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
         <ChartFrame title={msg("budget.flowsHistory.revenus_depenses_et_solde")} question={`${range ? `${range} derniers mois` : "Tout l'historique"} · barres : revenus et dépenses ; ligne : solde net`}
           actions={<div className="flex items-center gap-1" role="group" aria-label={msg("budget.flowsHistory.periode")}>
             {RANGES.map((r) => <button key={r.id} type="button" aria-pressed={range === r.id} onClick={() => setRange(r.id)}
-              className={`text-caption px-2 py-1 rounded ${range === r.id ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{r.label}</button>)}
+              className={`text-caption px-2 py-1 rounded ${range === r.id ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{r.label}</button>)}
           </div>}
           summary={`${cashflowSeries.filter((c) => c.Revenus != null).length} mois saisis sur ${cashflowSeries.length} ; solde net négatif ${cashflowSeries.filter((c) => (c.Net ?? 0) < 0).length} mois. Mois non saisis : trous.${outliers.length ? ` Valeur exceptionnelle : ${outliers.map((o) => o.cause).join(", ")}.` : ""}`}
           table={{ columns: [{ label: msg("budget.patrimoineEnsemble.mois") }, { label: msg("budget.taxSheet.revenus"), numeric: true }, { label: msg("budget.dashboardAnalyse.depenses"), numeric: true }, { label: msg("budget.dashboardAnalyse.solde_net"), numeric: true }],

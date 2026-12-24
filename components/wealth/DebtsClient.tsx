@@ -6,9 +6,9 @@ import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import Drawer from "@/components/ui/Drawer";
 import { inputClass } from "@/components/ui/Field";
-import { PrimaryKpi, KpiRow } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
 import RowMenu, { type RowAction } from "@/components/ui/RowMenu";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
@@ -148,28 +148,22 @@ export default function DebtsClient() {
         <Button variant="primary" onClick={() => { cancelForm(); setShowForm(true); }}>{msg("wealth.debtsClient.ajouter_une_dette")}</Button>
       </PageHeader>
 
-      <section aria-label={msg("wealth.debtsClient.capital_restant_du")}>
-        <PrimaryKpi label={msg("wealth.debtsClient.capital_restant_du")} value={totals.remaining} note={active.length ? `au ${formatDate(now)}, remboursements anticipés déduits` : "Aucune dette en cours"} />
-        {active.length > 0 && (
-          <KpiRow items={[
-            { label: msg("wealth.debtsClient.mensualites"), value: totals.monthly, note: "par mois" },
-            { label: msg("wealth.debtsClient.interets_restant_a_payer"), value: totals.interest, note: totals.interest < 0.005 ? "financement sans intérêt" : "selon l'échéancier" },
-          ]} />
-        )}
-        {active.length > 0 && <p className="text-small text-muted mt-3">Fin prévue du dernier remboursement : <span className="text-ink">{monthYear(totals.end)}</span></p>}
-      </section>
+      <Statement label={msg("wealth.debtsClient.capital_restant_du")} value={totals.remaining} unknown="Aucune dette en cours"
+        aside={active.length ? [{ label: msg("wealth.debtsClient.mensualites"), value: totals.monthly, sub: "par mois" },
+          { label: msg("wealth.debtsClient.interets_restant_a_payer"), value: totals.interest, sub: totals.interest < 0.005 ? "financement sans intérêt" : "selon l'échéancier" }] : undefined}
+        explain={active.length ? <>Au {formatDate(now)}, remboursements anticipés déduits · fin du dernier remboursement : <span className="text-ink">{monthYear(totals.end)}</span></> : undefined} />
 
       <section aria-labelledby="h-debts">
-        <h2 id="h-debts" className="text-h3 text-ink mb-2">{active.length} dette{active.length > 1 ? "s" : ""} active{active.length > 1 ? "s" : ""}{rowsData.length > active.length ? ` · ${rowsData.length - active.length} soldée${rowsData.length - active.length > 1 ? "s" : ""}` : ""}</h2>
+        <h2 id="h-debts" className="text-h2 text-ink mb-2">{active.length} dette{active.length > 1 ? "s" : ""} active{active.length > 1 ? "s" : ""}{rowsData.length > active.length ? ` · ${rowsData.length - active.length} soldée${rowsData.length - active.length > 1 ? "s" : ""}` : ""}</h2>
         {rowsData.length === 0 ? (
           <p className="text-small text-muted border-y border-line py-6 text-center">{msg("wealth.debtsClient.aucune_dette_enregistree")}</p>
         ) : (
-          <ul className="space-y-2 md:space-y-0 md:divide-y md:divide-line md:border-y md:border-line">
+          <ul className="divide-y divide-line border-y border-line">
             <li aria-hidden="true" className="hidden md:grid grid-cols-[minmax(0,1.6fr)_0.8fr_0.9fr_1fr_1.5fr_44px] gap-4 py-2 text-caption text-muted">
               <span>{msg("wealth.debtsClient.dette")}</span><span className="text-right">{msg("wealth.debtsClient.taux")}</span><span className="text-right">{msg("wealth.debtsClient.mensualite")}</span><span className="text-right">{msg("wealth.debtsClient.restant_du")}</span><span>{msg("wealth.debtsClient.rembourse")}</span><span />
             </li>
             {rowsData.map(({ d, st, prepaid, end, repaidPct, active: isActive }) => (
-              <li key={d.id} className="rounded-lg border border-line md:border-0 md:rounded-none p-3 md:px-0 md:py-3 grid grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_0.8fr_0.9fr_1fr_1.5fr_44px] gap-x-4 gap-y-1.5 items-center text-small">
+              <li key={d.id} className="py-3 grid grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_0.8fr_0.9fr_1fr_1.5fr_44px] gap-x-4 gap-y-1.5 items-center text-small">
                 <span className="col-span-2 md:col-span-1 min-w-0 flex items-start justify-between gap-2">
                   <span className="min-w-0">
                     <button type="button" className="font-medium text-ink hover:underline underline-offset-2 text-left" onClick={() => setDetailId(d.id)}>{d.name}</button>
@@ -178,8 +172,8 @@ export default function DebtsClient() {
                   <span className="md:hidden"><RowMenu label={`Actions pour ${d.name}`} actions={menuFor(d)} /></span>
                 </span>
                 <span className="md:text-right"><span className="md:hidden text-caption text-muted">{msg("wealth.debtsClient.taux_2")}</span><span className="whitespace-nowrap tabular-nums">{formatPctSmart(d.interestRatePct, 2)}</span>{d.interestRatePct === 0 && <span className="mt-1 ml-1.5 inline-block md:block md:w-fit md:ml-auto rounded bg-info-soft text-info px-1.5 py-0.5 text-caption whitespace-nowrap">{msg("wealth.debtsClient.financement_a_0")}</span>}</span>
-                <span className="text-right tabular-nums"><span className="md:hidden text-caption text-muted block">{msg("wealth.debtsClient.mensualite")}</span><Amount value={d.monthlyPayment} /></span>
-                <span className="text-right tabular-nums font-medium"><span className="md:hidden text-caption text-muted block font-normal">{msg("wealth.debtsClient.restant_du")}</span><Amount value={st.remainingBalance} />
+                <span className="text-right tabular-nums"><span className="md:hidden text-caption text-muted block">{msg("wealth.debtsClient.mensualite")}</span><Amount value={d.monthlyPayment} digits={0} /></span>
+                <span className="text-right tabular-nums font-medium"><span className="md:hidden text-caption text-muted block font-normal">{msg("wealth.debtsClient.restant_du")}</span><Amount value={st.remainingBalance} digits={0} />
                   {prepaid > 0 && <span className="block text-caption text-muted font-normal">{msg("wealth.debtsClient.dont")}<Amount value={prepaid} digits={0} />{msg("wealth.debtsClient.rembourses_en_avance")}</span>}</span>
                 <span className="col-span-2 md:col-span-1">
                   {!isActive ? <span className="text-caption text-positive font-medium">{msg("wealth.debtsClient.soldee")}</span> : (
@@ -247,7 +241,7 @@ function DebtDetail({ row, prepayForm, setPrepayForm, onPrepay, startPrepay }: {
   return (
     <div className="space-y-6 text-small">
       <dl className="grid grid-cols-2 gap-3">
-        <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.restant_du")}</dt><dd className="font-semibold tabular-nums"><Amount value={st.remainingBalance} /></dd></div>
+        <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.restant_du")}</dt><dd className="font-semibold tabular-nums"><Amount value={st.remainingBalance} digits={0} /></dd></div>
         <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.taux")}</dt><dd className="font-semibold">{formatPctSmart(d.interestRatePct, 2)}{d.interestRatePct === 0 && <span className="ml-1.5 text-caption text-info">{msg("wealth.debtsClient.financement_a_0_2")}</span>}</dd></div>
         <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.interets_restants")}</dt><dd className="font-semibold tabular-nums"><Amount value={row.remainingInterest} /></dd></div>
         <div><dt className="text-caption text-muted">{msg("wealth.debtsClient.fin_prevue")}</dt><dd className="font-semibold">{my(row.end)}</dd></div>

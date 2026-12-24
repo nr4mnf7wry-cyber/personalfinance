@@ -11,7 +11,7 @@ export default function ValuationSwitch({ basis, size = "md" }: { basis: Valuati
     <div role="radiogroup" aria-label={msg("wealth.valuationSwitch.base_de_valorisation")} className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface">
       {(["cost", "market"] as const).map((b) => (
         <button key={b} type="button" role="radio" aria-checked={basis === b} onClick={() => setValuationBasis(b)}
-          className={clsx("rounded-md", size === "sm" ? "text-caption px-2 py-1" : "text-sm px-3 py-1.5", basis === b ? "bg-ink text-white" : "text-muted hover:text-ink")}>
+          className={clsx("rounded-md", size === "sm" ? "text-caption px-2 py-1" : "text-sm px-3 py-1.5", basis === b ? "bg-ink text-surface" : "text-muted hover:text-ink")}>
           {b === "cost" ? "Prix d'acquisition" : "Valeur de marché"}
         </button>
       ))}

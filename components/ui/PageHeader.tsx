@@ -14,8 +14,9 @@ export default function PageHeader({ title, subtitle, children, menu }: {
 }) {
   useRegisterTitle(title);
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
-      <div className="min-w-0">
+    // Une seule ligne : titre à gauche, actions à droite (le menu « ⋯ » reste à côté du titre, y compris sur mobile)
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 mb-6">
+      <div className="min-w-0 flex-1 basis-[11rem]">
         <h1 className="page-title text-h1 text-ink">{title}</h1>
         {subtitle && <p className="text-small text-muted mt-0.5">{subtitle}</p>}
       </div>

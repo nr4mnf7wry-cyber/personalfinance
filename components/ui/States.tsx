@@ -21,10 +21,11 @@ export function PageSkeleton({ rows = 5 }: { rows?: number }) {
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
   return (
-    <div className="card p-8 text-center">
-      <p className="font-medium">{title}</p>
-      {hint && <p className="text-sm text-gray-500 mt-1">{hint}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    // Une phrase, une action — jamais un graphique ou un tableau vide
+    <div className="empty-state">
+      <p className="font-medium text-ink">{title}</p>
+      {hint && <p className="text-small text-muted mt-1 max-w-prose">{hint}</p>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

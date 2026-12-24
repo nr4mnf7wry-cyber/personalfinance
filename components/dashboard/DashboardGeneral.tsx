@@ -6,10 +6,13 @@ import { useMemo } from "react";
 import { FeasBadge, fmtMonth, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
+import Equation from "@/components/ui/Equation";
 import InfoTip from "@/components/ui/InfoTip";
-import { PrimaryKpi } from "@/components/ui/Kpi";
+import { ChangeLine } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
+import StatusBadge from "@/components/ui/StatusBadge";
 import ValuationSwitch from "@/components/wealth/ValuationSwitch";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
@@ -51,32 +54,29 @@ export default function DashboardGeneral() {
   const split = savings && savings.savings != null && savings.market != null ? { a: Math.max(0, savings.savings), b: Math.abs(savings.market) } : null;
 
   return (
-    <div className="space-y-8">
-      <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`} />
+    <div className="space-y-6">
+      <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
 
-      {alerts.length > 0 && (
-        <ul className="space-y-2" aria-label="Alertes">
-          {alerts.map((a) => (
-            <li key={a.ruleKey + a.subjectKey} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-small ${a.severity === "action" ? "border-negative/30 bg-negative-soft" : "border-warning-line bg-warning-soft"}`}>
-              <span className="min-w-0"><strong className="font-medium">{a.title}</strong></span>
-              <span className="flex items-center gap-3">{a.href && <Link href={a.href} className="underline">{a.linkLabel ?? "Voir"}</Link>}
-                <button type="button" className="text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></span>
-            </li>))}
-        </ul>
-      )}
+      <Statement label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
+        tip="Liquidités (dernier solde de fin de mois) + placements + non coté − dettes restantes."
+        explain={<>
+          <ChangeLine change={wealthChange(s)} />
+          {wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}
+          <Equation label="Composition du patrimoine net" terms={[
+            { label: "Liquidités", value: s.liquidBalance ?? null },
+            { label: "Placements", value: s.listedPortfolioValue + (s.includeUnvested ? s.employer.unvestedValue : 0) },
+            ...(s.privateInvestedValue ? [{ label: "Non coté", value: s.privateInvestedValue }] : []),
+            { label: "Dettes", value: s.totalDebtRemaining, sign: "−" as const },
+          ]} />
+        </>}
+        status={alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))}>
+        {s.liquidAsOf && <p className="text-caption text-muted mt-2">Liquidités au {formatDate(new Date(s.liquidAsOf.year, s.liquidAsOf.month, 0))}</p>}
+      </Statement>
 
-      <section aria-label={msg("dashboard.patrimoineEnsemble.patrimoine_net")}>
-        <div className="depth flex flex-wrap items-start justify-between gap-4">
-          <PrimaryKpi shared label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth} change={wealthChange(s)} status={wealthStatus(s)}
-            note={s.liquidAsOf ? <>au {formatDate(new Date(s.liquidAsOf.year, s.liquidAsOf.month, 0))}</> : undefined} />
-          <ValuationSwitch basis={s.valuationBasis} size="sm" />
-        </div>
-      </section>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <section className="card p-5 space-y-2" aria-label="Épargne totale">
+      <div className="overview-band">
+        <section className="space-y-2" aria-label="Épargne totale">
           <h2 className="text-small text-muted">Épargne totale<InfoTip text="Liquidités + investissements + épargne-pension, à leur valeur. Sa variation se partage entre ce que vous avez épargné et l'effet des cours." /></h2>
-          <p className="text-2xl font-semibold tabular-nums">{savings?.stockEnd == null ? "—" : <Amount value={savings.stockEnd} digits={0} />}</p>
+          <p className="overview-figure">{savings?.stockEnd == null ? "—" : <Amount value={savings.stockEnd} digits={0} />}</p>
           {savings ? (
             <>
               <p className="text-caption text-muted">fin {MONTH_LABELS[savings.month - 1].toLowerCase()} {savings.year}{prefs.excludeLockedSavings ? " · hors avoirs bloqués" : ""}</p>
@@ -99,14 +99,14 @@ export default function DashboardGeneral() {
           ) : <p className="text-small text-muted">Confirmez un solde de fin de mois dans la <Link href="/input" className="underline">Saisie</Link>.</p>}
         </section>
 
-        <section className="card p-5 space-y-2" aria-label="Reste à dépenser ce mois">
+        <section className="space-y-2" aria-label="Reste à dépenser ce mois">
           <h2 className="text-small text-muted">Reste à dépenser ce mois</h2>
-          <p className={`text-2xl font-semibold tabular-nums ${t?.reste != null && t.reste < 0 ? "text-negative" : ""}`}>{t?.reste == null ? "—" : <Amount value={t.reste} digits={0} />}</p>
+          <p className={`overview-figure ${t?.reste != null && t.reste < 0 ? "text-negative" : ""}`}>{t?.reste == null ? "—" : <Amount value={t.reste} digits={0} />}</p>
           <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <>soit <Amount value={t.perDay} digits={0} /> par jour ({t.daysLeft} j)</> : t && t.income == null ? "Revenus du mois non confirmés" : ""}</p>
           <Link href="/plan" className="text-caption text-accent-strong hover:underline">Ouvrir le calendrier</Link>
         </section>
 
-        <section className="card p-5 space-y-2" aria-label={msg("dashboard.dashboardGeneral.objectif_principal")}>
+        <section className="space-y-2" aria-label={msg("dashboard.dashboardGeneral.objectif_principal")}>
           <h2 className="text-small text-muted">{msg("dashboard.dashboardGeneral.objectif_principal")}</h2>
           {main ? (
             <Link href={`/plan/objectifs?objectif=${main.goal.id}`} className="block space-y-2 group">
