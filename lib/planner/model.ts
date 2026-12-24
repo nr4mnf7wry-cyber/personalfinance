@@ -155,3 +155,14 @@ export function listView(cal: CalendarMonth, items: Item[], categoryRows: Item[]
   ];
   return { groups, total: t.reste };
 }
+
+/** Dernier montant saisi pour une catégorie (le plus récent par date) : repris quand on glisse la catégorie sur un jour.
+ *  null si aucune dépense de cette catégorie n'est connue — jamais 0. */
+export function lastAmountFor(days: { date: string; category: string; group: string; amount: number; pending?: boolean }[], category: string, group: string): number | null {
+  let best: { date: string; amount: number } | null = null;
+  for (const d of days) {
+    if (d.pending || d.category !== category || d.group !== group || !(d.amount > 0)) continue;
+    if (!best || d.date >= best.date) best = { date: d.date, amount: d.amount };
+  }
+  return best ? best.amount : null;
+}

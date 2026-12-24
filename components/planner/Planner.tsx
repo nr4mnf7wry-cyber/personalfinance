@@ -16,10 +16,11 @@ import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
+import { fetchMonth } from "@/lib/hooks/useCalendarMonth";
 import type { Planner as P, Scope } from "@/lib/hooks/usePlanner";
 import { reducedMotion } from "@/lib/hooks/useReveal";
 import { colorOf } from "@/lib/planner/colors";
-import { FILTERS, SECTIONS, SECTION_LABEL, addDays, type Filter, type Item, type Section } from "@/lib/planner/model";
+import { FILTERS, SECTIONS, SECTION_LABEL, addDays, lastAmountFor, type Filter, type Item, type Section } from "@/lib/planner/model";
 
 const WD = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const MAX_CHIPS = 2;
@@ -38,7 +39,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const [selDay, setSelDay] = useState<string>(initialDay);
   const [sel, setSel] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [quick, setQuick] = useState<{ date: string; category?: string; group?: "revenus" | "fixes" | "variables" } | null>(null);
+  const [quick, setQuick] = useState<{ date: string; category?: string; group?: "revenus" | "fixes" | "variables"; amount?: number | null } | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [scope, setScope] = useState<{ keys: string[]; date: string; at: { x: number; y: number } } | null>(null);
   const [sheet, setSheet] = useState<{ open: boolean; initial: DayEntry | null }>({ open: false, initial: null });
@@ -82,11 +83,17 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   // ---- Planifier (glisser-déposer ou clavier) ----
   const scheduleKeys = useCallback(async (keys: string[], date: string, sc: Scope) => {
     for (const k of keys) { const it = byKey.get(k); if (!it) continue;
-      if (it.kind === "category") { setSelDay(date); setQuick({ date, category: it.category, group: it.group === "revenus" ? "revenus" : "variables" }); continue; }
+      if (it.kind === "category") {
+        const group = it.group === "revenus" ? "revenus" : "variables";
+        // Montant repris : dernière dépense de la catégorie ce mois-ci, sinon le mois précédent (déjà en cache)
+        let amount = lastAmountFor((p.data?.days ?? []) as any, it.category, group);
+        if (amount == null) { const [py, pm] = month === 1 ? [year - 1, 12] : [year, month - 1]; amount = await fetchMonth(py, pm).then((d) => lastAmountFor(d.days as any, it.category, group)).catch(() => null); }
+        setSelDay(date); setQuick({ date, category: it.category, group, amount }); continue;
+      }
       if (it.date === date) continue;
       report(await p.schedule(it, date, sc)); }
     setSelDay(date);
-  }, [byKey, p, report]);
+  }, [byKey, p, report, year, month]);
   const requestSchedule = useCallback((keys: string[], date: string, at: { x: number; y: number }) => {
     const its = keys.map((k) => byKey.get(k)).filter(Boolean) as Item[];
     if (its.some((i) => i.recurring && i.date !== date)) { setScope({ keys, date, at }); return; }
@@ -266,7 +273,7 @@ const PanelSection = memo(function PanelSection({ s, items, sel, color, onSelect
 
 // ---------------------------------------------------------------------------------------------------------------
 const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today, selDay, sel, quick, picking, dragging, color, cats, year, month, onDay, onDayKey, onMoveSel, onSelect, onDragStart, onQuickSave, onQuickClose }: {
-  days: string[]; lead: number; byDay: Map<string, Item[]>; highlight: Focus; today: string; selDay: string; sel: string[]; quick: { date: string; category?: string; group?: any } | null; picking: boolean; dragging: boolean;
+  days: string[]; lead: number; byDay: Map<string, Item[]>; highlight: Focus; today: string; selDay: string; sel: string[]; quick: { date: string; category?: string; group?: any; amount?: number | null } | null; picking: boolean; dragging: boolean;
   color: (it: Item) => string; cats: { name: string; group: string; archived?: boolean }[]; year: number; month: number;
   onDay: (date: string, e: React.MouseEvent) => void; onDayKey: (date: string) => void; onMoveSel: (d: number) => void; onSelect: (it: Item, e: React.MouseEvent) => void;
   onDragStart: (e: React.PointerEvent, it: Item) => void; onQuickSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onQuickClose: () => void;
@@ -306,7 +313,7 @@ const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today,
               {items.length > MAX_CHIPS && <span className="planner-more">+{items.length - MAX_CHIPS} autre{items.length - MAX_CHIPS > 1 ? "s" : ""}</span>}
             </div>
             <span className="planner-add" aria-hidden="true">+</span>
-            {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} onSave={onQuickSave} onClose={onQuickClose} />}
+            {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} initialAmount={quick.amount} onSave={onQuickSave} onClose={onQuickClose} />}
           </div>
         );
       })}
