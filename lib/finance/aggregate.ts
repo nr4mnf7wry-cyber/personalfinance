@@ -3,6 +3,8 @@ import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
 import { eurAmountOf } from "@/lib/fx/historical";
 import { rateOf, type Rates } from "@/lib/fx/rates";
+import { monthKey } from "@/lib/month";
+import { sum } from "@/lib/num";
 
 export type Entry = {
   year: number;
@@ -45,10 +47,6 @@ export function investmentCashFlowEur(t: { type: string; amount: number; currenc
     ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0))
     : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
   return eurAmountOf({ amount: cash, currency: t.currency, fxRateToEur: t.fxRateToEur }, rates).value ?? 0;
-}
-
-export function monthKey(year: number, month: number) {
-  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 // Épargne d'un mois = ce qu'il reste en plus sur le compte (solde fin − solde début)
@@ -193,10 +191,6 @@ export function yearTotals(monthTotals: MonthTotals[], year: number) {
     ...savingsSummary(months),
     epargne: savingsSummary(months).totalSavings,
   };
-}
-
-export function sum(arr: number[]) {
-  return arr.reduce((a, b) => a + b, 0);
 }
 
 // Exclut tout mois futur (au-delà du mois calendaire réel) — utilisé par toutes

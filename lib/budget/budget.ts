@@ -1,8 +1,7 @@
 // Détection des charges récurrentes (et médiane utilisée par cette détection).
 // Fonctions pures (aucun accès réseau/DB) pour pouvoir les vérifier facilement.
 import { Entry } from "@/lib/finance/aggregate";
-
-const idx = (y: number, m: number) => y * 12 + (m - 1);
+import { fromIndex, monthIndex } from "@/lib/month";
 
 export function median(values: number[]): number {
   if (values.length === 0) return 0;
@@ -31,12 +30,12 @@ export type RecurringItem = {
 // NB : l'app n'a pas de transactions bancaires, la détection se fait donc sur les
 // lignes mensuelles de la saisie (catégorie × mois).
 export function detectRecurring(entries: Entry[], asOfYear: number, asOfMonth: number, windowMonths = 12): RecurringItem[] {
-  const end = idx(asOfYear, asOfMonth);
+  const end = monthIndex(asOfYear, asOfMonth);
   const start = end - windowMonths + 1;
   const byCat = new Map<string, Map<number, number>>();
   for (const e of entries) {
     if (e.group !== "fixes" && e.group !== "variables") continue;
-    const i = idx(e.year, e.month);
+    const i = monthIndex(e.year, e.month);
     if (i < start || i > end || e.amount <= 0) continue;
     const key = `${e.group}::${e.category}`;
     const m = byCat.get(key) ?? new Map<number, number>();
@@ -63,11 +62,10 @@ export function detectRecurring(entries: Entry[], asOfYear: number, asOfMonth: n
     const med = median(vals);
     const lastAmount = months.get(last)!;
     const [group, name] = key.split("::");
-    const ym = (i: number) => ({ year: Math.floor(i / 12), month: (i % 12) + 1 });
     out.push({
       name, group,
       presence: Array.from({ length: windowMonths }, (_, k) => months.has(start + k)),
-      lastIndex: ym(last), previousAmount: months.get(last - 1) ?? null, nextExpected: ym(last + 1),
+      lastIndex: fromIndex(last), previousAmount: months.get(last - 1) ?? null, nextExpected: fromIndex(last + 1),
       typical: med, lastAmount, monthsSeen: idxs.length, span, variation,
       changePct: med > 0 ? ((lastAmount - med) / med) * 100 : 0,
       annual: med * 12,

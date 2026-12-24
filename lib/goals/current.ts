@@ -6,6 +6,7 @@
 // Mode « manuel » : le montant que vous avez saisi. Source indisponible → null + raison.
 import { calculatedTarget, type GoalInput, type GoalType } from "@/lib/goals/plan";
 import type { AllocGoal, GoalSource } from "@/lib/goals/sources";
+import { r2 } from "@/lib/num";
 
 export type GoalRow = {
   id: string; name: string; type: GoalType; targetMode: string; targetAmount: number; targetDate: string | null; reserveMonths: number | null; period: string | null;
@@ -17,8 +18,6 @@ export type GoalRow = {
 };
 export type Sources = { liquid: number | null; investments: number | null; pension: number | null; avgFixed: number | null;
   debts: { id: string; amount: number; remaining: number | null; label: string }[] };
-
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export function resolveGoal(g: GoalRow, s: Sources): { input: GoalInput; currentSource: string; targetSource: string; reasons: string[] } {
   const reasons: string[] = [];

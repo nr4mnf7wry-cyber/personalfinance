@@ -1,3 +1,5 @@
+import { monthsBetween } from "@/lib/month";
+
 export type LoanState = {
   monthsElapsed: number;
   monthsRemaining: number;
@@ -18,7 +20,6 @@ export type LoanTerms = {
 };
 export type LoanRow = { date: Date; payment: number; interest: number; principal: number; prepayment: number; balance: number };
 
-const monthIndex = (d: Date, start: Date) => (d.getFullYear() - start.getFullYear()) * 12 + (d.getMonth() - start.getMonth());
 const asDate = (d: Date | string) => (d instanceof Date ? d : new Date(d));
 
 /**
@@ -34,13 +35,13 @@ const asDate = (d: Date | string) => (d instanceof Date ? d : new Date(d));
 export function loanTimeline(loan: LoanTerms, asOf?: Date) {
   const start = asDate(loan.startDate);
   const N = loan.durationMonths, M = loan.monthlyPayment, r = loan.interestRatePct / 100 / 12;
-  const lastMonth = asOf ? Math.min(Math.max(monthIndex(asOf, start), 0), N) : N;
-  const undatedAt = Math.min(Math.max(monthIndex(asOf ?? new Date(), start), 0), lastMonth);
+  const lastMonth = asOf ? Math.min(Math.max(monthsBetween(start, asOf), 0), N) : N;
+  const undatedAt = Math.min(Math.max(monthsBetween(start, asOf ?? new Date()), 0), lastMonth);
   const prepAt = new Map<number, number>();
   for (const p of loan.prepayments ?? []) {
     const d = p.date != null ? asDate(p.date) : null;
     if (d && asOf && d.getTime() > asOf.getTime()) continue; // remboursement postérieur à la date de calcul
-    const m = d ? Math.min(Math.max(monthIndex(d, start), 0), lastMonth) : undatedAt;
+    const m = d ? Math.min(Math.max(monthsBetween(start, d), 0), lastMonth) : undatedAt;
     prepAt.set(m, (prepAt.get(m) ?? 0) + p.amount);
   }
   const rows: LoanRow[] = [];

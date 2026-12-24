@@ -11,6 +11,7 @@
 //    le bonus logement et la cotisation spéciale de sécurité sociale définitive ne sont pas estimés
 //    (paramètres non confirmés) : ils sont signalés quand ils s'appliquent ;
 //  - revenus imposés distinctement (arriérés, indemnité de départ) : taux moyen estimé de l'année.
+import { r2 } from "@/lib/num";
 import type { TaxParam } from "@/lib/tax/params";
 import { isJoint, type TaxProfile, type Person, type Dependant } from "@/lib/tax/profile";
 import { scale } from "@/lib/tax/scale";
@@ -99,7 +100,6 @@ class Params {
 const ps = (...xs: ({ p: UsedParam | null })[]) => xs.map((x) => x.p).filter((x): x is UsedParam => !!x);
 const statusOf = (params: UsedParam[], base: LineStatus): LineStatus =>
   params.some((p) => p.value == null) ? "manquant" : params.some((p) => p.provisional) ? "provisoire" : params.some((p) => p.status !== "checked") && base === "calcule" ? "a_verifier" : base;
-const r2 = (v: number) => Math.round(v * 100) / 100;
 const sum = (xs: (number | null | undefined)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
 
 export { scale } from "@/lib/tax/scale";

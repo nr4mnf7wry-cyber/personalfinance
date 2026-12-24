@@ -5,6 +5,7 @@ import { asAcq, EMPLOYER_ACQ } from "@/lib/finance/lots";
 import { priceAt, PricePoint } from "@/lib/finance/valuation";
 import { formatPctSmart } from "@/lib/format";
 import { rateOf, Rates } from "@/lib/fx/rates";
+import { sum } from "@/lib/num";
 import { getParam, TaxParam, ParamResult } from "@/lib/tax/params";
 
 export type TobClass = "low" | "mid" | "high" | "none";
@@ -193,7 +194,6 @@ export function employerEquityTax(params: TaxParam[], year: number, transactions
   });
   const divs = dividends.filter((d) => employerIds.has(d.instrumentId) && new Date(d.date).getFullYear() === year);
   const sales = transactions.filter((t) => t.type === "vente" && t.instrumentId && employerIds.has(t.instrumentId) && new Date(t.date).getFullYear() === year);
-  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   return {
     lots,
     recognizedTotal: sum(lots.map((l) => l.recognized ?? 0)),

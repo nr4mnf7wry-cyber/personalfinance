@@ -1,4 +1,5 @@
-import { MonthTotals, sum, savingsSummary } from "@/lib/finance/aggregate";
+import { MonthTotals, savingsSummary } from "@/lib/finance/aggregate";
+import { sum } from "@/lib/num";
 
 export type Entry = { year: number; month: number; group: string; category: string; amount: number };
 export type CategoryFlag = { name: string; group: string; isInvestment: boolean };

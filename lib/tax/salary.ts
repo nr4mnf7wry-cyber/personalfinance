@@ -6,6 +6,7 @@
 //                        (sans fiche de paie, la CSSS est inconnue : le montant obtenu = précompte + CSSS, signalé comme tel)
 //  Précompte théorique = formule-clé de l'annexe III (paramètres pp.*) ; paramètre manquant → indisponible, jamais deviné.
 //  Un écart au-delà de la tolérance est montré « Écart non expliqué » : il n'est JAMAIS versé en silence dans « impôts payés ».
+import { r2 } from "@/lib/num";
 import { getParam, type TaxParam } from "@/lib/tax/params";
 import { SALARY_KINDS } from "@/lib/tax/salaryKinds";
 import type { SalaryLine, Ledger } from "@/lib/tax/salarySchema";
@@ -20,8 +21,6 @@ export const RECONCILE_TOLERANCE = 25;
 
 export type { SalaryLine, Ledger } from "@/lib/tax/salarySchema";
 export type SourceBadge = "Saisie mensuelle" | "Fiche de paie" | "Calculé" | "Estimé" | "Manuel";
-
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** Précompte théorique mensuel (formule-clé simplifiée : isolé, sans réductions familiales). null + raisons si un paramètre manque. */
 export function theoreticalWithholding(monthlyTaxable: number, params: TaxParam[], year: number) {

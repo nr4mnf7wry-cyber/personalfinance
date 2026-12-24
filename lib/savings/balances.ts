@@ -2,7 +2,7 @@
 //  attendu(compte) = solde confirmé du mois précédent + revenus − dépenses du mois affectés à ce compte
 //  Lignes sans compte (et lignes « sans date ») → compte principal (le premier de la liste) ; l'argent investi net
 //  (achats − ventes) sort du compte principal. Solde précédent inconnu → pas de pré-remplissage (jamais 0 inventé).
-const r2 = (x: number) => Math.round(x * 100) / 100;
+import { r2 } from "@/lib/num";
 
 export function expectedAccountBalances(input: {
   accounts: { id: string }[]; prev: Record<string, number> | null; prevTotal: number | null;

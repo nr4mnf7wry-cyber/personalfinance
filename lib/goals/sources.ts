@@ -5,6 +5,8 @@
 //   • ou en parts fixes (%) choisies par objectif.
 //  + versements marqués « payés » (Plan > Ce mois) APRÈS la date de valeur de la source (sinon ils y sont déjà).
 //  Valeur de source inconnue → montant inconnu + raison (jamais 0 par défaut).
+import { monthIndex } from "@/lib/month";
+import { r2 } from "@/lib/num";
 export type SourceKind = "account" | "position" | "pension" | "savings";
 export type GoalSource = { kind: SourceKind; ref?: string | null; pct?: number | null };
 export type SourceValue = { key: string; label: string; value: number | null; asOf: string | null; reason?: string };
@@ -14,8 +16,7 @@ export type Part = { key: string; label: string; sourceValue: number | null; amo
 export type Allocation = { current: number | null; fromSources: number | null; contributionsAfter: number; parts: Part[]; reasons: string[] };
 
 export const sourceKey = (s: GoalSource) => `${s.kind}:${s.ref ?? ""}`;
-const r2 = (x: number) => Math.round(x * 100) / 100;
-const monthIndex = (iso: string) => { const [y, m] = iso.split("-").map(Number); return y * 12 + m - 1; };
+const isoMonthIndex = (iso: string) => { const [y, m] = iso.split("-").map(Number); return monthIndex(y, m); };
 
 export function allocateGoals(goals: AllocGoal[], values: Map<string, SourceValue>, mode: "priority" | "fixed"): Map<string, Allocation> {
   const out = new Map<string, Allocation>();
@@ -29,7 +30,7 @@ export function allocateGoals(goals: AllocGoal[], values: Map<string, SourceValu
 
   for (const g of order) {
     const reasons: string[] = []; const parts: Part[] = []; let sum: number | null = 0;
-    const after = (asOf: string | null) => (asOf == null ? 0 : r2(g.contributions.filter((c) => c.year * 12 + c.month - 1 > monthIndex(asOf)).reduce((a, c) => a + c.amount, 0)));
+    const after = (asOf: string | null) => (asOf == null ? 0 : r2(g.contributions.filter((c) => c.year * 12 + c.month - 1 > isoMonthIndex(asOf)).reduce((a, c) => a + c.amount, 0)));
     // versements payés après la date de valeur : calculés d'abord, car ils réduisent ce que l'objectif
     // doit encore prendre à la source (sinon il dépasse sa cible et prive les objectifs suivants)
     let latestAsOf: string | null = null;

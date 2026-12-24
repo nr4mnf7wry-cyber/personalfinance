@@ -4,10 +4,10 @@
 // En cas d'échec, l'état précédent revient et l'erreur est affichée.
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { errorOf, sendJson } from "@/lib/api";
-import { ym } from "@/lib/calendar/fixedCosts";
 import type { DayEntry } from "@/lib/calendar/month";
 import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { addToLine, fetchMonth, put, useCalendarMonth, type MonthData } from "@/lib/hooks/useCalendarMonth";
+import { monthKey } from "@/lib/month";
 import { buildPlanner, type Item, type PlannedRow } from "@/lib/planner/model";
 
 export type Scope = "month" | "future";
@@ -44,7 +44,7 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
 
   const fixedOf = (it: Item) => c.data?.fixedCosts.find((f) => f.id === it.ref.fixedCostId) ?? null;
   const plannedOf = (it: Item) => c.data?.planned?.find((p) => p.id === it.ref.plannedId) ?? null;
-  const key = ym(year, month);
+  const key = monthKey(year, month);
 
   // ---- Charges fixes : exception du mois (jour, sans date, montant) ou « tous les mois suivants » ----
   const setFixedOverride = useCallback(async (fcId: string, next: Record<string, unknown> | null, label?: string): Promise<string | null> => {

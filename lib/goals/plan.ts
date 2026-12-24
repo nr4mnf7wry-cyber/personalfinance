@@ -4,6 +4,8 @@
 //  • Date d'atteinte au rythme actuel : plus petit n tel que la valeur projetée ≥ cible (max. 600 mois).
 //  • Faisabilité : comparée à la capacité mensuelle moyenne (Disponible − variables − épargne, 3 à 6 derniers mois).
 import { formatEur } from "@/lib/format";
+import { addMonths, monthsBetween } from "@/lib/month";
+import { r2 } from "@/lib/num";
 // Toute donnée manquante (cible, actuel, date, capacité) rend la grandeur concernée inconnue : jamais de zéro par défaut.
 export type GoalType = "project" | "reserve" | "wealth" | "debt";
 export type Feasibility = "on_track" | "at_risk" | "not_feasible" | "done" | "unknown";
@@ -21,9 +23,6 @@ export type Plan = {
   milestones: { pct: number; reached: Date | null; projected: Date | null }[];
 };
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
-export const monthsBetween = (from: Date, to: Date) => (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 const monthlyRate = (pct: number | null) => (pct && pct !== 0 ? Math.pow(1 + pct / 100, 1 / 12) - 1 : 0);
 
 export function valueAfter(current: number, monthly: number, n: number, i: number) {

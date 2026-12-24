@@ -6,13 +6,13 @@
 // C'est la base historique du contrôle mensuel (« + Revenus de <mois précédent> ») ; l'ajustement la reprend
 // pour que, avec une catégorie d'ajustement, le contrôle tombe toujours juste (écart 0).
 // L'argent investi (bourse, non coté) sort du compte sans être une dépense : il est déduit, jamais compté en ajustement.
+import { r2 } from "@/lib/num";
 export type MonthFlows = {
   startBalance: number | null; endBalance: number | null; // null = solde non saisi
   revenueBase: number;                                     // revenus du mois précédent
   fixes: number; variables: number;                        // dépenses saisies, HORS catégorie d'ajustement
   invested: number | null;                                 // investi net du mois ; null = pas encore connu (lecture en cours ou en échec)
 };
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** Montant de la catégorie d'ajustement ; null (aucune ligne enregistrée) tant qu'un solde ou l'investi du mois manque. */
 export function adjustmentOf(f: MonthFlows): number | null {

@@ -15,12 +15,12 @@ import { asAcq, buildLots, EMPLOYER_ACQ, lotParts, lotMethods } from "@/lib/fina
 import { holdings } from "@/lib/finance/metrics";
 import { priceAt, valueHolding, type InstrumentLike, type PricePoint } from "@/lib/finance/valuation";
 import { rateOf, type Rates } from "@/lib/fx/rates";
+import { r2 } from "@/lib/num";
 
 type Tx = { id?: string; date: string; ticker: string; type: string; quantity: number; amount: number; currency?: string | null; instrumentId?: string | null;
   fees?: number | null; tob?: number | null; otherTaxes?: number | null; acquisitionType?: string | null; fmvAtAcquisition?: number | null; lotStatus?: string | null; lockUntil?: string | null };
 type Inst = InstrumentLike & { isPensionSavings?: boolean; isEmployer?: boolean };
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const endOfMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0, 23, 59, 59));
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 

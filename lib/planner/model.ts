@@ -3,6 +3,7 @@
 // Les totaux affichés viennent TOUS de computeCalendarMonth (lib/calendar/month.ts) : ce module ne fait que
 // ranger et étiqueter ; les sous-totaux de la vue Liste sont construits pour égaler la barre de synthèse.
 import type { CalendarMonth, DayEntry, MonthLine } from "@/lib/calendar/month";
+import { r2 } from "@/lib/num";
 
 export type PlannedRow = { id: string; year: number; month: number; date: string | null; name: string; group: string; category: string; amount: number; projectId?: string | null; paidEntryId?: string | null; pending?: boolean };
 export type Contribution = { id: string; goalId: string; year: number; month: number; amount: number; source: string };
@@ -23,7 +24,6 @@ export type Item = {
 export const SECTION_LABEL: Record<Section, string> = { revenus: "Revenus", fixes: "Charges fixes", planifiees: "Dépenses planifiées", a_planifier: "À planifier", variables: "Dépenses variables" };
 export const SECTIONS: Section[] = ["revenus", "fixes", "planifiees", "a_planifier", "variables"];
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function buildPlanner(input: { year: number; month: number; cal: CalendarMonth; days: DayEntry[]; lines: MonthLine[]; planned: PlannedRow[]; contributions: Contribution[];

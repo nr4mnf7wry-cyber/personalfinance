@@ -10,6 +10,7 @@
 // Aucune valeur manquante n'est remplacée par zéro : chaque terme inconnu rend le résultat inconnu (null).
 import { detectRecurring } from "@/lib/budget/budget";
 import type { Entry } from "@/lib/finance/aggregate";
+import { r2, sum } from "@/lib/num";
 
 export type FixedSource = "saisie" | "confirme" | "recurrents" | "inconnu";
 export type FlowGoal = { id: string; name: string; monthlyPlanned: number | null; fundingSource: string | null; status: string; archived?: boolean };
@@ -27,8 +28,6 @@ export type MonthFlow = {
   distributed: boolean;
 };
 
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const INVESTED_SOURCES = new Set(["investissements", "epargne-pension"]);
 
 export function plannedAllocations(goals: FlowGoal[]) {
