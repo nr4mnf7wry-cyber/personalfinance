@@ -3,8 +3,10 @@ import * as ReactNS from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
 import { Limits } from "@/components/tax/TaxDetail";
+import { computeMonthTotals, investmentCashFlowEur } from "@/lib/finance/aggregate";
 import { computeLoanState, loanStateAt } from "@/lib/finance/loan";
 import { debtRemaining } from "@/lib/finance/metrics";
+import { eurAmountOf, fetchEcbRateToEur, fillFxRates } from "@/lib/fx/historical";
 import { buildAppData } from "@/lib/tax/appData";
 import { computeTax, emptyAppData } from "@/lib/tax/engine";
 import { capitalGains, employerEquityTax, tobClassLabel } from "@/lib/tax/investments";
@@ -181,5 +183,48 @@ describe("M17 — règles fiscales lues dans les paramètres", () => {
   it("libellés TOB construits à partir des paramètres tob.*.rate", () => {
     expect(tobClassLabel("mid", setParam("tob.mid.rate", 0.4), 2026)).toMatch(/^0,4 %/);
     expect(tobClassLabel("mid")).not.toMatch(/%/);
+  });
+});
+
+describe("H11 — taux BCE du jour de la transaction (fxRateToEur)", () => {
+  const today = { EUR: 1, USD: 0.8 };
+  it("eurAmountOf : taux historique s'il existe, sinon taux du jour, et dit lequel", () => {
+    expect(eurAmountOf({ amount: 1000, currency: "USD", fxRateToEur: 0.95 }, today)).toEqual({ value: 950, source: "historical" });
+    expect(eurAmountOf({ amount: 1000, currency: "USD", fxRateToEur: null }, today)).toEqual({ value: 800, source: "today" });
+    expect(eurAmountOf({ amount: 1000, currency: "GBP" }, today)).toEqual({ value: null, source: "missing" });
+    expect(eurAmountOf({ amount: 10, currency: "EUR" }, {})).toEqual({ value: 10, source: "historical" });
+  });
+  it("épargne d'un mois passé : montant investi au taux du jour de l'achat (ne bouge plus avec le dollar)", () => {
+    const tx: any[] = [{ date: "2026-03-10", amount: 1000, currency: "USD", type: "achat", fxRateToEur: 0.95 }];
+    const [t] = computeMonthTotals([], [{ year: 2026, month: 3, startBalance: 5000, endBalance: 4050 }], tx, today);
+    expect(t.netInvested).toBeCloseTo(950, 6);
+    expect(t.epargne).toBeCloseTo(0, 6);
+  });
+  it("contrôle mensuel : sortie de compte d'une transaction au taux historique", () => {
+    const t = { type: "achat", amount: 1000, fees: 10, tob: 3.5, otherTaxes: 0, currency: "USD", fxRateToEur: 0.95 };
+    expect(investmentCashFlowEur(t, today)).toBeCloseTo(1013.5 * 0.95, 6);
+    expect(investmentCashFlowEur({ ...t, type: "vente", fxRateToEur: null }, today)).toBeCloseTo(-(1000 - 13.5) * 0.8, 6);
+  });
+  it("taux BCE à une date : EUR = 1 sans appel ; échec → null (aucune valeur de repli)", async () => {
+    let calls = 0;
+    const ok = async (url: string) => { calls++; expect(url).toBe("https://api.frankfurter.app/2026-03-10?from=USD&to=EUR"); return { ok: true, json: async () => ({ rates: { EUR: 0.9312 } }) } as any; };
+    expect(await fetchEcbRateToEur("EUR", "2026-03-10", ok)).toBe(1);
+    expect(calls).toBe(0);
+    expect(await fetchEcbRateToEur("usd", "2026-03-10", ok)).toBe(0.9312);
+    expect(await fetchEcbRateToEur("USD", "2026-03-10", async () => { throw new Error("réseau"); })).toBeNull();
+    expect(await fetchEcbRateToEur("USD", "2026-03-10", async () => ({ ok: false }) as any)).toBeNull();
+    expect(await fetchEcbRateToEur("US D", "2026-03-10", ok)).toBeNull();
+  });
+  it("rattrapage : un appel par devise et par jour, lignes sans taux laissées à null", async () => {
+    const rows = [
+      { id: "a", currency: "USD", date: new Date("2026-03-10T11:00:00Z") },
+      { id: "b", currency: "USD", date: new Date("2026-03-10T11:00:00Z") },
+      { id: "c", currency: "EUR", date: new Date("2026-03-11T11:00:00Z") },
+      { id: "d", currency: "GBP", date: new Date("2026-03-12T11:00:00Z") },
+    ];
+    const seen: string[] = [];
+    const out = await fillFxRates(rows, async (cur, day) => { seen.push(`${cur}@${day}`); return cur === "USD" ? 0.93 : cur === "EUR" ? 1 : null; });
+    expect(seen.sort()).toEqual(["EUR@2026-03-11", "GBP@2026-03-12", "USD@2026-03-10"]);
+    expect(out).toEqual([{ id: "a", fxRateToEur: 0.93 }, { id: "b", fxRateToEur: 0.93 }, { id: "c", fxRateToEur: 1 }]);
   });
 });

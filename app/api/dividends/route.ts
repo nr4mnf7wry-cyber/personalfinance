@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
@@ -26,6 +27,9 @@ export async function POST(req: Request) {
   const d = parsed.data;
   const inst = await prisma.instrument.findUnique({ where: { id: d.instrumentId } });
   if (!inst || inst.userId !== userId) return NextResponse.json({ error: "Instrument introuvable" }, { status: 404 });
-  const created = await prisma.dividend.create({ data: { userId, instrumentId: d.instrumentId, date: new Date(d.date), gross: d.gross, withholdingTax: d.withholdingTax, net: Math.round((d.gross - d.withholdingTax) * 100) / 100, currency: d.currency.toUpperCase(), note: d.note } });
+  // taux BCE du jour du dividende, figé (EUR = 1 ; échec du service : null, jamais de valeur de repli)
+  const fxRateToEur = await fetchEcbRateToEur(d.currency, fxDay(d.date));
+  const created = await prisma.dividend.create({ data: { userId, instrumentId: d.instrumentId, date: new Date(d.date), gross: d.gross, withholdingTax: d.withholdingTax, net: Math.round((d.gross - d.withholdingTax) * 100) / 100, currency: d.currency.toUpperCase(), note: d.note,
+    ...({ fxRateToEur } as {}) } }); // colonne de la migration 20261225000000_fx_rate_to_eur (client Prisma à régénérer)
   return NextResponse.json(created, { status: 201 });
 }
