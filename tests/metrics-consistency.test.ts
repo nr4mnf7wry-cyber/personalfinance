@@ -61,7 +61,7 @@ describe("patrimoine net", () => {
       { amountInvested: 500, currency: "EUR", closedAt: "2026-05-01" },
       { amountInvested: 300, currency: "EUR" },
     ], { EUR: 1 });
-    expect(v).toBe(1500);
+    expect(v).toEqual({ total: 1500, excluded: [] }); // audit M8 : renvoie aussi la liste des placements exclus (taux manquant)
   });
   it("dettes : solde restant à la date demandée", () => {
     expect(debtRemaining([{ amount: 12000, interestRatePct: 0, durationMonths: 12, monthlyPayment: 1000, startDate: "2026-01-01T00:00:00", prepayments: [{ amount: 500 }] }], new Date(2026, 3, 1))).toBe(8500);
@@ -96,7 +96,8 @@ describe("cohérence entre pages (mêmes définitions partout)", () => {
     expect(ytdCumulative(mt, 2026, "epargne").map((p) => p.cumulative)).toEqual([1000, 2000, null, 2500]);
   });
   it("l'évolution du patrimoine utilise le même capital investi que la Synthèse", () => {
-    const evo = computeWealthEvolution([{ year: 2026, month: 12, endBalance: 1000 }], tx, { EUR: 1, USD: 0.9 });
+    // signature changée (audit M19) : l'évolution est calculée par netWorthOfMonth, même définition que le chiffre principal
+    const evo = computeWealthEvolution({ balances: [{ year: 2026, month: 12, endBalance: 1000 }], transactions: tx, instruments: [], histories: {}, rates: { EUR: 1, USD: 0.9 }, privateInvestments: [], debts: [] }, "cost", new Date(2026, 11, 31));
     expect(evo[0].invested).toBeCloseTo(investedCapital(holdings(tx), { EUR: 1, USD: 0.9 }).total);
   });
 });

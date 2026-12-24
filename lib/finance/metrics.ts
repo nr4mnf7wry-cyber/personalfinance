@@ -79,14 +79,12 @@ export function marketValue(positions: Position[], prices: Record<string, number
   return { total, unpriced, excluded, complete: unpriced.length === 0 && excluded.length === 0 };
 }
 
-export type PrivateInv = { amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
+export type PrivateInv = { name?: string | null; amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
 
-/** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus. */
+/** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus.
+ *  Devise sans taux de change : placement exclu du total et listé dans `excluded` (jamais compté pour 0 en silence). */
 export function privateValue(list: PrivateInv[], rates: Rates) {
-  return list.filter((i) => !i.closedAt).reduce((s, i) => {
-    const last = [...(i.valuations ?? [])].sort((a, b) => a.date.localeCompare(b.date)).pop();
-    return s + (last?.estimatedValue ?? i.amountInvested) * rateOf(rates, i.currency);
-  }, 0);
+  return sumPrivate(list.filter((i) => !i.closedAt), rates, () => true);
 }
 
 export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number }[] };
@@ -94,10 +92,19 @@ export type DebtLike = { amount: number; interestRatePct: number; durationMonths
 /** Non coté à une date : placements ouverts à cette date, dernière valorisation ≤ date (sinon montant investi). */
 export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
   const iso = at.toISOString();
-  return list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)).reduce((s, i) => {
-    const last = [...(i.valuations ?? [])].filter((v) => v.date <= iso).sort((a, b) => a.date.localeCompare(b.date)).pop();
-    return s + (last?.estimatedValue ?? i.amountInvested) * rateOf(rates, i.currency);
-  }, 0);
+  return sumPrivate(list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)), rates, (v) => v.date <= iso);
+}
+
+function sumPrivate(list: PrivateInv[], rates: Rates, keep: (v: { date: string }) => boolean) {
+  let total = 0;
+  const excluded: string[] = [];
+  for (const i of list) {
+    const r = rateOf(rates, i.currency);
+    if (r === 0) { excluded.push(i.name ?? i.currency ?? "?"); continue; }
+    const last = [...(i.valuations ?? [])].filter(keep).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    total += (last?.estimatedValue ?? i.amountInvested) * r;
+  }
+  return { total, excluded };
 }
 
 /** Solde de fin de mois EXACT du mois demandé (pas de repli sur un mois antérieur). */
