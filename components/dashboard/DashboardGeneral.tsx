@@ -3,6 +3,7 @@
 // objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
 import Link from "next/link";
 import { useMemo } from "react";
+import WealthTrend from "@/components/dashboard/WealthTrend";
 import { FeasBadge, fmtMonth, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -72,6 +73,8 @@ export default function DashboardGeneral() {
         status={[...(s.liquidBalance == null ? [{ tone: "warning" as const, text: <>Solde non saisi : liquidités non comptées · <Link href="/input">Saisie</Link></> }] : []), ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
         {s.liquidAsOf && <p className="text-caption text-muted mt-2">Liquidités, placements, non coté et dettes au {formatDate(s.wealthAsOf)}</p>}
       </Statement>
+
+      <WealthTrend s={s} />
 
       <div className="overview-band">
         <section className="space-y-2" aria-label="Épargne totale">
