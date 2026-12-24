@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import EntrySheet from "@/components/calendar/EntrySheet";
 import { useDragDrop, type DropTarget } from "@/components/planner/dnd";
 import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/components/planner/parts";
-import SummaryBar from "@/components/planner/SummaryBar";
+import StatementHeader, { type Focus } from "@/components/planner/StatementHeader";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
@@ -22,12 +22,15 @@ import { colorOf } from "@/lib/planner/colors";
 import { FILTERS, SECTIONS, SECTION_LABEL, addDays, type Filter, type Item, type Section } from "@/lib/planner/model";
 
 const WD = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
-const MAX_CHIPS = 3;
+const MAX_CHIPS = 2;
+// Terme de l'équation → postes mis en évidence
+const inFocus = (it: Item, f: Focus) => !f || (f === "planifiees" ? it.kind === "planned" && it.group !== "revenus" : f === "epargne" ? it.kind === "goal" : it.group === f && !(it.kind === "planned" && f !== "revenus"));
 
-export default function Planner({ p, focus, year, month, onMonth, header, renderExtra }: {
+export default function Planner({ p, focus, year, month, onMonth, header, intro, renderExtra }: {
   p: P; focus: "entry" | "overview"; year: number; month: number; onMonth: (y: number, m: number) => void;
-  header?: React.ReactNode; renderExtra?: (category: any, amount: number | null, date: string) => React.ReactNode;
+  header?: React.ReactNode; intro?: React.ReactNode; renderExtra?: (category: any, amount: number | null, date: string) => React.ReactNode;
 }) {
+  const [highlight, setHighlight] = useState<Focus>(null);
   const toast = useToast();
   const prefix = `${year}-${String(month).padStart(2, "0")}`;
   const initialDay = () => (p.today.startsWith(prefix) ? p.today : `${prefix}-01`);
@@ -113,7 +116,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, render
   const onAmount = useCallback(async (it: Item, v: number) => report(await p.setAmount(it, v)), [p, report]);
 
   if (p.error && !p.cal) return <ErrorState message={p.error} onRetry={() => p.reload()} />;
-  if (!p.cal || !p.model) return <PageSkeleton rows={5} />;
+  if (!p.cal || !p.model) return <PlannerSkeleton />;
   const cal = p.cal; const m = p.model;
   const first = new Date(year, month - 1, 1); const lead = (first.getDay() + 6) % 7;
   const nav = (d: number) => { const i = year * 12 + month - 1 + d; onMonth(Math.floor(i / 12), (i % 12) + 1); };
@@ -125,12 +128,12 @@ export default function Planner({ p, focus, year, month, onMonth, header, render
 
   return (
     <div className="planner space-y-4" data-focus={focus}>
-      <SummaryBar t={cal.totals} />
+      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="planner-toolbar">
         <div className="flex items-center gap-1">
+          <h2 className="planner-month">{MONTH_LABELS[month - 1]} {year}</h2>
           <Button variant="ghost" aria-label="Mois précédent" onClick={() => nav(-1)}>‹</Button>
-          <h2 className="text-h3 min-w-[9.5rem] text-center">{MONTH_LABELS[month - 1]} {year}</h2>
           <Button variant="ghost" aria-label="Mois suivant" onClick={() => nav(1)}>›</Button>
           {header}
         </div>
@@ -139,10 +142,13 @@ export default function Planner({ p, focus, year, month, onMonth, header, render
             {(["calendrier", "liste"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => chooseView(v)}>{v === "calendrier" ? "Calendrier" : "Liste"}</button>)}
           </div>
           <Button className="lg:hidden" onClick={() => setPostes(true)} aria-haspopup="dialog">Postes</Button>
-          <Button variant="primary" onClick={() => setSheet({ open: true, initial: null })}>+ Ajouter</Button>
+          <Button className="hidden sm:inline-flex" onClick={() => setSheet({ open: true, initial: null })}>Ajouter une dépense</Button>
         </div>
       </div>
 
+      {m.items.length === 0 && (
+        <p className="planner-empty">Ce mois est encore vide. <a className="underline" href="/parametres/charges-fixes">Ajoutez vos charges fixes</a> pour voir le mois se dessiner, ou cliquez sur un jour pour noter une dépense.</p>
+      )}
       <Upcoming items={m.upcoming} today={p.today} color={color} onPick={(it) => { setSel([it.key]); if (it.date) setSelDay(it.date); }} />
 
       {picking && (
@@ -163,10 +169,10 @@ export default function Planner({ p, focus, year, month, onMonth, header, render
       {view === "liste" ? (
         <ListView m={m} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={onAmount} />
       ) : (
-        <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-6 lg:items-start">
-          <aside className="hidden lg:block lg:sticky lg:top-[calc(var(--header-h,56px)+5.5rem)] lg:max-h-[calc(100vh-var(--header-h,56px)-7rem)] lg:overflow-auto" aria-label="Postes du mois">{panel}</aside>
-          <div className="space-y-4 min-w-0">
-            <MonthGrid days={cal.days.map((d) => d.date)} lead={lead} byDay={m.byDay} today={p.today} selDay={selDay} sel={sel} quick={quick} picking={!!picking} dragging={!!drag}
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:items-start">
+          <aside className="hidden lg:block lg:order-2 lg:sticky lg:top-[calc(var(--header-h,56px)+1.5rem)] lg:max-h-[calc(100vh-var(--header-h,56px)-3rem)] lg:overflow-auto planner-aside" aria-label="Postes du mois">{panel}</aside>
+          <div className="space-y-6 min-w-0 lg:order-1">
+            <MonthGrid days={cal.days.map((d) => d.date)} lead={lead} byDay={m.byDay} highlight={highlight} today={p.today} selDay={selDay} sel={sel} quick={quick} picking={!!picking} dragging={!!drag}
               color={color} cats={p.ctx.cats} year={year} month={month}
               onDay={(date, e) => { if (pickDay(date, { x: e.clientX, y: e.clientY })) return; setSelDay(date); setSel([]); setQuick({ date }); }}
               onDayKey={(date) => { if (pickDay(date)) return; setSelDay(date); setQuick({ date }); }}
@@ -234,19 +240,33 @@ const PanelSection = memo(function PanelSection({ s, items, sel, color, onSelect
   onAmount: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
 }) {
   const total = items.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
+  // Catégories sans dépense : regroupées sur une ligne (rien n'est caché, la liste reste lisible)
+  const zero = items.filter((i) => i.kind === "category" && i.amount === 0);
+  const shown = items.filter((i) => !(i.kind === "category" && i.amount === 0));
+  const row = (it: Item) => <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} />;
   return (
     <details open className="planner-section">
-      <summary><span>{SECTION_LABEL[s]} <span className="text-muted font-normal">· {items.length}</span></span><span className="tabular-nums text-muted font-normal"><Amount value={total} digits={0} /></span></summary>
-      {items.length === 0 ? <p className="text-caption text-muted px-2 py-1.5">{s === "a_planifier" ? "Tout est planifié." : "Aucun poste."}</p> : (
-        <ul>{items.map((it) => <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} />)}</ul>
+      <summary><span>{SECTION_LABEL[s]} <span className="text-muted font-normal tabular-nums">{items.length}</span></span><span className="planner-sectiontotal"><Amount value={total} digits={0} subtle /></span></summary>
+      {items.length === 0 ? <p className="text-caption text-muted px-2 py-1">{s === "a_planifier" ? "Tout est planifié." : s === "planifiees" ? "Rien de prévu en plus des charges fixes." : "Aucun poste."}</p> : (
+        <ul>
+          {shown.map(row)}
+          {zero.length > 0 && (
+            <li className="list-none">
+              <details className="planner-zero">
+                <summary>{zero.length} catégorie{zero.length > 1 ? "s" : ""} sans dépense</summary>
+                <ul>{zero.map(row)}</ul>
+              </details>
+            </li>
+          )}
+        </ul>
       )}
     </details>
   );
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-const MonthGrid = memo(function MonthGrid({ days, lead, byDay, today, selDay, sel, quick, picking, dragging, color, cats, year, month, onDay, onDayKey, onMoveSel, onSelect, onDragStart, onQuickSave, onQuickClose }: {
-  days: string[]; lead: number; byDay: Map<string, Item[]>; today: string; selDay: string; sel: string[]; quick: { date: string; category?: string; group?: any } | null; picking: boolean; dragging: boolean;
+const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today, selDay, sel, quick, picking, dragging, color, cats, year, month, onDay, onDayKey, onMoveSel, onSelect, onDragStart, onQuickSave, onQuickClose }: {
+  days: string[]; lead: number; byDay: Map<string, Item[]>; highlight: Focus; today: string; selDay: string; sel: string[]; quick: { date: string; category?: string; group?: any } | null; picking: boolean; dragging: boolean;
   color: (it: Item) => string; cats: { name: string; group: string; archived?: boolean }[]; year: number; month: number;
   onDay: (date: string, e: React.MouseEvent) => void; onDayKey: (date: string) => void; onMoveSel: (d: number) => void; onSelect: (it: Item, e: React.MouseEvent) => void;
   onDragStart: (e: React.PointerEvent, it: Item) => void; onQuickSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onQuickClose: () => void;
@@ -267,21 +287,23 @@ const MonthGrid = memo(function MonthGrid({ days, lead, byDay, today, selDay, se
         const out = items.filter((x) => x.group !== "revenus"); const total = out.reduce((a, x) => a + (x.paidAmount ?? x.amount), 0);
         const allPaid = items.length > 0 && items.every((x) => x.status === "paid"); const late = items.some((x) => x.overdue);
         const isSel = date === selDay;
+        const plannedAhead = date >= today && items.some((x) => x.status !== "paid");
+        const quiet = date < today && items.length === 0;
         return (
           <div key={date} role="gridcell" aria-selected={isSel} tabIndex={isSel ? 0 : -1} data-drop-day={date}
             aria-label={`${dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}${items.length ? `, ${items.length} poste${items.length > 1 ? "s" : ""}` : ""}${late ? ", en retard" : ""}`}
-            className={`planner-day ${wd >= 5 ? "is-weekend" : ""} ${isSel ? "is-selected" : ""} ${date < today ? "is-past" : ""}`}
+            className={`planner-day ${wd >= 5 ? "is-weekend" : ""} ${isSel ? "is-selected" : ""} ${quiet ? "is-quiet" : ""}`}
             onClick={(e) => onDay(date, e)} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.currentTarget === e.target) { e.preventDefault(); onDayKey(date); } }}>
             <div className="flex items-center justify-between gap-1">
-              <span className={`planner-num ${date === today ? "is-today" : ""}`}>{dayNum(date)}</span>
+              <span className={`planner-num ${date === today ? "is-today" : ""} ${plannedAhead && date !== today ? "is-ahead" : ""}`}>{dayNum(date)}</span>
               <span className="flex items-center gap-1">
-                {total > 0 && <span className="text-caption tabular-nums text-muted"><Amount value={total} digits={dg(total)} /></span>}
+                {total > 0 && out.length > 1 && <span className="planner-daytotal"><Amount value={total} digits={dg(total)} /></span>}
                 {late ? <span className="planner-overdue static" title="En retard" /> : allPaid ? <span className="text-caption text-muted" title="Tout est payé" aria-hidden="true">✓</span> : null}
               </span>
             </div>
             <div className="mt-1 flex flex-col gap-1">
-              {items.slice(0, MAX_CHIPS).map((it) => <Chip key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onDragStart={onDragStart} />)}
-              {items.length > MAX_CHIPS && <span className="text-caption text-muted px-1">+{items.length - MAX_CHIPS}</span>}
+              {items.slice(0, MAX_CHIPS).map((it) => <Chip key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} dim={!inFocus(it, highlight)} onSelect={onSelect} onDragStart={onDragStart} />)}
+              {items.length > MAX_CHIPS && <span className="planner-more">+{items.length - MAX_CHIPS} autre{items.length - MAX_CHIPS > 1 ? "s" : ""}</span>}
             </div>
             <span className="planner-add" aria-hidden="true">+</span>
             {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} onSave={onQuickSave} onClose={onQuickClose} />}
@@ -328,7 +350,7 @@ function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay
   const total = items.filter((x) => x.group !== "revenus").reduce((a, x) => a + (x.paidAmount ?? x.amount), 0);
   return (
     <section aria-label="Jour sélectionné" className="planner-daypanel">
-      <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line">
+      <header className="flex items-center justify-between gap-3 py-2.5 border-b border-line">
         <h3 className="text-sm font-medium first-letter:uppercase">{dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}{date > today && <span className="text-caption text-muted font-normal"> · à venir</span>}</h3>
         <span className="flex items-center gap-2">
           {total > 0 && <span className="text-small tabular-nums text-muted"><Amount value={total} /></span>}
@@ -336,7 +358,7 @@ function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay
         </span>
       </header>
       {adding && (
-        <div className="px-4 py-3 border-b border-line bg-canvas/60 space-y-2">
+        <div className="py-3 border-b border-line space-y-2">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" onClick={() => { setAdding(false); onQuick(); }}>{date > today ? "Prévoir une dépense" : "Dépense rapide"}</Button>
             <Button size="sm" onClick={() => { setAdding(false); onFull(); }}>Saisie complète</Button>
@@ -347,7 +369,7 @@ function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay
           </>)}
         </div>
       )}
-      {items.length === 0 ? <p className="px-4 py-4 text-small text-muted">Rien ce jour-là.</p> : (
+      {items.length === 0 ? <button type="button" className="planner-dayempty" onClick={onQuick}>+ {date > today ? "Prévoir une dépense ce jour" : "Dépense ce jour"}</button> : (
         <ul className="divide-y divide-line">
           {items.map((it) => (
             <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount}
@@ -444,4 +466,15 @@ function AmountCell({ it, v, onAmount }: { it: Item; v: number; onAmount: (it: I
   return <input autoFocus inputMode="decimal" defaultValue={String(v).replace(".", ",")} aria-label={`Montant de ${it.name}`} className="w-24 text-right tabular-nums border border-line rounded px-1"
     onKeyDown={(e) => { if (e.key === "Escape") setEdit(false); if (e.key === "Enter") { const n = Number((e.target as HTMLInputElement).value.replace(",", ".")); setEdit(false); if (n > 0) onAmount(it, n); } }}
     onBlur={(e) => { const n = Number(e.target.value.replace(",", ".")); setEdit(false); if (n > 0 && Math.abs(n - v) > 0.004) onAmount(it, n); }} />;
+}
+
+// Squelette de même géométrie que la page (aucun décalage à l'arrivée des données)
+function PlannerSkeleton() {
+  return (
+    <div className="planner space-y-6" aria-busy="true"><span className="sr-only">Chargement…</span>
+      <div className="statement"><div className="h-4 w-32 rounded bg-gray-100" /><div className="mt-2 h-11 w-56 rounded bg-gray-100" /><div className="mt-4 h-5 w-full max-w-xl rounded bg-gray-100" /><div className="statement-pace" /></div>
+      <div className="planner-toolbar"><div className="h-7 w-40 rounded bg-gray-100" /><div className="h-8 w-48 rounded bg-gray-100" /></div>
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8"><div className="hidden md:block h-[33rem] rounded-lg bg-gray-50 border border-line" /><div className="hidden lg:block h-[33rem] rounded-lg bg-gray-50" /></div>
+    </div>
+  );
 }

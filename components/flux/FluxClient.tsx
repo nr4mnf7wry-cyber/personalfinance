@@ -58,8 +58,8 @@ export default function FluxClient() {
     <div className="space-y-8">
       <PageHeader title="Ce mois" menu={[{ label: "Saisir", href: "/input" }, { label: "Analyse des dépenses", href: "/plan/analyse" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
         { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
-      {c.cal && !complete && !c.data?.flow?.startConfirmedAt && <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} />}
-      <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod} />
+      <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod}
+        intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
 
       {savings && (savings.savings != null || savings.reasons.length > 0) && (
         <section aria-label="Épargne du mois" className="card p-5 space-y-2">
@@ -133,17 +133,16 @@ function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: Calendar
   const [goal, setGoal] = useState<number | null>(flow?.savingsGoal ?? planned);
   const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) - cal.totals.plannedScheduled : null;
   return (
-    <section aria-label="Début de mois" className="card p-5 space-y-3">
-      <div className="grid sm:grid-cols-3 gap-3 items-end">
-        <CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} />
-        <div><p className="text-caption text-muted">Charges fixes</p><p className="tabular-nums font-medium py-2"><Amount value={cal.totals.fixed} digits={0} /></p></div>
-        <CurrencyInput label="Objectif d'épargne" value={goal} onChange={setGoal} hint={planned != null ? "Versements prévus de vos objectifs" : undefined} />
+    // Invitation en ligne, dans le relevé : disparaît une fois le mois confirmé
+    <div aria-label="Confirmer le mois" role="group" className="statement-intro">
+      <p className="text-small text-ink">Confirmez ce mois pour fixer le reste à dépenser.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-44"><CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} /></div>
+        <div className="w-44"><CurrencyInput label="Épargne du mois" value={goal} onChange={setGoal} hint={planned != null ? "Versements de vos objectifs" : undefined} /></div>
+        <div className="pb-1"><p className="text-caption text-muted">Disponible</p><p className="tabular-nums font-medium">{avail == null ? "—" : <Amount value={avail} digits={0} />}</p></div>
+        <Button variant="primary" className="mb-1" disabled={income == null} onClick={async () => { const e = await onConfirm({ expectedIncome: income, savingsGoal: goal, confirmStart: true }); if (e) toast(e, "error"); }}>Confirmer</Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">Disponible pour dépenser : <strong className="tabular-nums">{avail == null ? "—" : <Amount value={avail} digits={0} />}</strong></p>
-        <Button variant="primary" disabled={income == null} onClick={async () => { const e = await onConfirm({ expectedIncome: income, savingsGoal: goal, confirmStart: true }); if (e) toast(e, "error"); }}>Confirmer</Button>
-      </div>
-    </section>
+    </div>
   );
 }
 
