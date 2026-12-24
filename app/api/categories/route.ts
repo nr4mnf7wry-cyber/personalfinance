@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { logRouteError } from "@/lib/server/logError";
 import { readFailed } from "@/lib/server/readError";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
@@ -21,8 +22,8 @@ export async function GET() {
 
 const schema = z.object({
   group: z.enum(["revenus", "fixes", "variables", "epargne"]),
-  name: z.string().min(1),
-  expiresAt: z.string().nullable().optional(), // ISO, pour un frais fixe temporaire
+  name: z.string().min(1).max(200),
+  expiresAt: z.string().max(40).nullable().optional(), // ISO, pour un frais fixe temporaire
   isInvestment: z.boolean().optional(),
   isAdjustment: z.boolean().optional(),
 });
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de ce nom existe déjà dans ce groupe" }, { status: 409 });
     }
-    console.error("Erreur DB /api/categories POST:", err);
+    logRouteError("/api/categories POST", err);
     return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }
 }

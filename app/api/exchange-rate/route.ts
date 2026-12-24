@@ -11,6 +11,9 @@ export async function GET(req: Request) {
   const from = searchParams.get("from")?.toUpperCase();
   const to = searchParams.get("to")?.toUpperCase() ?? "EUR";
   if (!from) return NextResponse.json({ error: "Paramètre 'from' requis" }, { status: 400 });
+  // Code ISO 4217 uniquement : rien d'autre ne part dans l'URL du service tiers
+  const ISO = /^[A-Z]{3}$/;
+  if (!ISO.test(from) || !ISO.test(to)) return NextResponse.json({ error: "Code devise invalide" }, { status: 400 });
 
   if (from === to) {
     return NextResponse.json({ from, to, rate: 1, date: null });
@@ -18,7 +21,7 @@ export async function GET(req: Request) {
 
   try {
     const res = await fetch(
-      `https://api.frankfurter.dev/v1/latest?base=${from}&symbols=${to}`,
+      `https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(from)}&symbols=${encodeURIComponent(to)}`,
       { next: { revalidate: 3600 } } // cache 1h, le taux ne change qu'une fois par jour ouvré
     );
     if (!res.ok) return NextResponse.json({ error: "Devise inconnue" }, { status: 404 });

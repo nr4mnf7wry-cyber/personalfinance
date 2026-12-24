@@ -21,12 +21,12 @@ export async function GET() {
 }
 
 const schema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(200),
   amountInvested: z.number(),
-  currency: z.string().optional(),
-  startDate: z.string(),
+  currency: z.string().max(10).optional(),
+  startDate: z.string().max(40),
   expectedReturnPct: z.number().nullable().optional(),
-  notes: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 // POST /api/private-investments -> créer un investissement non coté

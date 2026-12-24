@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { inviteCutoff } from "@/lib/server/invite";
 
-// GET /api/household -> le foyer actuel (membres, invitations en attente), ou null
+// GET /api/household -> le foyer actuel (membres, invitations en attente non expirées), ou null
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
@@ -13,7 +14,7 @@ export async function GET() {
       household: {
         include: {
           members: { select: { id: true, name: true, email: true } },
-          invites: { where: { usedAt: null }, orderBy: { createdAt: "desc" } },
+          invites: { where: { usedAt: null, createdAt: { gte: inviteCutoff() } }, orderBy: { createdAt: "desc" } },
         },
       },
     },

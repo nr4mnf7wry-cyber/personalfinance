@@ -17,7 +17,24 @@ type Group = "revenus" | "fixes" | "variables" | "epargne";
 // La section "Account Split" (soldes de comptes) est ignorée : ce n'est pas une
 // catégorie de budget.
 
-const MONTH_NAMES: Record<string, number> = {
+// Limites (fichier d'un particulier : quelques années de budget mensuel)
+const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_ROWS = 500;
+const MAX_COLS = 160; // libellé + 13 ans de mois + totaux
+const EXTENSIONS = [".xlsx", ".xls"];
+// Navigateurs : type exact, vide ou générique selon le système
+const MIME_TYPES = new Set(["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/octet-stream", ""]);
+
+/** Fichier accepté ? Sinon statut HTTP (413 trop gros, 415 pas un classeur) et message. */
+function uploadProblem(file: { name: string; type: string; size: number }): { status: number; error: string } | null {
+  if (file.size > MAX_BYTES) return { status: 413, error: "Fichier trop volumineux (2 Mo maximum)" };
+  const name = file.name.toLowerCase();
+  if (!EXTENSIONS.some((e) => name.endsWith(e)) || !MIME_TYPES.has(file.type)) return { status: 415, error: "Format non pris en charge : classeur Excel (.xlsx ou .xls) attendu" };
+  return null;
+}
+
+// Tables de correspondance en Map : une cellule « constructor » ou « __proto__ » ne correspond à rien
+const MONTH_NAMES = new Map<string, number>(Object.entries({
   janvier: 1, january: 1, jan: 1,
   février: 2, fevrier: 2, february: 2, feb: 2, februar: 2,
   mars: 3, march: 3, maart: 3,
@@ -30,15 +47,15 @@ const MONTH_NAMES: Record<string, number> = {
   octobre: 10, october: 10, oktober: 10, okt: 10,
   novembre: 11, november: 11,
   décembre: 12, decembre: 12, december: 12, dezember: 12,
-};
+}));
 
 // Sections reconnues comme en-têtes de groupe (pas des catégories elles-mêmes)
-const GROUP_HEADERS: Record<string, Group> = {
+const GROUP_HEADERS = new Map<string, Group>(Object.entries({
   income: "revenus", revenus: "revenus", revenu: "revenus",
   "fixed expenses": "fixes", "dépenses fixes": "fixes", "depenses fixes": "fixes", fixed: "fixes",
   variable: "variables", "dépenses variables": "variables", "depenses variables": "variables", variables: "variables",
   savings: "epargne", épargne: "epargne", epargne: "epargne",
-};
+} as Record<string, Group>));
 
 // Sections à ignorer complètement (pas des catégories de budget)
 const IGNORED_SECTIONS = new Set(["account split", "répartition des comptes"]);
@@ -71,14 +88,30 @@ function normalize(s: any) {
 export async function POST(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
-  const form = await req.formData();
-  const file = form.get("file") as File | null;
-  if (!file) return NextResponse.json({ error: "Fichier manquant" }, { status: 400 });
+  // Corps annoncé trop gros : refusé avant lecture
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BYTES + 64 * 1024) return NextResponse.json({ error: "Fichier trop volumineux (2 Mo maximum)" }, { status: 413 });
+
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!file || typeof file === "string") return NextResponse.json({ error: "Fichier manquant" }, { status: 400 });
+  const problem = uploadProblem(file);
+  if (problem) return NextResponse.json({ error: problem.error }, { status: problem.status });
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const workbook = XLSX.read(buffer, { type: "buffer" });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, raw: true });
+  let rows: any[][];
+  try {
+    // Lignes et colonnes bornées : une plage « !ref » démesurée ne fait pas exploser la mémoire
+    const workbook = XLSX.read(buffer, { type: "buffer", sheetRows: MAX_ROWS, dense: true });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const range = sheet?.["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]) : null;
+    if (!sheet || !range) return NextResponse.json({ error: "Feuille vide ou format non reconnu" }, { status: 400 });
+    range.e.c = Math.min(range.e.c, range.s.c + MAX_COLS - 1);
+    range.e.r = Math.min(range.e.r, range.s.r + MAX_ROWS - 1);
+    rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, raw: true, range });
+  } catch {
+    return NextResponse.json({ error: "Fichier illisible : classeur Excel attendu" }, { status: 400 });
+  }
 
   if (rows.length < 2) {
     return NextResponse.json({ error: "Feuille vide ou format non reconnu" }, { status: 400 });
@@ -88,7 +121,7 @@ export async function POST(req: Request) {
   //    un nom de mois reconnu (peu importe la langue).
   let headerRowIndex = -1;
   for (let i = 0; i < Math.min(rows.length, 5); i++) {
-    if (rows[i].some((cell) => MONTH_NAMES[normalize(cell)])) {
+    if (rows[i].some((cell) => MONTH_NAMES.has(normalize(cell)))) {
       headerRowIndex = i;
       break;
     }
@@ -114,7 +147,7 @@ export async function POST(req: Request) {
   // 3. Associer chaque colonne pertinente à { year, month }
   const monthColumns: { col: number; year: number; month: number }[] = [];
   rows[headerRowIndex].forEach((cell, col) => {
-    const month = MONTH_NAMES[normalize(cell)];
+    const month = MONTH_NAMES.get(normalize(cell));
     if (month) {
       monthColumns.push({ col, year: columnYears[col] ?? fallbackYear, month });
     }
@@ -139,8 +172,9 @@ export async function POST(req: Request) {
       ignoring = true;
       continue;
     }
-    if (GROUP_HEADERS[normLabel]) {
-      currentGroup = GROUP_HEADERS[normLabel];
+    const header = GROUP_HEADERS.get(normLabel);
+    if (header) {
+      currentGroup = header;
       ignoring = false;
       continue;
     }

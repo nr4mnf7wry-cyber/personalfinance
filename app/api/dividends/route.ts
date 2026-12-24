@@ -16,8 +16,8 @@ export async function GET() {
 }
 
 const schema = z.object({
-  instrumentId: z.string().min(1),
-  date: z.string(),
+  instrumentId: z.string().min(1).max(64),
+  date: z.string().max(40),
   gross: z.number().positive(),
   withholdingTax: z.number().min(0).default(0),
   currency: z.string().length(3).default("EUR"),

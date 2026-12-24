@@ -5,6 +5,7 @@ import { localToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
+import { foreignIdProblem } from "@/lib/server/ownership";
 
 const ymOf = (q: URLSearchParams) => { const y = Number(q.get("annee")), m = Number(q.get("mois")); return Number.isInteger(y) && y > 1999 && y < 2101 && m >= 1 && m <= 12 ? { y, m } : null; };
 
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
 const createSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), group: z.enum(["revenus", "fixes", "variables"]), category: z.string().min(1).max(120), subCategory: z.string().max(120).optional(),
   amount: z.number().finite().positive("Montant positif requis"), note: z.string().max(200).nullable().optional(),
-  projectId: z.string().nullable().optional(), projectLineId: z.string().nullable().optional(), accountId: z.string().nullable().optional(), fixedCostId: z.string().nullable().optional(),
+  projectId: z.string().max(64).nullable().optional(), projectLineId: z.string().max(64).nullable().optional(), accountId: z.string().max(64).nullable().optional(), fixedCostId: z.string().max(64).nullable().optional(),
 });
 
 // POST /api/days → nouvelle ligne datée ; la ligne mensuelle de la catégorie est recalculée dans la même transaction
@@ -47,8 +48,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data; const { userId } = auth;
   const [y, m] = d.date.split("-").map(Number);
-  if (d.projectId && !(await prisma.goal.findFirst({ where: { id: d.projectId, userId } }))) return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
-  if (d.fixedCostId && !(await prisma.fixedCost.findFirst({ where: { id: d.fixedCostId, userId } }))) return NextResponse.json({ error: "Charge fixe introuvable" }, { status: 404 });
+  // Projet, ligne de projet, compte et charge fixe : uniquement ceux de l'utilisateur
+  const foreign = await foreignIdProblem(userId, { projectId: d.projectId, projectLineId: d.projectId ? d.projectLineId : null, accountId: d.accountId, fixedCostId: d.fixedCostId });
+  if (foreign) return NextResponse.json({ error: foreign }, { status: 404 });
   const out = await prisma.$transaction(async (tx) => {
     const e = await tx.dayEntry.create({ data: { userId, year: y, month: m, date: d.date, group: d.group, category: d.category, subCategory: d.subCategory ?? "", amount: d.amount, note: d.note ?? null,
       projectId: d.projectId ?? null, projectLineId: d.projectId ? d.projectLineId ?? null : null, accountId: d.accountId ?? null, fixedCostId: d.fixedCostId ?? null } });

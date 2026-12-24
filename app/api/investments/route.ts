@@ -22,15 +22,15 @@ export async function GET() {
 }
 
 const schema = z.object({
-  date: z.string(), // ISO
-  ticker: z.string().min(1),
-  label: z.string().optional(),
+  date: z.string().max(40), // ISO
+  ticker: z.string().min(1).max(40),
+  label: z.string().max(200).optional(),
   type: z.enum(["achat", "vente"]).optional(),
   quantity: z.number(),
   unitPrice: z.number().min(0), // 0 pour des actions reçues gratuitement
-  currency: z.string().optional(),
-  sector: z.string().optional(),
-  instrumentId: z.string().optional(),
+  currency: z.string().max(10).optional(),
+  sector: z.string().max(200).optional(),
+  instrumentId: z.string().max(64).optional(),
   // coûts en devise de la transaction ; TOB distincte des frais de courtage
   fees: z.number().min(0).optional(),
   tob: z.number().min(0).optional(),

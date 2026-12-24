@@ -96,9 +96,12 @@ export default function HouseholdSettings() {
               </button>
             </div>
             <div className="border-t border-gray-100 pt-4">
-              <label className="text-xs text-gray-500 block mb-1">{msg("settings.householdSettings.ou_rejoindre_un_foyer")}</label>
+              <label htmlFor="household-join-code" className="text-xs text-gray-500 block mb-1">{msg("settings.householdSettings.ou_rejoindre_un_foyer")}</label>
               <div className="flex gap-2">
                 <input
+                  id="household-join-code"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value)}
                   placeholder={msg("settings.householdSettings.ex_a1b2c3d4")}
@@ -128,7 +131,7 @@ export default function HouseholdSettings() {
               {newInviteCode && (
                 <p className="text-sm mt-2 bg-cream rounded-lg p-3">
                   Code : <span className="font-mono font-semibold">{newInviteCode}</span> — partage-le à la personne que tu veux inviter
-                  (elle doit avoir un compte, puis le saisir dans "Rejoindre un foyer existant").
+                  (elle doit avoir un compte, puis le saisir dans "Rejoindre un foyer existant"). Valable 48 h, une seule fois.
                 </p>
               )}
               {household.invites.length > 0 && (
