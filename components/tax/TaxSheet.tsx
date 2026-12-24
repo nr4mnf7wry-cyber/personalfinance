@@ -26,11 +26,11 @@ import { completeness } from "@/lib/tax/profile";
 const TaxOpportunities = dynamic(() => import("@/components/tax/TaxOpportunities"), { loading: () => <PageSkeleton rows={3} /> });
 const TaxYearView = dynamic(() => import("@/components/tax/TaxYearView"), { loading: () => <PageSkeleton rows={3} /> });
 
-type DetailKey = "revenus" | "deductions" | "calcul" | "placements" | "autres" | "paye" | "opportunites";
-const DETAIL_TITLE: Record<DetailKey, string> = { revenus: "Revenus et cotisations", deductions: "Déductions et réductions", calcul: "Calcul de l'impôt", placements: "Revenus de placements",
+type DetailKey = "revenus" | "frais" | "deductions" | "calcul" | "placements" | "autres" | "paye" | "opportunites";
+const DETAIL_TITLE: Record<DetailKey, string> = { revenus: "Revenus et cotisations", frais: "Frais et déductions (avant l'impôt)", deductions: "Déductions et réductions", calcul: "Calcul de l'impôt", placements: "Revenus de placements",
   autres: "Additionnels et autres taxes", paye: "Déjà payé (précomptes et versements)", opportunites: "Toutes les opportunités" };
 // Barre de la cascade (étape du moteur) → détail ouvert
-const STEP_DETAIL: Record<string, DetailKey> = { "Revenus bruts": "revenus", "Cotisations sociales": "revenus", "Frais et déductions": "deductions", "Revenu imposable": "revenus",
+const STEP_DETAIL: Record<string, DetailKey> = { "Revenus bruts": "revenus", "Cotisations sociales": "revenus", "Frais et déductions": "frais", "Revenu imposable": "revenus",
   "Impôt selon le barème": "calcul", "Quotité exemptée": "calcul", "Réductions d'impôt": "deductions", "Revenus distincts": "placements", "Additionnels communaux": "autres",
   "Précomptes et versements": "paye", Supplément: "calcul", Remboursement: "calcul" };
 
@@ -185,6 +185,13 @@ function Cascade({ r, open }: { r: NonNullable<Sheet["result"]>; open: (d: Detai
 function DetailBody({ t, year, k }: { t: Sheet; year: number; k: DetailKey }) {
   const r = t.result!;
   if (k === "revenus" || k === "deductions" || k === "autres") return <Detail t={t} section={k} />;
+  // Retiré du revenu AVANT le calcul de l'impôt (≠ réductions d'impôt, retirées de l'impôt lui-même)
+  if (k === "frais") return (
+    <div className="space-y-3 text-small">
+      <p>Ce qui est retiré du revenu <strong>avant</strong> le calcul de l'impôt : vos frais professionnels (forfait légal, ou frais réels s'ils sont plus élevés) et, s'il y en a, les rentes alimentaires déductibles. À ne pas confondre avec les réductions d'impôt (épargne-pension, garde d'enfants…), retirées plus bas, de l'impôt lui-même.</p>
+      <TaxLines lines={r.lines.filter((l) => /^(costs|maint)\d/.test(l.id))} title="Lignes" empty="Aucun frais déduit." />
+    </div>
+  );
   if (k === "calcul") return <TaxLines lines={r.lines.filter((l) => l.section === "calcul")} title="Calcul de l'impôt" />;
   if (k === "placements") return (
     <div className="space-y-6">
