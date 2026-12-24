@@ -7,7 +7,8 @@ import { computeLoanState, loanStateAt } from "@/lib/finance/loan";
 import { debtRemaining } from "@/lib/finance/metrics";
 import { buildAppData } from "@/lib/tax/appData";
 import { computeTax, emptyAppData } from "@/lib/tax/engine";
-import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
+import { capitalGains, employerEquityTax, tobClassLabel } from "@/lib/tax/investments";
+import { findOpportunities } from "@/lib/tax/opportunities";
 import { emptyProfile } from "@/lib/tax/profile";
 import { loadTaxParams } from "./helpers/taxParams";
 
@@ -137,5 +138,48 @@ describe("L10 — exercice d'imposition = année de revenus sélectionnée + 1",
     (globalThis as any).React = ReactNS; // JSX classique (tsconfig « preserve »)
     const html = renderToStaticMarkup(ReactNS.createElement(Limits as any, { year: 2024 }));
     expect(html).toContain("exercice 2025");
+  });
+});
+
+describe("M17 — règles fiscales lues dans les paramètres", () => {
+  const withHome = (contractYear: number) => {
+    const p = single50k();
+    p.properties = [{ label: "Maison", use: "own_home", region: "VL", cadastralIncome: null, sharePct: 100, rentReceived: null, provincialOpc: null, municipalOpc: null, propertyTaxReal: 800 }];
+    p.mortgages = [{ label: "Prêt", debtId: null, propertyIndex: 0, contractYear, interestPaid: null, capitalPaid: null, insurancePaid: null, regionalBenefitClaimed: null }];
+    return p;
+  };
+  const setParam = (key: string, value: number | null) => taxParams.map((x) => (x.key === key ? { ...x, value } : x));
+  it("bonus logement flamand : la date de fin vient du paramètre vl.woonbonus.end_year", () => {
+    const def = computeTax(withHome(2019), taxParams, 2026, emptyAppData()).lines.find((l) => l.id === "wb0");
+    expect(def?.status).toBe("manquant");
+    expect(def?.params.map((x) => x.key)).toContain("vl.woonbonus.end_year");
+    const moved = computeTax(withHome(2020), setParam("vl.woonbonus.end_year", 2021), 2026, emptyAppData()).lines.find((l) => l.id === "wb0");
+    expect(moved?.label).toContain("Bonus logement flamand");
+  });
+  it("bonus logement flamand : paramètre absent → ligne « manquant », jamais « pas d'avantage »", () => {
+    const r = computeTax(withHome(2022), taxParams.filter((x) => x.key !== "vl.woonbonus.end_year"), 2026, emptyAppData());
+    const l = r.lines.find((x) => x.id === "wb0");
+    expect(l?.status).toBe("manquant");
+    expect(r.missingParams).toContain("vl.woonbonus.end_year");
+  });
+  it("titres-services : l'avertissement cite l'année de revenus calculée", () => {
+    const p = single50k(); p.persons[0].deductions.serviceVouchers = 500;
+    const r = computeTax(p, taxParams.filter((x) => !x.key.includes("servicevouchers")), 2027, emptyAppData());
+    const w = r.warnings.find((x) => x.text.startsWith("Titres-services"));
+    expect(w?.text).toContain("2027");
+    expect(w?.text).not.toContain("2026");
+  });
+  it("frais de garde : l'âge limite vient du paramètre childcare.max_age", () => {
+    const p = single50k();
+    p.dependants = [{ kind: "child", label: "A", birthYear: 2013, disabled: null, coParenting: null, netResources: null, childcareDays: null, childcarePaid: null }];
+    const base = computeTax(p, taxParams, 2026, emptyAppData());
+    expect(findOpportunities(p, taxParams, 2026, emptyAppData(), base).some((o) => o.key === "childcare")).toBe(true);
+    const lowered = setParam("childcare.max_age", 12);
+    const o = findOpportunities(p, lowered, 2026, emptyAppData(), computeTax(p, lowered, 2026, emptyAppData()));
+    expect(o.some((x) => x.key === "childcare")).toBe(false);
+  });
+  it("libellés TOB construits à partir des paramètres tob.*.rate", () => {
+    expect(tobClassLabel("mid", setParam("tob.mid.rate", 0.4), 2026)).toMatch(/^0,4 %/);
+    expect(tobClassLabel("mid")).not.toMatch(/%/);
   });
 });

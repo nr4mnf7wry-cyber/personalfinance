@@ -2,16 +2,25 @@
 // Aide à la lecture de la déclaration, PAS un calcul d'impôt ni un conseil fiscal.
 import { asAcq, EMPLOYER_ACQ } from "@/lib/finance/lots";
 import { priceAt, PricePoint } from "@/lib/finance/valuation";
+import { formatPctSmart } from "@/lib/format";
 import { rateOf, Rates } from "@/lib/fx/rates";
 import { getParam, TaxParam, ParamResult } from "@/lib/tax/params";
 
 export type TobClass = "low" | "mid" | "high" | "none";
+/** Description des catégories TOB, sans taux : le taux vient toujours des paramètres (tob.<classe>.rate). */
 export const TOB_CLASS_LABEL: Record<TobClass, string> = {
-  low: "0,12 % — ETF/sicav distribuants, capitalisants enregistrés EEE hors Belgique, obligations, SIR",
-  mid: "0,35 % — actions, fonds non enregistrés EEE",
-  high: "1,32 % — sicav capitalisantes enregistrées en Belgique (FSMA)",
+  low: "ETF/sicav distribuants, capitalisants enregistrés EEE hors Belgique, obligations, SIR",
+  mid: "Actions, fonds non enregistrés EEE",
+  high: "Sicav capitalisantes enregistrées en Belgique (FSMA)",
   none: "Exonéré (souscription primaire, OLO…)",
 };
+
+/** Libellé d'une catégorie TOB avec le taux paramétré de l'année (« 0,35 % — … ») ; sans paramètre : description seule. */
+export function tobClassLabel(cls: TobClass, params?: TaxParam[], year?: number): string {
+  if (cls === "none" || !params || year == null) return TOB_CLASS_LABEL[cls];
+  const rate = getParam(params, `tob.${cls}.rate`, year);
+  return rate.ok ? `${formatPctSmart(rate.value, 2)} — ${TOB_CLASS_LABEL[cls]}` : TOB_CLASS_LABEL[cls];
+}
 
 type Fail = { ok: false; reason: string };
 const fail = (r: ParamResult): Fail => ({ ok: false, reason: (r as any).reason });
@@ -101,6 +110,7 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
     const r = rateOf(rates, t.currency);
     const p = pools.get(key) ?? { qty: 0, basis: 0, refApplied: false, unknown: false, empUnknown: false };
     // franchissement du 31/12/2025 : la base des titres détenus devient leur valeur à cette date
+    // TODO paramètre : source officielle à trouver (date de référence 31/12/2025 et tolérance « ≥ 01/12 » du cours)
     if (!p.refApplied && t.date.slice(0, 10) > "2025-12-31") {
       if (p.qty > 1e-9) {
         const ref = priceAt(histories[key] ?? [], "2025-12-31");
@@ -138,6 +148,7 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
   const withheld = ordered.filter((t) => new Date(t.date).getFullYear() === year).reduce((a, t) => a + (t.cgtWithheld ?? 0) * rateOf(rates, t.currency), 0);
   const base = { sales, gains, losses, net, withheld, excluded: Array.from(excluded), unknownReference: Array.from(unknownRef),
     employerBasisUnknown: Array.from(employerBasisUnknown), employerBasisReason: empBasis.ok ? null : empBasis.reason };
+  // TODO paramètre : source officielle à trouver (première année de la taxe sur les plus-values)
   if (year < 2026) return { ...base, ok: false as const, reason: "Pas de taxe sur les plus-values avant 2026." };
   if (!rate.ok) return { ...base, ...fail(rate) };
   if (!ex.ok) return { ...base, ...fail(ex) };

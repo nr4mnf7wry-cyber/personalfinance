@@ -19,7 +19,7 @@ function parseTuple(t: string): (string | number | null)[] {
 
 export function loadTaxParams(): TaxParam[] {
   const list: TaxParam[] = [];
-  for (const f of ["02_tax_parameters.sql", "03_tax_sheet_parameters.sql"]) {
+  for (const f of ["02_tax_parameters.sql", "03_tax_sheet_parameters.sql", "05_audit_parameters.sql"]) {
     const sql = readFileSync(join(process.cwd(), "prisma", "data", f), "utf8");
     const header = sql.match(/INSERT INTO "TaxParameter" \(([^)]*)\)/)![1].split(",").map((c) => c.replace(/"/g, "").trim());
     for (const line of sql.split("\n")) {

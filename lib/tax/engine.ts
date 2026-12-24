@@ -397,7 +397,7 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
       const sv = region ? P.get(`${region.toLowerCase()}.servicevouchers.rate`, region) : { v: null, p: null };
       const v = sv.v != null ? d.serviceVouchers! * sv.v / 100 : null;
       total += red(i, `sv${i}`, "Titres-services", v, ps(sv), "Montant × taux régional", [{ label: "Achats", value: d.serviceVouchers, source: "Profil fiscal" }], "Profil fiscal");
-      if (v == null) warnings.push({ text: "Titres-services : réduction régionale non paramétrée pour 2026, non estimée.", step: "deductions" });
+      if (v == null) warnings.push({ text: `Titres-services : réduction régionale non paramétrée pour ${incomeYear}, non estimée.`, step: "deductions" });
     }
     // Actions de l'employeur avec avantage fiscal (montant saisi)
     if ((d.employerSharesReduction ?? 0) > 0) total += red(i, `empred${i}`, "Réduction pour acquisition d'actions de l'employeur", d.employerSharesReduction, [], "Montant saisi (vérifiez sur votre fiche)", [], "Profil fiscal", "saisi");
@@ -411,12 +411,20 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
     if (m.regionalBenefitClaimed != null) {
       pr[0].reductions = Math.min(pr[0].reductions + m.regionalBenefitClaimed, pr[0].basicTax);
       lines.push({ id: `wb${k}`, section: "deductions", label: `Avantage fiscal habitation propre — ${m.label || "prêt"}`, amount: r2(-m.regionalBenefitClaimed), status: "saisi", treatment: "Réduction régionale", source: "Profil fiscal (déclaration précédente)", rule: "Montant saisi.", inputs: [], params: [] });
-    } else if (m.contractYear != null && m.contractYear < 2020 && profile.region === "VL") {
-      const wb = P.get("vl.woonbonus.amount", "VL");
-      lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: "Réduction régionale (prêt conclu avant 2020)", source: "—", rule: "Régime du prêt applicable, montant non paramétré : saisissez l'avantage de votre dernière déclaration.", inputs: [{ label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" }], params: ps(wb) });
-      warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » antérieur à 2020 : un bonus logement flamand peut s'appliquer, non estimé.`, step: "immobilier" });
-    } else if (m.contractYear != null && m.contractYear >= 2020 && profile.region === "VL") {
-      lines.push({ id: `wb${k}`, section: "deductions", label: `Prêt habitation propre — ${m.label || "prêt"}`, amount: 0, status: "calcule", treatment: "Pas d'avantage régional", source: "Profil fiscal", rule: "En Flandre, le bonus logement n'existe plus pour les prêts conclus à partir du 01/01/2020.", inputs: [{ label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" }], params: [] });
+    } else if (m.contractYear != null && profile.region === "VL") {
+      // date de fin du bonus logement flamand : paramètre (vlaanderen.be), jamais codée en dur
+      const end = P.get("vl.woonbonus.end_year", "VL");
+      const yr: TraceInput = { label: "Année du contrat", value: m.contractYear, source: "Profil fiscal" };
+      if (end.v == null) {
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: "Réduction régionale", source: "—", rule: "Fin du bonus logement flamand non paramétrée pour cette année : régime du prêt non déterminé.", inputs: [yr], params: ps(end) });
+        warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » : régime du bonus logement flamand non paramétré pour ${incomeYear}, non estimé.`, step: "immobilier" });
+      } else if (m.contractYear < end.v) {
+        const wb = P.get("vl.woonbonus.amount", "VL");
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Bonus logement flamand — ${m.label || "prêt"}`, amount: null, status: "manquant", treatment: `Réduction régionale (prêt conclu avant ${end.v})`, source: "—", rule: "Régime du prêt applicable, montant non paramétré : saisissez l'avantage de votre dernière déclaration.", inputs: [yr], params: ps(wb, end) });
+        warnings.push({ text: `Prêt « ${m.label || "hypothécaire"} » antérieur à ${end.v} : un bonus logement flamand peut s'appliquer, non estimé.`, step: "immobilier" });
+      } else {
+        lines.push({ id: `wb${k}`, section: "deductions", label: `Prêt habitation propre — ${m.label || "prêt"}`, amount: 0, status: statusOf(ps(end), "calcule"), treatment: "Pas d'avantage régional", source: "Profil fiscal", rule: `En Flandre, le bonus logement n'existe plus pour les prêts conclus à partir du 01/01/${end.v}.`, inputs: [yr], params: ps(end) });
+      }
     }
   });
 

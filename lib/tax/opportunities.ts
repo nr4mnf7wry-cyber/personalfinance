@@ -20,6 +20,7 @@ export type Opportunity = {
 };
 
 const getV = (params: TaxParam[], key: string, year: number) => params.find((p) => p.key === key && p.incomeYear === year && (p.region ?? "") === "")?.value ?? null;
+const getVR = (params: TaxParam[], key: string, year: number, region: string) => params.find((p) => p.key === key && p.incomeYear === year && (p.region ?? "") === region)?.value ?? null;
 const clone = (p: TaxProfile): TaxProfile => JSON.parse(JSON.stringify(p));
 const result = (r: TaxResult) => r.ipp.total;
 
@@ -65,7 +66,10 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
   profile.persons.forEach((person, i) => {
     const lmax = getV(params, "lts.max", year); if (lmax == null) return;
     const used = (person.deductions.longTermSavings ?? 0) + (person.deductions.groupInsuranceOwn ?? 0);
-    const hasOldMortgage = profile.mortgages.some((m) => (m.contractYear ?? 9999) < 2016);
+    // Flandre : année du régime intégré (paramètre, vlaanderen.be).
+    // TODO paramètre : source officielle à trouver pour Bruxelles et la Wallonie (2016 conservé).
+    const oldRegimeBefore = profile.region === "VL" ? getVR(params, "vl.woonbonus.integrated_from_year", year, "VL") : 2016;
+    const hasOldMortgage = oldRegimeBefore != null && profile.mortgages.some((m) => (m.contractYear ?? 9999) < oldRegimeBefore);
     const room = Math.max(lmax - used, 0);
     if (room <= 0 && used === 0) return;
     const saving = room > 0 ? sim((p) => { p.persons[i].deductions.longTermSavings = (person.deductions.longTermSavings ?? 0) + room; }) : 0;
@@ -73,7 +77,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
       key: `lts${i}`, title: `Épargne à long terme${profile.persons.length > 1 ? ` (${person.label})` : ""}`,
       description: room > 0 ? `Marge de ${E(room)} dans la corbeille épargne à long terme (assurance-vie branche 21 ou 23).` : "Corbeille épargne à long terme remplie.",
       saving: Math.round(saving), netEffect: room > 0 ? "Contrat d'au moins 10 ans ; taxe anticipative et frais d'assurance à déduire de l'avantage." : null,
-      conditions: ["Plafond également limité par votre revenu professionnel (non calculé ici).", ...(hasOldMortgage ? ["Votre prêt hypothécaire antérieur à 2016 peut déjà utiliser cette corbeille : vérifiez avant de souscrire."] : []), "Bénéficiaires limités (conjoint, parents jusqu'au 2e degré)."],
+      conditions: ["Plafond également limité par votre revenu professionnel (non calculé ici).", ...(hasOldMortgage ? [`Votre prêt hypothécaire antérieur à ${oldRegimeBefore} peut déjà utiliser cette corbeille : vérifiez avant de souscrire.`] : []), "Bénéficiaires limités (conjoint, parents jusqu'au 2e degré)."],
       deadline: dec31, status: room <= 0 ? "used" : used > 0 ? "partial" : "available", feasibility: yearOver ? 0 : 0.5, link: null, simulate: { ltsExtra: room },
     });
   });
@@ -118,8 +122,9 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
 
   // 7. Enfants et frais de garde
   const kids = profile.dependants.filter((d) => d.kind === "child");
-  const youngNoCare = kids.filter((d) => d.birthYear != null && year - d.birthYear < 14 && d.childcarePaid == null);
-  if (youngNoCare.length) out.push({ key: "childcare", title: "Frais de garde d'enfants", description: `${youngNoCare.length} enfant(s) de moins de 14 ans sans frais de garde saisis : crèche, accueil extrascolaire et stages agréés donnent droit à une réduction.`, saving: null, netEffect: null, conditions: ["Attestation fiscale de l'organisme de garde.", "Plafond journalier par enfant."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 0.8, link: { href: "/parametres/profil-fiscal?etape=deductions", label: "Compléter" } });
+  const careAge = getV(params, "childcare.max_age", year); // âge limite paramétré ; absent : pas de suggestion
+  const youngNoCare = careAge == null ? [] : kids.filter((d) => d.birthYear != null && year - d.birthYear < careAge && d.childcarePaid == null);
+  if (youngNoCare.length) out.push({ key: "childcare", title: "Frais de garde d'enfants", description: `${youngNoCare.length} enfant(s) de moins de ${careAge} ans sans frais de garde saisis : crèche, accueil extrascolaire et stages agréés donnent droit à une réduction.`, saving: null, netEffect: null, conditions: ["Attestation fiscale de l'organisme de garde.", "Plafond journalier par enfant."], deadline: "Déclaration " + (year + 1), status: "available", feasibility: 0.8, link: { href: "/parametres/profil-fiscal?etape=deductions", label: "Compléter" } });
 
   // 8. Répartition des déductions entre partenaires (imposition commune)
   if (base.joint && profile.persons.length === 2) {
