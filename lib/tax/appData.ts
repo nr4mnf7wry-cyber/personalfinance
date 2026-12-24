@@ -1,6 +1,6 @@
 // Données reprises des autres modules pour la fiche fiscale. Réutilise les calculs existants
 // (lib/belgianTax.ts, lib/valuation.ts, lib/loan.ts) : une seule source de vérité par règle.
-import { amortizationSchedule } from "@/lib/finance/loan";
+import { loanTimeline } from "@/lib/finance/loan";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { rateOf, type Rates } from "@/lib/fx/rates";
 import { emptyAppData, type AppTaxData } from "@/lib/tax/engine";
@@ -57,11 +57,13 @@ export function buildAppData(s: SnapshotLike, interest: InterestLine[], params: 
   const emp = employerEquityTax(params, year, tx, s.dividends, s.employer.instrumentIds, s.rates);
   if (emp.lots.length) a.employerEquity = { recognized: emp.recognizedTotal, estimated: emp.estimatedTotal, payrollWithheld: emp.payrollWithheldTotal };
 
-  // Dettes : intérêts et capital remboursés dans l'année (échéancier théorique)
+  // Dettes : intérêts et capital remboursés dans l'année (échéancier rejoué avec les remboursements
+  // anticipés datés ; plus aucune mensualité après la clôture). Le capital remboursé par anticipation
+  // n'est pas compté dans « capital » (mensualités uniquement).
   for (const d of s.debts ?? []) {
     const start = new Date(d.startDate);
     if (start.getFullYear() > year) continue;
-    const rows = amortizationSchedule(d.amount, d.interestRatePct, d.monthlyPayment, new Date(start.getFullYear(), start.getMonth() + 1, 1));
+    const rows = loanTimeline(d).rows;
     const inYear = rows.filter((r) => r.date.getFullYear() === year);
     if (!inYear.length) continue;
     a.loans.push({ debtId: d.id, label: d.name, type: d.type, startYear: start.getFullYear(), interest: inYear.reduce((x, r) => x + r.interest, 0), capital: inYear.reduce((x, r) => x + r.principal, 0) });
