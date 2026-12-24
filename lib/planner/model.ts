@@ -61,15 +61,8 @@ export function buildPlanner(input: { year: number; month: number; cal: Calendar
       amount: p.amount, paidAmount: e ? e.amount : null, date, status: paid ? "paid" : date ? "planned" : "unscheduled", overdue: !paid && !!date && date < today,
       recurring: false, draggable: !paid, editableAmount: true, ref: { plannedId: p.id, entryId: paid ? p.paidEntryId : null } });
   }
-  // Versements des objectifs (épargne prévue)
-  for (const g of input.goals) {
-    if (g.archived || g.status === "closed" || !(g.monthlyPlanned && g.monthlyPlanned > 0)) continue;
-    const cs = input.contributions.filter((c) => c.goalId === g.id && c.year === year && c.month === month && c.source === "plan");
-    const paid = cs.length > 0; const date = goalDate(g, year, month);
-    items.push({ key: `goal:${g.id}`, kind: "goal", section: date ? "planifiees" : "a_planifier", name: `Épargne → ${g.name}`, category: g.name, group: "epargne",
-      amount: g.monthlyPlanned, paidAmount: paid ? r2(cs.reduce((a, c) => a + c.amount, 0)) : null, date, status: paid ? "paid" : date ? "planned" : "unscheduled",
-      overdue: !paid && !!date && date < today, recurring: true, draggable: !paid, editableAmount: false, ref: { goalId: g.id, contributionIds: cs.map((c) => c.id) } });
-  }
+  // L'épargne n'est pas un poste à planifier : elle se mesure (soldes de fin de mois + investi net − soldes du mois précédent)
+  // et se compare à l'épargne visée (voir lib/plan/savingsStatus.ts). Les versements déjà enregistrés restent comptés dans les objectifs.
   // Dépenses et rentrées réelles qui ne sont pas le paiement d'un poste ci-dessus
   for (const d of input.days) {
     if (d.fixedCostId || paidByPlanned.has(d.id)) continue;
