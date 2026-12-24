@@ -29,22 +29,22 @@ export default function EmployerBlock({ s, prefs }: { s: any; prefs: Preferences
   const next = (s.employer?.timeline ?? [])[0];
   const pct = t.pct == null ? null : `${t.pct >= 0 ? "+" : "−"}${num(Math.abs(t.pct * 100), 1)} %`;
   return (
-    <section aria-label="Actions employeur" className="space-y-3 border-t border-line pt-5">
+    <section aria-label="Actions employeur" className="space-y-4 border-t border-line pt-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-h3">Actions employeur <InfoTip text="Plus-value = valeur actuelle de tous vos lots (achetés, matching, gratuits) − l'argent que vous avez réellement payé (prix payé + vos frais). Le % est calculé sur cet argent. Les lots non acquis ne sont pas comptés." /></h2>
+        <h2 className="text-h2 text-ink">Actions employeur <InfoTip text="Plus-value = valeur actuelle de tous vos lots (achetés, matching, gratuits) − l'argent que vous avez réellement payé (prix payé + vos frais). Le % est calculé sur cet argent. Les lots non acquis ne sont pas comptés." /></h2>
         <Link href="/patrimoine/investissements?vue=positions&origine=employeur" className="text-small text-accent-strong hover:underline">Voir les lots</Link>
       </div>
-      <dl className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-4 text-sm">
-        <div><dt className="text-caption text-muted">Valeur actuelle</dt><dd className="text-base font-semibold tabular-nums">{t.value == null ? "—" : <Amount value={t.value} digits={0} />}</dd></div>
-        <div><dt className="text-caption text-muted">Investi par moi</dt><dd className="text-base font-semibold tabular-nums"><Amount value={t.ownPaid} digits={0} /></dd></div>
-        <div><dt className="text-caption text-muted">Plus-value</dt>
-          <dd className={`text-base font-semibold tabular-nums ${t.gain == null ? "" : t.gain >= 0 ? "text-positive" : "text-negative"}`}>
+      <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-4">
+        <div><dt className="text-small text-muted">Valeur actuelle</dt><dd className="overview-figure">{t.value == null ? "—" : <Amount value={t.value} digits={0} />}</dd></div>
+        <div><dt className="text-small text-muted">Investi par moi</dt><dd className="overview-figure"><Amount value={t.ownPaid} digits={0} /></dd></div>
+        <div><dt className="text-small text-muted">Plus-value</dt>
+          <dd className={`overview-figure ${t.gain == null ? "" : t.gain >= 0 ? "text-positive" : "text-negative"}`}>
             {t.gain == null ? "—" : <>{t.gain >= 0 ? "+" : "−"}<Amount value={Math.abs(t.gain)} digits={0} /></>} {pct && <span className="text-small font-normal">({pct})</span>}
             {t.ownPaid === 0 && t.gain != null && <span className="block text-caption font-normal text-muted">Reçu gratuitement</span>}
           </dd></div>
       </dl>
-      {x != null && <p className="text-caption text-muted">Rendement annualisé sur votre argent (XIRR) : {x >= 0 ? "+" : "−"}{num(Math.abs(x * 100), 1)} %</p>}
-      {next && <p className="text-caption text-muted">{next.kind === "vesting" ? "Prochaine acquisition" : "Fin de blocage"} : {formatDate(next.date + "T12:00:00")} · {num(next.quantity, 0)} action{next.quantity > 1 ? "s" : ""}</p>}
+      {x != null && <p className="text-small text-muted">Rendement annualisé sur votre argent (XIRR) : {x >= 0 ? "+" : "−"}{num(Math.abs(x * 100), 1)} %</p>}
+      {next && <p className="text-small text-muted">{next.kind === "vesting" ? "Prochaine acquisition" : "Fin de blocage"} : {formatDate(next.date + "T12:00:00")} · {num(next.quantity, 0)} action{next.quantity > 1 ? "s" : ""}</p>}
       <EmployerConcentration s={s} valuedTotal={s.portfolio?.marketValue ?? null} prefs={prefs} />
     </section>
   );

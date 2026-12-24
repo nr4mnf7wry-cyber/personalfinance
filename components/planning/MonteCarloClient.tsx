@@ -10,6 +10,7 @@ import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
+import Drawer from "@/components/ui/Drawer";
 import { fieldBase, inputClass } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
@@ -60,7 +61,8 @@ export default function MonteCarloClient() {
   const [cmp, setCmp] = useState<{ name: string; params: ScenarioParams; out: McOutput }[] | null>(null);
   const [name, setName] = useState("");
   // Paramètres ouverts sur ordinateur, repliés sur mobile (décidé au premier rendu : pas de décalage)
-  const [settingsOpen, setSettingsOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
+  const [isDesktop] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
+  const [settingsOpen, setSettingsOpen] = useState(isDesktop);
 
   useEffect(() => {
     setGoalsReady(false);
@@ -173,13 +175,8 @@ export default function MonteCarloClient() {
   const last = out ? (view === "real" ? out.real : out.nominal) : null;
   const set = (patch: Partial<ScenarioParams>) => setP({ ...p, ...patch });
 
-  return (
-    <div className="space-y-10">
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
-        {/* -------- Paramètres (panneau repliable ; le résultat vient d'abord) -------- */}
-        <details className="mc-settings lg:order-2" open={settingsOpen} onToggle={(e) => setSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary className="mc-settings-summary">Paramètres de la simulation</summary>
-        <form className="space-y-5 min-w-0 pt-4" onSubmit={(e) => { e.preventDefault(); simulate(); }} aria-label={msg("planning.monteCarloClient.hypotheses_de_la_simulation")}>
+  const settingsForm = (
+        <form className={`space-y-5 min-w-0 ${isDesktop ? "pt-4" : ""}`} onSubmit={(e) => { e.preventDefault(); simulate(); if (!isDesktop) setSettingsOpen(false); }} aria-label={msg("planning.monteCarloClient.hypotheses_de_la_simulation")}>
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2"><F t="Point de départ">
               <select className={inputClass} value={p.startBasis} onChange={(e) => set({ startBasis: e.target.value as any })}>
@@ -250,7 +247,24 @@ export default function MonteCarloClient() {
             <Button variant="ghost" onClick={() => { if (defaults) { setP(defaults); simulate(defaults); } }}>{msg("planning.monteCarloClient.reinitialiser")}</Button>
           </div>
         </form>
-        </details>
+  );
+
+  return (
+    <div className="space-y-10">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
+        {/* -------- Paramètres (panneau repliable ; le résultat vient d'abord) -------- */}
+        {isDesktop ? (
+          <details className="mc-settings lg:order-2" open={settingsOpen} onToggle={(e) => setSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary className="mc-settings-summary">Paramètres de la simulation</summary>
+            {settingsForm}
+          </details>
+        ) : (
+          <>
+            <div className="mc-settings flex items-center justify-between gap-3"><span className="text-sm font-semibold text-ink">Paramètres de la simulation</span><Button size="sm" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">Modifier</Button></div>
+            {/* Mobile : paramètres dans une feuille du bas */}
+            <Drawer open={settingsOpen} title="Paramètres de la simulation" onClose={() => setSettingsOpen(false)}>{settingsForm}</Drawer>
+          </>
+        )}
 
         {/* -------- Résultat -------- */}
         <div className="space-y-6 min-w-0 lg:order-1">

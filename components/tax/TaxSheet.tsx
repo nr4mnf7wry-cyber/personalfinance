@@ -86,12 +86,16 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
   const r = t.result!;
   const refund = r.ipp.result < 0;
   const comp = completeness(t.profile!);
+  // Profil incomplet sans impôt calculé : pas de « 0 € » trompeur, on invite à compléter
+  const noIncome = !r.complete && Math.abs(r.ipp.total) < 0.5 && Math.abs(r.ipp.result) < 0.5;
   const opps = (t.opportunities as any[]).filter((o) => !o.userStatus && o.status !== "used");
   return (
     <div className="space-y-6">
       {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré : le profil fiscal ne peut pas être enregistré.</p>}
       {/* 1. Trois chiffres : le résultat en chiffre principal, l'impôt estimé et le déjà payé en appui */}
-      <Statement label={refund ? "Remboursement attendu" : "Supplément à payer"} value={Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
+      <Statement label={noIncome ? "Résultat de l'impôt" : refund ? "Remboursement attendu" : "Supplément à payer"} value={noIncome ? null : Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
+        unknown="Profil à compléter"
+        status={noIncome ? [{ tone: "muted" as const, text: <>Indiquez vos revenus dans le <Link href={`/parametres/profil-fiscal?annee=${year}&etape=revenus`}>profil fiscal</Link> pour calculer l'impôt</> }] : undefined}
         aside={[{ label: "Impôt estimé", value: r.ipp.total, sub: <>tous prélèvements : <Amount value={r.totalBurden} digits={0} /></> }, { label: "Déjà payé", value: r.ipp.credits, sub: "précomptes et versements anticipés" }]}
         explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">estimation incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
 

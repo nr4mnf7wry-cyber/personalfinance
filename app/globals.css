@@ -389,3 +389,5 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 @media (min-width: 768px) { .form-section-head { flex-direction: column; align-items: flex-start; justify-content: flex-start; } }
 .statement-figure.text-negative { color: rgb(var(--c-negative)); }
 .statement-figure.text-positive { color: rgb(var(--c-positive)); }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] .seg-indicator { background: rgb(var(--c-gray-200)); box-shadow: none; }

@@ -176,24 +176,24 @@ export default function InvestmentsPage() {
                 <SplitBar own={split.own} employer={split.employer} reinvested={split.reinvested} gain={split.gain} marketValue={current.marketValue} />
               </div>
 
-              <dl className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 border-t border-line pt-4 mt-5">
+              <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5 border-t border-line pt-5 mt-6">
                 {items.map((i) => (
                   <div key={i.label}>
-                    <dt className="text-xs text-muted">{i.label}<InfoTip text={i.tip} /></dt>
-                    <dd className={`text-base font-semibold tabular-nums mt-0.5 ${i.value == null ? "text-gray-400" : i.value >= 0 ? "text-positive" : "text-negative"}`}>
+                    <dt className="text-small text-muted">{i.label}<InfoTip text={i.tip} /></dt>
+                    <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${i.value == null ? "text-gray-400" : i.value >= 0 ? "text-positive" : "text-negative"}`}>
                       {pct(i.value)} {i.value != null && <span className="text-xs font-normal text-muted">{i.tag}</span>}
                     </dd>
                   </div>
                 ))}
                 <div>
-                  <dt className="text-xs text-muted">{msg("investments.positionsPanel.resultat_latent")}<InfoTip text={msg("investments.investmentsPage.valeur_de_marche_actuelle")} /></dt>
-                  <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.unrealized == null ? "text-gray-400" : perf.unrealized >= 0 ? "text-positive" : "text-negative"}`}>
+                  <dt className="text-small text-muted">{msg("investments.positionsPanel.resultat_latent")}<InfoTip text={msg("investments.investmentsPage.valeur_de_marche_actuelle")} /></dt>
+                  <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${perf.unrealized == null ? "text-gray-400" : perf.unrealized >= 0 ? "text-positive" : "text-negative"}`}>
                     {perf.unrealized == null ? "—" : <>{perf.unrealized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.unrealized)} /></>}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">{msg("investments.investmentsPage.resultat_realise")}<InfoTip text={msg("investments.investmentsPage.gains_ou_pertes_des")} /></dt>
-                  <dd className={`text-base font-semibold tabular-nums mt-0.5 ${perf.realized == null ? "text-gray-400" : perf.realized >= 0 ? "text-ink" : "text-negative"}`}>
+                  <dt className="text-small text-muted">{msg("investments.investmentsPage.resultat_realise")}<InfoTip text={msg("investments.investmentsPage.gains_ou_pertes_des")} /></dt>
+                  <dd className={`text-lg font-semibold tabular-nums mt-0.5 ${perf.realized == null ? "text-gray-400" : perf.realized >= 0 ? "text-ink" : "text-negative"}`}>
                     {perf.realized == null ? "—" : <>{perf.realized >= 0 ? "+" : "−"}<Amount value={Math.abs(perf.realized)} /></>}
                   </dd>
                 </div>
