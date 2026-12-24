@@ -37,7 +37,8 @@ async function yahooChart(ticker: string, fromDate?: Date): Promise<ProviderResu
 async function finnhubQuote(ticker: string, currency: string): Promise<ProviderResult | null> {
   const key = process.env.FINNHUB_API_KEY;
   if (!key) return null;
-  const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${key}`, { cache: "no-store" }).catch(() => null);
+  // Clé en en-tête (jamais dans l'URL, qui finit dans les journaux des proxys). EODHD, lui, n'accepte que le paramètre d'URL.
+  const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}`, { cache: "no-store", headers: { "X-Finnhub-Token": key } }).catch(() => null);
   const d = res && res.ok ? await res.json().catch(() => null) : null;
   if (!d || !d.c || !d.t) return null;
   // Finnhub ne renvoie pas la devise : uniquement fiable pour les titres cotés dans la devise de l'instrument

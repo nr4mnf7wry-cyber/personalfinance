@@ -352,3 +352,102 @@ describe("M25 L16 chiffrement", () => {
     expect(c.decrypt(v1, KEY)).toBe("ancien");
   });
 });
+
+// =====================================================================================
+// M26 — import Excel : taille, type, lignes et colonnes limitées ; clés héritées ignorées
+// =====================================================================================
+describe("M26 import Excel", () => {
+  const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  async function upload(bytes: Uint8Array | Buffer, name = "budget.xlsx", type = XLSX_MIME) {
+    const fd = new FormData();
+    fd.append("file", new File([bytes as unknown as BlobPart], name, { type }));
+    const { POST } = await import("@/app/api/import-excel/route");
+    return POST(new Request("http://localhost/api/import-excel", { method: "POST", body: fd }));
+  }
+  async function book(rows: any[][]) {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Budget");
+    return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  }
+
+  it("M26 fichier de plus de 2 Mo refusé (413)", async () => {
+    expect((await upload(new Uint8Array(2 * 1024 * 1024 + 1))).status).toBe(413);
+  });
+
+  it("M26 fichier qui n'est pas un classeur refusé (415)", async () => {
+    expect((await upload(Buffer.from("a;b\n1;2"), "budget.csv", "text/csv")).status).toBe(415);
+  });
+
+  it("M26 nombre de lignes lues limité à 500", async () => {
+    const rows: any[][] = [["", "Janvier"]];
+    for (let i = 0; i < 1200; i++) rows.push([`Poste ${i}`, 10]);
+    const body = await (await upload(await book(rows))).json();
+    expect(body.lineCount).toBeLessThanOrEqual(500);
+  });
+
+  it("M26 nombre de colonnes lues limité", async () => {
+    const months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+    const header = [""]; const years: any[] = [""]; const vals: any[] = ["Courses"];
+    for (let y = 0; y < 30; y++) for (const m of months) { header.push(m); years.push(header.length % 12 === 2 ? 1990 + y : null); vals.push(1); }
+    const body = await (await upload(await book([years, header, vals]))).json();
+    expect(body.lineCount).toBeLessThanOrEqual(200);
+  });
+
+  it("M26 L une cellule « constructor » n'est pas prise pour une section", async () => {
+    const body = await (await upload(await book([["", "Janvier"], ["constructor", 5], ["Loyer", 800]]))).json();
+    expect(body.categories.find((c: any) => c.name === "Loyer")?.group).toBe("fixes");
+  });
+});
+
+// =====================================================================================
+// L15 — en-têtes de sécurité, CSV, clé Finnhub hors URL, devises validées
+// =====================================================================================
+describe("L15 en-têtes et entrées", () => {
+  async function headers() {
+    const cfg = (await import("../next.config.js")).default as any;
+    const list = await cfg.headers();
+    return Object.fromEntries(list[0].headers.map((x: any) => [x.key, x.value])) as Record<string, string>;
+  }
+
+  it("L15 Content-Security-Policy restrictive et HSTS", async () => {
+    const hs = await headers();
+    const csp = hs["Content-Security-Policy"] ?? "";
+    for (const d of ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'", "connect-src 'self'"]) expect(csp).toContain(d);
+    expect(csp).not.toMatch(/https?:|\*/);
+    expect(hs["Strict-Transport-Security"]).toMatch(/max-age=\d{8,}/);
+  });
+
+  it("L15 CSV : préfixes tabulation, retour chariot et espaces neutralisés ; nombres négatifs intacts", async () => {
+    const { toCsv } = await import("@/lib/csv");
+    const cell = (v: string) => toCsv([[v]]).slice(1).replace(/^"|"$/g, "");
+    expect(cell("\t=HYPERLINK(\"x\")").startsWith("'")).toBe(true);
+    expect(cell("\r=1+1").startsWith("'")).toBe(true);
+    expect(cell("  =1+1").startsWith("'")).toBe(true);
+    expect(cell(" -2+3").startsWith("'")).toBe(true);
+    expect(cell("-12.5")).toBe("-12.5");
+    expect(cell("Loyer")).toBe("Loyer");
+  });
+
+  it("L15 Finnhub : clé dans l'en-tête X-Finnhub-Token, pas dans l'URL", async () => {
+    process.env.FINNHUB_API_KEY = "fh-secret";
+    const calls: { url: string; init: any }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: any) => { calls.push({ url: String(url), init }); return new Response("{}", { status: url.includes("finnhub") ? 200 : 500 }); }));
+    const { fetchPrices } = await import("@/lib/server/priceProviders");
+    await fetchPrices({ ticker: "ACME", isin: null, currency: "USD", priceSource: "market" }, {});
+    vi.unstubAllGlobals();
+    const fh = calls.find((c) => c.url.includes("finnhub"))!;
+    expect(fh.url).not.toContain("fh-secret");
+    expect(new Headers(fh.init?.headers).get("X-Finnhub-Token")).toBe("fh-secret");
+  });
+
+  it("L15 taux de change : code devise validé avant l'appel sortant", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ rates: { EUR: 1 } })));
+    vi.stubGlobal("fetch", f);
+    const { GET } = await import("@/app/api/exchange-rate/route");
+    const res = await GET(new Request("http://localhost/api/exchange-rate?from=" + encodeURIComponent("USD&symbols=GBP") + "&to=EUR"));
+    vi.unstubAllGlobals();
+    expect(res.status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
