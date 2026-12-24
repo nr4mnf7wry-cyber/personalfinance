@@ -38,6 +38,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [target, setTarget] = useState<string | null>(null);
   const [skeleton, setSkeleton] = useState(false);
   const settle = useRef<(() => void) | null>(null);
+  const targetHref = useRef<string | null>(null);
   const first = useRef(true);
   useEffect(() => {
     const viaVT = settle.current != null;
@@ -48,7 +49,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!target) return;
     const t = setTimeout(() => setSkeleton(true), SKELETON_AFTER);
-    const giveUp = setTimeout(() => { setTarget(null); setSkeleton(false); }, 10_000); // navigation annulée
+    // Navigation bloquée (version du site changée entre-temps, réponse perdue…) : plutôt que de revenir en silence à
+    // la page précédente, on charge la page demandée normalement.
+    const giveUp = setTimeout(() => { if (targetHref.current && location.pathname !== target) location.assign(targetHref.current); else { setTarget(null); setSkeleton(false); } }, 6_000);
     return () => { clearTimeout(t); clearTimeout(giveUp); };
   }, [target]);
   useEffect(() => {
@@ -58,6 +61,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download")) return;
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin || url.pathname === location.pathname || url.pathname.startsWith("/api")) return;
+      targetHref.current = url.pathname + url.search + url.hash;
       // Écrans tactiles (mobiles) : pas de capture de transition (trop coûteuse sur un processeur lent) ; l'onglet
       // s'allume à l'image suivante et le contenu apparaît en fondu (opacité seule). Le lien navigue lui-même.
       if (!doc.startViewTransition || reducedMotion() || matchMedia("(pointer: coarse)").matches) { flushSync(() => setTarget(url.pathname)); return; }
