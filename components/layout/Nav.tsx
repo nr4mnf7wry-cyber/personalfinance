@@ -82,7 +82,7 @@ export default function Nav() {
       {active?.tabs && (
         <div className="border-t border-[var(--border)]">
           <nav aria-label={`Pages de ${active.label}`} className="max-w-6xl mx-auto px-4">
-            <ul className="flex gap-1 overflow-x-auto no-scrollbar">
+            <ul className="flex gap-1 overflow-x-auto no-scrollbar tabs-scroll">
               {active.tabs.map((t) => {
                 const isActive = pathname === t.href;
                 return (
@@ -115,7 +115,7 @@ export default function Nav() {
               <li key="saisie" className="flex justify-center">
                 <Link href="/input?ajouter=1" aria-current={onSaisie ? "page" : undefined} aria-label="Saisie : ajouter une dépense aujourd'hui"
                   className={clsx("-mt-5 w-14 h-14 rounded-full flex items-center justify-center shadow-elev-2 ring-4 ring-surface transition-colors",
-                    onSaisie ? "bg-ink text-white" : "bg-accent-strong text-white")}>
+                    onSaisie ? "bg-ink text-surface" : "bg-accent-strong text-white")}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                 </Link>
               </li>

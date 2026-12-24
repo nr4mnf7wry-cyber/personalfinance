@@ -24,7 +24,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {list.map((t) => (
           <div key={t.id} role={t.tone === "error" ? "alert" : "status"}
             className={clsx("pointer-events-auto rounded-lg px-4 py-2.5 text-small shadow-elev-2 max-w-md",
-              t.tone === "error" ? "bg-negative text-white" : "bg-ink text-white")}>
+              t.tone === "error" ? "bg-negative text-white" : "bg-ink text-surface")}>
             {t.tone === "success" && <span aria-hidden="true" className="mr-1.5">✓</span>}{t.text}
             {t.action && <button type="button" className="ml-3 underline underline-offset-2 font-medium" onClick={() => { t.action!.onClick(); setList((l) => l.filter((x) => x.id !== t.id)); }}>{t.action.label}</button>}
           </div>

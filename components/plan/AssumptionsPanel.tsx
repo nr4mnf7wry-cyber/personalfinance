@@ -25,7 +25,7 @@ function Pct({ value, onCommit, label, min = -20, max = 30, step = 0.1 }: { valu
 export default function AssumptionsPanel({ a, compact = false }: { a: AssumptionsCtx; compact?: boolean }) {
   const auto = a.autoCapacity;
   return (
-    <section aria-label="Hypothèses" className={compact ? "space-y-5" : "card p-5 space-y-5"}>
+    <section aria-label="Hypothèses" className={compact ? "space-y-5" : "space-y-5 border-y border-line py-5"}>
       {!compact && <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-h3">Hypothèses <StatusBadge status="simulation" /></h2>
         {a.updatedAt && <span className="text-caption text-muted">Modifiées le {new Date(a.updatedAt).toLocaleDateString("fr-BE")}</span>}</div>}
       <p className="text-caption text-muted">Un seul jeu d'hypothèses pour vos objectifs, la projection et la vue d'ensemble. Ce sont des hypothèses, pas des prévisions.</p>

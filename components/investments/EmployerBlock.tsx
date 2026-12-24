@@ -29,7 +29,7 @@ export default function EmployerBlock({ s, prefs }: { s: any; prefs: Preferences
   const next = (s.employer?.timeline ?? [])[0];
   const pct = t.pct == null ? null : `${t.pct >= 0 ? "+" : "−"}${num(Math.abs(t.pct * 100), 1)} %`;
   return (
-    <section aria-label="Actions employeur" className="card p-5 space-y-3">
+    <section aria-label="Actions employeur" className="space-y-3 border-t border-line pt-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-h3">Actions employeur <InfoTip text="Plus-value = valeur actuelle de tous vos lots (achetés, matching, gratuits) − l'argent que vous avez réellement payé (prix payé + vos frais). Le % est calculé sur cet argent. Les lots non acquis ne sont pas comptés." /></h2>
         <Link href="/patrimoine/investissements?vue=positions&origine=employeur" className="text-small text-accent-strong hover:underline">Voir les lots</Link>

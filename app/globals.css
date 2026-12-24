@@ -70,7 +70,7 @@ body {
 /* ───────── Mouvement (jetons : lib/tokens.ts → --motion-*, --ease-*) ─────────
    Uniquement transform et opacity ; « Réduire les animations » (réglage ou système) coupe tout. */
 html { scroll-behavior: smooth; scroll-padding-top: 7.5rem; font-optical-sizing: auto; }
-.card { box-shadow: var(--elev-1); }
+.card { box-shadow: none; }
 .text-display, .kpi-value { letter-spacing: -0.025em; }
 
 /* Bouton pressé */
@@ -265,7 +265,7 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 /* ---------- Ce mois : « le relevé » ----------
    Une figure principale et son équation ; le reste est discret. Or réservé au prévu à venir, à la cible de dépôt
    et à l'action principale. Montants : chiffres tabulaires, symbole € plus petit. Animations : transform/opacité. */
-.amt-sym { font-size: 0.62em; margin-left: 0.18em; color: rgb(var(--c-muted)); font-weight: 500; letter-spacing: 0; }
+.amt-sym { font-size: 0.62em; margin-left: 0.18em; opacity: 0.6; font-weight: 500; letter-spacing: 0; }
 .statement { padding: 4px 0 20px; border-bottom: 1px solid var(--border); }
 .statement-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 40px; }
 .statement-label { font-size: 0.8125rem; color: rgb(var(--c-muted)); display: inline-flex; align-items: center; }
@@ -348,3 +348,44 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
   .statement-fold:not([open]) > .statement-fold-summary::after { content: " ›"; }
 }
 .planner-grid .planner-chip-check { display: none; }
+
+/* ---------- Système « relevé » (toutes les pages) ---------- */
+.rates-note { font-size: 0.75rem; line-height: 1rem; color: rgb(var(--c-warning)); border-bottom: 1px solid var(--border); }
+.rates-note strong { font-weight: 600; }
+.empty-state { padding: 20px 0; border-top: 1px solid var(--border); }
+@media (max-width: 767px) { .tabs-scroll { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); } }
+/* Confidentialité partout : chaque montant devient une barre de largeur égale (le poids relatif n'apparaît pas) ;
+   les montants saisis dans un champ sont floutés hors édition. */
+.blur-numbers span.money.tabular-nums { filter: none; color: transparent !important; display: inline-block; width: 3.2em; height: 0.72em; vertical-align: -0.02em; overflow: hidden;
+  background: rgb(var(--c-gray-200)); border-radius: 3px; white-space: nowrap; user-select: none; }
+.blur-numbers span.money.tabular-nums:hover { filter: none; }
+.blur-numbers span.money.tabular-nums * { color: transparent !important; }
+.blur-numbers input[data-money-input]:not(:focus) { filter: blur(5px); }
+.statement-aside { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.statement-aside dt { font-size: 0.8125rem; color: rgb(var(--c-muted)); }
+.statement-aside dd { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--c-ink)); }
+.statement-aside dd small { display: block; font-size: 0.75rem; line-height: 1rem; font-weight: 400; color: rgb(var(--c-muted)); }
+.statement-explain { margin-top: 10px; font-size: 0.875rem; color: rgb(var(--c-muted)); }
+.statement-status { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8125rem; }
+.statement-status a, .statement-status button { text-decoration: underline; text-underline-offset: 2px; }
+.statement-status .is-warning { color: rgb(var(--c-warning)); }
+.statement-status .is-negative { color: rgb(var(--c-negative)); }
+.statement-status .is-muted { color: rgb(var(--c-muted)); }
+.statement-term.is-static { padding-left: 0; padding-right: 0; margin: 0; } .statement-term.is-static:hover { background: none; }
+.overview-band { display: grid; gap: 1px; background: var(--border); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+@media (min-width: 768px) { .overview-band { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.overview-band > section { background: rgb(var(--c-canvas)); padding: 20px 0; }
+@media (min-width: 768px) { .overview-band > section { padding: 20px 24px; } .overview-band > section:first-child { padding-left: 0; } .overview-band > section:last-child { padding-right: 0; } }
+.overview-figure { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--c-ink)); }
+.mc-settings { border-top: 1px solid var(--border); padding-top: 12px; }
+@media (min-width: 1024px) { .mc-settings { border-top: 0; border-left: 1px solid var(--border); padding: 0 0 0 24px; } }
+.mc-settings-summary { cursor: pointer; list-style: none; font-size: 0.875rem; font-weight: 600; color: rgb(var(--c-ink)); display: flex; justify-content: space-between; }
+.mc-settings-summary::-webkit-details-marker { display: none; }
+.mc-settings-summary::after { content: "Masquer"; font-weight: 400; color: rgb(var(--c-muted)); font-size: 0.8125rem; }
+.mc-settings:not([open]) > .mc-settings-summary::after { content: "Afficher"; }
+.form-section { display: grid; gap: 12px; padding: 20px 0; border-top: 1px solid var(--border); }
+@media (min-width: 768px) { .form-section { grid-template-columns: 200px minmax(0, 1fr); gap: 24px; } }
+.form-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+@media (min-width: 768px) { .form-section-head { flex-direction: column; align-items: flex-start; justify-content: flex-start; } }
+.statement-figure.text-negative { color: rgb(var(--c-negative)); }
+.statement-figure.text-positive { color: rgb(var(--c-positive)); }

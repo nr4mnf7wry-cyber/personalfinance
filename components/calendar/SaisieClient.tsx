@@ -67,7 +67,7 @@ function MissingBalances({ onPick }: { onPick: (y: number, m: number) => void })
   if (!miss.length) return null;
   const last = miss[miss.length - 1];
   return (
-    <p role="status" className="text-small rounded-lg border border-warning-line bg-warning-soft text-warning px-3 py-2">
+    <p role="status" className="text-small text-warning">
       {miss.length} solde{miss.length > 1 ? "s" : ""} de fin de mois manquant{miss.length > 1 ? "s" : ""} : l'épargne de {miss.length > 1 ? "ces mois" : "ce mois"} ne peut pas être calculée.{" "}
       <button type="button" className="underline font-medium" onClick={() => onPick(last.year, last.month)}>Compléter {MONTH_LABELS[last.month - 1].toLowerCase()} {last.year}</button>
     </p>
@@ -102,7 +102,7 @@ function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; 
     toast("Soldes confirmés", "success"); s.refresh(); onSaved();
   }
   return (
-    <section aria-label="Soldes de fin de mois" className="card p-5 space-y-3">
+    <section aria-label="Soldes de fin de mois" className="space-y-3 border-t border-line pt-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-h3">Soldes au {new Date(year, month, 0).getDate()} {MONTH_LABELS[month - 1].toLowerCase()}</h2>
         {confirmed && <span className="text-caption rounded px-1.5 py-0.5 bg-positive-soft text-positive">Confirmés</span>}

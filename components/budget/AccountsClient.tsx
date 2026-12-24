@@ -254,7 +254,7 @@ export default function AccountsClient({
             </table>
           </div>
           <div className="flex justify-end">
-            <button onClick={handleConfirmRepartition} className="text-sm bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
+            <button onClick={handleConfirmRepartition} className="text-sm bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
               {msg("budget.accountsClient.enregistrer_la_repartition")}
             </button>
           </div>
@@ -282,7 +282,7 @@ export default function AccountsClient({
               <label className="text-xs text-gray-500 block mb-1">{msg("budget.accountsClient.budget_manuel_si_aucune")}</label>
               <input type="number" step="0.01" placeholder={msg("budget.accountsClient.ex_200")} value={form.monthlyBudget} onChange={(e) => setForm((f) => ({ ...f, monthlyBudget: e.target.value }))} className={`${fieldBase} no-spinner px-3 py-1.5 w-32 text-right`} />
             </div>
-            <button type="submit" className="bg-ink text-white hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">
+            <button type="submit" className="bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-1.5 text-sm font-medium">
               {editingId ? "Enregistrer" : "Ajouter"}
             </button>
           </div>

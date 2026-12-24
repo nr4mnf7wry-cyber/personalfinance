@@ -62,7 +62,7 @@ export default function FluxClient() {
         intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
 
       {savings && (savings.savings != null || savings.reasons.length > 0) && (
-        <section aria-label="Épargne du mois" className="card p-5 space-y-2">
+        <section aria-label="Épargne du mois" className="space-y-2 border-t border-line pt-5">
           <h2 className="text-h3">Épargne du mois<InfoTip text="Variation de vos liquidités + argent investi net (achats − ventes). Les variations de cours ne sont pas de l'épargne : elles forment l'effet marché." /></h2>
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div><dt className="text-caption text-muted">Épargne</dt><dd className="font-semibold tabular-nums">{savings.savings == null ? "—" : <Amount value={savings.savings} digits={0} />}</dd></div>
@@ -96,8 +96,8 @@ export default function FluxClient() {
       {limits.length > 0 && (
         <section aria-label="Limites indicatives" className="space-y-2">
           <h2 className="text-h3">Limites indicatives</h2>
-          <ul className="card divide-y divide-line">{limits.map((l) => (
-            <li key={l.name} className="px-5 py-3 text-sm"><div className="flex justify-between gap-3"><span>{displayCategory(l.name)}</span><span className="tabular-nums text-muted"><Amount value={l.spent} digits={0} /> / <Amount value={l.limit} digits={0} /></span></div>
+          <ul className="divide-y divide-line border-y border-line">{limits.map((l) => (
+            <li key={l.name} className="py-3 text-sm"><div className="flex justify-between gap-3"><span>{displayCategory(l.name)}</span><span className="tabular-nums text-muted"><Amount value={l.spent} digits={0} /> / <Amount value={l.limit} digits={0} /></span></div>
               <div className="mt-1.5 h-1 rounded bg-line overflow-hidden" aria-hidden="true"><div className={l.level === "over" ? "h-full bg-negative" : l.level === "near" ? "h-full bg-warning" : "h-full bg-accent"} style={{ width: `${Math.min(100, l.pct * 100)}%` }} /></div></li>))}</ul>
         </section>
       )}
@@ -150,7 +150,7 @@ function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: Calendar
 function Reflection({ savingsGoal, saved, onSave }: { savingsGoal: number | null; saved: number | null; onSave: (r: { wanted: number | null; improve: string }) => Promise<string | null> }) {
   const [wanted, setWanted] = useState<number | null>(savingsGoal); const [improve, setImprove] = useState("");
   return (
-    <section aria-label="Bilan du mois" className="card p-5 space-y-3">
+    <section aria-label="Bilan du mois" className="space-y-3 border-t border-line pt-5">
       <div className="grid sm:grid-cols-2 gap-3">
         <CurrencyInput label="Combien vouliez-vous épargner ?" value={wanted} onChange={setWanted} />
         <div><p className="text-caption text-muted">Combien avez-vous épargné ?</p><p className="tabular-nums font-medium py-2">{saved == null ? "—" : <Amount value={saved} digits={0} />}</p></div>
@@ -173,7 +173,7 @@ function Distribute({ amount, year, month, goals, onDone }: { amount: number; ye
     toast("Reste réparti", "success"); onDone();
   }
   return (
-    <section className="card p-5 space-y-4" aria-label="Répartir le reste">
+    <section className="space-y-4 border-t border-line pt-5" aria-label="Répartir le reste">
       <h2 className="text-h3">Il vous reste <Amount value={amount} digits={0} />. Répartir vers :</h2>
       <div className="grid sm:grid-cols-2 gap-3">{goals.map((g) => <CurrencyInput key={g.id} label={g.name} value={amounts[g.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [g.id]: v }))} />)}</div>
       <p className={`text-sm ${left < 0 ? "text-negative" : "text-muted"}`}>Laisser sur le compte : <Amount value={Math.max(0, left)} digits={0} /></p>

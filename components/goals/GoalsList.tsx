@@ -11,6 +11,7 @@ import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
 import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
+import Statement from "@/components/ui/Statement";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";
 import { feasibilityCheck } from "@/lib/goals/plan";
 import { useGoalProbability } from "@/lib/hooks/useGoalProbability";
@@ -57,14 +58,14 @@ export default function GoalsList() {
       ) : (
         <>
           <Feasibility check={check} d={d} onAssumptions={() => setPanel({ kind: "assumptions" })} />
-          <ul className="card divide-y divide-line" aria-label="Objectifs en cours">
+          <ul className="divide-y divide-line border-b border-line" aria-label="Objectifs en cours">
             {live.map((p) => <GoalRowItem key={p.goal.id} p={p} d={d} onOpen={() => setPanel({ kind: "goal", id: p.goal.id })} />)}
           </ul>
         </>
       )}
       {closed.length > 0 && (
         <details className="text-sm"><summary className="cursor-pointer text-muted">Clôturés et archivés ({closed.length})</summary>
-          <ul className="mt-2 card divide-y divide-line">{closed.map((p) => <li key={p.goal.id}><button type="button" className="w-full text-left px-5 py-3 hover:bg-gray-50" onClick={() => setPanel({ kind: "goal", id: p.goal.id })}>{p.goal.name}</button></li>)}</ul>
+          <ul className="mt-2 divide-y divide-line border-y border-line">{closed.map((p) => <li key={p.goal.id}><button type="button" className="w-full text-left px-5 py-3 hover:bg-gray-50" onClick={() => setPanel({ kind: "goal", id: p.goal.id })}>{p.goal.name}</button></li>)}</ul>
         </details>
       )}
 
@@ -84,20 +85,12 @@ export default function GoalsList() {
 function Feasibility({ check, d, onAssumptions }: { check: ReturnType<typeof feasibilityCheck>; d: GoalsData; onAssumptions: () => void }) {
   const src = d.capacity.source === "saisie" ? "choisie dans les Hypothèses" : d.capacity.source === "moyenne" ? `épargne réelle moyenne, ${d.capacity.months} mois` : null;
   return (
-    <section aria-label="Faisabilité de l'ensemble" className="card p-5 space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-line rounded-lg overflow-hidden">
-        <div className="bg-surface p-3"><p className="text-caption text-muted">Capacité d'épargne<InfoTip text="Hypothèses du Plan. Par défaut : épargne réelle moyenne des 6 derniers mois complets." /></p>
-          <p className="text-lg font-semibold tabular-nums">{check.capacity == null ? "—" : <Amount value={check.capacity} digits={0} />}<span className="text-small font-normal text-muted">/mois</span></p>
-          <p className="text-caption text-muted">{src ?? <button type="button" className="underline" onClick={onAssumptions}>à indiquer</button>}</p></div>
-        <div className="bg-surface p-3"><p className="text-caption text-muted">Versements requis (tous objectifs)</p>
-          <p className="text-lg font-semibold tabular-nums"><Amount value={check.required} digits={0} /><span className="text-small font-normal text-muted">/mois</span></p>
-          {check.unknown.length > 0 && <p className="text-caption text-muted">sans {check.unknown.join(", ")} (date ou montant manquant)</p>}</div>
-        <div className="bg-surface p-3"><p className="text-caption text-muted">Bilan</p>
-          <p className={`text-lg font-semibold tabular-nums ${check.ok === false ? "text-negative" : ""}`}>{check.gap == null ? "—" : check.ok ? <>Marge <Amount value={-check.gap} digits={0} /></> : <>Manque <Amount value={check.gap} digits={0} /></>}</p>
-          <p className="text-caption text-muted">{check.ok == null ? "capacité inconnue" : check.ok ? "tous les objectifs sont finançables" : "par mois"}</p></div>
-      </div>
-      {check.options.length > 0 && <ul className="text-sm space-y-0.5">{check.options.map((o, i) => <li key={i}>{o.label}</li>)}</ul>}
-    </section>
+    <Statement label={check.gap == null ? "Marge d'épargne" : check.ok ? "Marge chaque mois" : "Il manque chaque mois"} value={check.gap == null ? null : Math.abs(check.gap)}
+      tone={check.ok === false ? "negative" : undefined} tip="Capacité d'épargne (Hypothèses) − versements requis par tous vos objectifs."
+      unknown="Capacité d'épargne à indiquer"
+      status={check.capacity == null ? [{ tone: "muted" as const, text: "Indiquer la capacité dans les Hypothèses", onClick: onAssumptions }] : undefined}
+      aside={[{ label: "Capacité d'épargne", value: check.capacity, sub: src ?? "inconnue" }, { label: "Versements requis", value: check.required, sub: check.unknown.length ? `sans ${check.unknown.join(", ")}` : "tous objectifs" }]}
+      explain={check.options.length > 0 ? <ul className="space-y-0.5 text-ink">{check.options.map((o, i) => <li key={i}>{o.label}</li>)}</ul> : check.ok ? "Tous les objectifs sont finançables au rythme requis." : undefined} />
   );
 }
 
@@ -116,7 +109,7 @@ function GoalRowItem({ p, d, onOpen }: { p: GoalsData["plans"][number]; d: Goals
   const late = p.plan.completion && p.input.targetDate && p.plan.completion > p.input.targetDate;
   return (
     <li>
-      <button type="button" onClick={onOpen} className="w-full text-left px-5 py-4 hover:bg-gray-50 focus-visible:bg-gray-50 flex items-center gap-4">
+      <button type="button" onClick={onOpen} className="w-full text-left px-2 -mx-2 py-4 rounded-md hover:bg-gray-50 focus-visible:bg-gray-50 flex items-center gap-4">
         <div className="relative"><Ring pct={p.plan.pct} label={`Progression de ${p.goal.name}`} /><span className="absolute inset-0 flex items-center justify-center text-[10px] tabular-nums text-muted">{p.plan.pct == null ? "—" : Math.round(p.plan.pct * 100)}</span></div>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">

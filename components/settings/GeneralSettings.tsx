@@ -9,14 +9,15 @@ export default function GeneralSettings() {
   const { data } = useSession();
   const basis = useValuationBasis();
   return (
-    <div className="space-y-8 max-w-2xl">
-      <section className="card p-5">
-        <h2 className="font-semibold">{msg("settings.accountsClient.compte")}</h2>
-        <p className="text-sm text-muted mt-1">{data?.user?.email ?? "—"}</p>
+    <div className="max-w-3xl border-b border-line">
+      <section className="form-section">
+        <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">{msg("settings.accountsClient.compte")}</h2></div>
+        <p className="text-sm text-ink">{data?.user?.email ?? "—"}</p>
       </section>
       <MotionSetting />
-      <section className="card p-5">
-        <h2 className="font-semibold">{msg("settings.generalSettings.valorisation_du_patrimoine")}</h2>
+      <section className="form-section">
+        <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">{msg("settings.generalSettings.valorisation_du_patrimoine")}</h2></div>
+        <div>
         <Note>{msg("settings.generalSettings.base_utilisee_pour_le")}</Note>
         <fieldset className="mt-4 space-y-3">
           <legend className="sr-only">{msg("settings.valuationSwitch.base_de_valorisation")}</legend>
@@ -29,6 +30,7 @@ export default function GeneralSettings() {
           ))}
         </fieldset>
         <p className="text-xs text-muted mt-3">{msg("settings.generalSettings.ce_choix_est_enregistre")}</p>
+        </div>
       </section>
     </div>
   );
@@ -37,10 +39,11 @@ export default function GeneralSettings() {
 function MotionSetting() {
   const [on, set] = useReduceMotion();
   return (
-    <section className="card p-5">
-      <label className="flex items-center justify-between gap-4">
-        <span className="font-semibold">{msg("settings.generalSettings.reduire_les_animations")}</span>
-        <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="w-5 h-5" />
+    <section className="form-section">
+      <div className="form-section-head"><h2 className="text-sm font-semibold text-ink" id="motion-h">Animations</h2></div>
+      <label className="flex items-center gap-3 text-sm text-ink">
+        <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="w-4 h-4" aria-describedby="motion-h" />
+        {msg("settings.generalSettings.reduire_les_animations")}
       </label>
     </section>
   );

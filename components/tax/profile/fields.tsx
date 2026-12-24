@@ -41,9 +41,10 @@ export function YesNo({ label, value, onChange, tip }: { label: string; value: b
 export function Text({ label, value, onChange, placeholder }: { label: string; value: string | null; onChange: (v: string | null) => void; placeholder?: string }) {
   return <Field label={label}>{(id) => <input id={id} className={`mt-1 ${inputClass}`} value={value ?? ""} maxLength={60} placeholder={placeholder} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)} />}</Field>;
 }
-export const Grid = ({ children }: { children: React.ReactNode }) => <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">{children}</div>;
+export const Grid = ({ children }: { children: React.ReactNode }) => <div className="grid sm:grid-cols-2 gap-4">{children}</div>;
 export const Block = ({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) => (
-  <section className="card p-5 space-y-4"><div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-small font-semibold text-ink">{title}</h3>{action}</div>{children}</section>
+  // Section de formulaire : intitulé à gauche, champs à droite sur ordinateur ; séparée par un filet (pas de carte)
+  <section className="form-section"><div className="form-section-head"><h3 className="text-sm font-semibold text-ink">{title}</h3>{action}</div><div className="space-y-4 min-w-0">{children}</div></section>
 );
 
 export type StepProps = { p: TaxProfile; up: (fn: (d: TaxProfile) => void) => void };

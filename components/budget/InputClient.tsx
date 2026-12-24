@@ -376,7 +376,7 @@ export default function InputClient() {
         <div role="radiogroup" aria-label={msg("budget.inputClient.mode_d_affichage")} className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface text-sm">
           {[false, true].map((d) => (
             <button key={String(d)} role="radio" aria-checked={detailed === d} onClick={() => setDetailed(d)}
-              className={`px-3 py-1.5 rounded-md ${detailed === d ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
+              className={`px-3 py-1.5 rounded-md ${detailed === d ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>
               {d ? "Détaillé" : "Condensé"}
             </button>
           ))}

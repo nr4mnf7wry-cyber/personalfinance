@@ -46,7 +46,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
           {STEPS.map((s, i) => (
             <li key={s.key}>
               <button onClick={() => onStep(s.key)} aria-current={s.key === step ? "step" : undefined}
-                className={clsx("flex items-center gap-1.5 text-small px-3 py-1.5 rounded-md border", s.key === step ? "border-ink bg-ink text-white" : "border-line text-muted hover:text-ink bg-surface")}>
+                className={clsx("flex items-center gap-1.5 text-small px-3 py-1.5 rounded-md border", s.key === step ? "border-ink bg-ink text-surface" : "border-line text-muted hover:text-ink bg-surface")}>
                 <span aria-hidden className={clsx("w-5 h-5 rounded-full text-caption grid place-items-center", s.key === step ? "bg-white text-ink" : missingIn(s.key) ? "bg-warning-soft text-warning" : "bg-positive-soft text-positive")}>{missingIn(s.key) ? i + 1 : "✓"}</span>
                 {s.label}{missingIn(s.key) > 0 && <span className="sr-only"> ({missingIn(s.key)} information(s) manquante(s))</span>}
               </button>
@@ -65,7 +65,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
       <div className="flex justify-between gap-2">
         <Button variant="ghost" disabled={idx === 0} onClick={() => onStep(STEPS[idx - 1].key)}>{msg("tax.taxProfileWizard.etape_precedente")}</Button>
         {idx < STEPS.length - 1 ? <Button variant="primary" onClick={() => onStep(STEPS[idx + 1].key)}>{msg("tax.taxProfileWizard.etape_suivante")}</Button>
-          : <Link href={`/patrimoine/fiscalite?annee=${year}`} className="inline-flex items-center rounded-lg bg-ink text-white text-sm font-medium px-4 py-2">{msg("tax.taxProfileWizard.voir_la_synthese")}</Link>}
+          : <Link href={`/patrimoine/fiscalite?annee=${year}`} className="inline-flex items-center rounded-lg bg-ink text-surface text-sm font-medium px-4 py-2">{msg("tax.taxProfileWizard.voir_la_synthese")}</Link>}
       </div>
     </div>
   );

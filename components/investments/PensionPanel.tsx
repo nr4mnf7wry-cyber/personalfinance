@@ -37,7 +37,7 @@ export default function PensionPanel({ snapshot: s, items, prefs, update }: { sn
           <div role="radiogroup" aria-label={msg("investments.pensionPanel.regime_fiscal")} className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-surface text-sm">
             {(["30", "25"] as const).map((r) => (
               <button key={r} role="radio" aria-checked={regime === r} onClick={() => update({ pensionRegime: { ...(prefs.pensionRegime ?? {}), [String(year)]: r } })}
-                className={`px-3 py-1.5 rounded-md ${regime === r ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>Régime {r} %</button>
+                className={`px-3 py-1.5 rounded-md ${regime === r ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>Régime {r} %</button>
             ))}
           </div>
         </div>
