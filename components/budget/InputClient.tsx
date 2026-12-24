@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ExcelImport from "@/components/budget/ExcelImport";
 import { Note } from "@/components/help/Help";
 import SalaryInline from "@/components/tax/SalaryInline";
@@ -94,8 +94,13 @@ export default function InputClient() {
 
   const adjustmentCategory = activeCategories.find((c) => c.isAdjustment) ?? null;
 
+  // Préremplissage : relancé au changement de mois ou du NOMBRE de catégories (pas à chaque modification d'une
+  // catégorie, qui effacerait la saisie en cours) ; la liste lue est celle du rendu qui a lancé l'effet.
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
   useEffect(() => {
     if (categories.length === 0) return;
+    const cats = categoriesRef.current;
     let cancelled = false; // ignore les réponses obsolètes si l'utilisateur change de mois entre-temps
     setReady(false);
     const prevYear = month === 1 ? year - 1 : year;
@@ -111,7 +116,7 @@ export default function InputClient() {
       const map: Record<string, number | undefined> = {};
       const tagMap: Record<string, string[]> = {};
       const projMap: Record<string, { projectId: string; lineId: string | null } | null> = {};
-      for (const c of categories) {
+      for (const c of cats) {
         const own = currentData.find((e) => e.category === c.name && e.group === c.group && !e.subCategory);
         if (own) {
           // le mois sélectionné a déjà été saisi -> on affiche SES propres valeurs

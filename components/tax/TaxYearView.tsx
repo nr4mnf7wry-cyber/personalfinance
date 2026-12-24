@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -54,7 +54,10 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
   const [interestError, setInterestError] = useState<string | null>(null);
   const loadInterest = () => getJson<Interest[]>("/api/interest").then((x) => { setInterest(x); setInterestError(null); onChange?.(); })
     .catch((e: Error) => setInterestError(`Intérêts indisponibles : ${e.message}`));
-  useEffect(() => { loadInterest(); }, []);
+  // Lecture au montage seulement (comme avant) : la ref évite de relancer la lecture quand `onChange` change
+  const loadInterestRef = useRef(loadInterest);
+  loadInterestRef.current = loadInterest;
+  useEffect(() => { loadInterestRef.current(); }, []);
 
   const tx = s.transactions as any[];
   const instOf = (id: string | null | undefined) => s.instruments.find((i: any) => i.id === id);

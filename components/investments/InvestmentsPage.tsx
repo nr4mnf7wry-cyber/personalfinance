@@ -70,7 +70,7 @@ export default function InvestmentsPage() {
   const thresholds = prefs.staleDays ?? DEFAULT_STALE_DAYS;
   const now = useMemo(() => new Date(), []);
   const tx = s.transactions as any[];
-  const firstDate = tx.length ? new Date([...tx].sort((a, b) => a.date.localeCompare(b.date))[0].date) : null;
+  const firstDate = useMemo(() => (tx.length ? new Date([...tx].sort((a, b) => a.date.localeCompare(b.date))[0].date) : null), [tx]);
 
   const current = useMemo(() => portfolioAt(tx, s.instruments, s.histories, s.rates, now, thresholds), [tx, s.instruments, s.histories, s.rates, now, thresholds]);
   // Répartition de la valeur (positions valorisées uniquement, même périmètre que la valeur de marché)
