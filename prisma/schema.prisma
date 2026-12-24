@@ -231,9 +231,9 @@ model Transaction {
   planName           String?
   employer           String?
   lotStatus          String?   // null = selon les dates ; "forfeited" = perdu (départ, conditions non remplies)
-  taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie), en devise de la transaction
+  taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie / 281.10), en EUR (jamais converti)
   benefitTaxYear     Int?
-  payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage
+  payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage, en EUR
 
   monthEntry  MonthEntry?
 

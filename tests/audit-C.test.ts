@@ -60,3 +60,29 @@ describe("L13 — mensualité inférieure ou égale aux intérêts", () => {
     expect(computeLoanState(100000, 6, 240, 800, new Date(2026, 0, 1), 0, new Date(2026, 6, 1)).insufficientPayment).toBe(false);
   });
 });
+
+import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
+
+describe("H7 — avantage imposable et précompte de la fiche de paie : montants en EUR", () => {
+  it("lot RSU en USD : 1 100 € saisis restent 1 100 € (pas de conversion par le taux USD)", () => {
+    const tx: any[] = [{ id: "t1", date: "2026-03-10", instrumentId: "emp", ticker: "EMP", type: "achat", quantity: 10, amount: 0, currency: "USD",
+      acquisitionType: "rsu_vest", fmvAtAcquisition: 120, taxableBenefit: 1100, payrollTaxWithheld: 500 }];
+    const r = employerEquityTax([], 2026, tx, [], new Set(["emp"]), { EUR: 1, USD: 0.86 });
+    expect(r.recognizedTotal).toBe(1100);
+    expect(r.payrollWithheldTotal).toBe(500);
+    // l'avantage brut estimé (valeur en USD) reste converti
+    expect(r.lots[0].grossBenefit).toBeCloseTo(1200 * 0.86, 6);
+  });
+});
+
+describe("M20 — vente supérieure à la quantité détenue : produit proportionnel", () => {
+  it("10 détenues, 12 vendues pour 1 200 : gain sur 10 parts = 1 000 − base", () => {
+    const tx: any[] = [
+      { date: "2026-02-01", ticker: "X", type: "achat", quantity: 10, amount: 1000, currency: "EUR" },
+      { date: "2026-05-01", ticker: "X", type: "vente", quantity: 12, amount: 1200, currency: "EUR" },
+    ];
+    const r = capitalGains([], 2026, tx, [], {}, { EUR: 1 });
+    expect(r.sales).toHaveLength(1);
+    expect(r.sales[0].gain).toBeCloseTo(0, 6);
+  });
+});

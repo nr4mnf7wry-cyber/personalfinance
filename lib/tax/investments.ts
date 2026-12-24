@@ -112,7 +112,9 @@ export function capitalGains(params: TaxParam[], year: number, transactions: Cgt
     if (t.type === "vente") {
       const q = Math.min(t.quantity, p.qty);
       const avg = p.qty > 0 ? p.basis / p.qty : 0;
-      const proceeds = (t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0)) * r;
+      // vente supérieure à la quantité détenue : seul le produit des parts détenues est retenu
+      const share = t.quantity > 0 ? q / t.quantity : 0;
+      const proceeds = (t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0)) * r * share;
       if (new Date(t.date).getFullYear() === year) {
         if (p.unknown) unknownRef.add(key);
         else if (p.empUnknown) employerBasisUnknown.add(key);
@@ -149,7 +151,7 @@ export type EmpTaxTx = CgtTx & { id?: string; taxableBenefit?: number | null; be
 
 /**
  * Actions de l'employeur — section de l'année de revenus.
- * • Avantage imposable : montant reconnu (fiche de paie) = chiffre RÉEL ; à défaut, ESTIMATION
+ * • Avantage imposable : montant reconnu (fiche de paie, en EUR) = chiffre RÉEL ; à défaut, ESTIMATION
  *   = valeur à l'acquisition − prix payé, réduite de la décote d'indisponibilité si les paramètres
  *   de l'année existent et que la période de blocage atteint la durée minimale.
  * • Un avantage déjà imposé via la paie est affiché à titre d'information : aucun impôt supplémentaire n'est calculé.
@@ -171,8 +173,9 @@ export function employerEquityTax(params: TaxParam[], year: number, transactions
     }
     return {
       id: t.id, date: t.date, instrumentId: t.instrumentId, acquisitionType: asAcq(t.acquisitionType), planName: t.planName ?? null, quantity: t.quantity,
-      recognized: t.taxableBenefit != null ? t.taxableBenefit * r : null,
-      payrollWithheld: t.payrollTaxWithheld != null ? t.payrollTaxWithheld * r : null,
+      // montants repris de la fiche de paie / fiche 281.10 : déjà en EUR, jamais convertis
+      recognized: t.taxableBenefit != null ? t.taxableBenefit : null,
+      payrollWithheld: t.payrollTaxWithheld != null ? t.payrollTaxWithheld : null,
       grossBenefit: gross, estimate, estimateReason, discountApplied,
     };
   });
