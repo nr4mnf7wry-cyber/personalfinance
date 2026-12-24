@@ -3,8 +3,9 @@
 // 1,6 Mbit/s) : clic → premier changement visuel, clic → page interactive, INP du clic.
 // Chaque navigation est mesurée 3 fois ; on retient la médiane. Échec (code 1) si un budget est dépassé.
 //   node tests/perf/navigation-budgets.mjs [--port 3123] [--out perf-results.json]
-import { chromium } from "playwright";
+/* eslint-disable no-console */
 import { writeFileSync, appendFileSync } from "node:fs";
+import { chromium } from "playwright";
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = +arg("--port", process.env.PORT || 3123);
