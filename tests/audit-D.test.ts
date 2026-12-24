@@ -158,3 +158,46 @@ describe("M10 M11 L9 : jour calendaire (Bruxelles) au lieu de l'heure", () => {
     expect(netContributionsUntil(tx, () => 1, new Date(2026, 10, 30))).toBeCloseTo(1005 - 486.5, 6);
   });
 });
+
+describe("L11 L5 L4 : performance et variations", () => {
+  test("L5 XIRR : flux tous le même jour → null (pas +4 950 %)", async () => {
+    const { xirr } = await import("@/lib/finance/performance");
+    expect(xirr([{ date: "2026-12-24", amount: -1000 }, { date: "2026-12-24", amount: 1000 }])).toBeNull();
+    expect(xirr([{ date: "2026-12-24", amount: -1000 }, { date: "2026-12-24", amount: 1010 }])).toBeNull();
+    const r = xirr([{ date: "2026-12-17", amount: -1000 }, { date: "2026-12-24", amount: 1010 }]);
+    expect(r!).toBeCloseTo(Math.pow(1.01, 365 / 7) - 1, 6); // +1 % en 7 jours, annualisé
+    expect(xirr([{ date: "2025-01-01", amount: -1000 }, { date: "2026-01-01", amount: 1050 }])!).toBeCloseTo(0.05, 6);
+  });
+
+  test("L5 « Mois en cours » consulté le 1er, cours inchangés : XIRR null", async () => {
+    const { computePerformance } = await import("@/lib/finance/portfolioPerformance");
+    const inst = [{ id: "f", type: "fund", currency: "EUR", priceFrequency: "manual", name: "Fonds" }];
+    const tx = [{ date: "2026-06-01", ticker: "F", instrumentId: "f", type: "achat", quantity: 10, amount: 1000, currency: "EUR" }];
+    const hist = { f: [{ date: "2026-10-31", price: 120, currency: "EUR", source: "manual" }] };
+    const p = computePerformance({ transactions: tx as any, dividends: [], instruments: inst as any, histories: hist as any, rates: { EUR: 1 } as any, start: new Date(2026, 11, 1), end: new Date(2026, 11, 1, 10) });
+    expect([p.xirrAnnual, p.xirrCumulative, p.periodResult]).toEqual([null, null, 0]);
+  });
+
+  test("L11 « 1 an » sur une fenêtre bissextile (366 j) : pas d'annualisation", async () => {
+    const { annualize } = await import("@/lib/finance/performance");
+    expect(annualize(0.1, 365)).toBeNull();
+    expect(annualize(0.1, 366)).toBeNull();
+    expect(annualize(0.1, 730)).toBeCloseTo(Math.pow(1.1, 365 / 730) - 1, 9);
+  });
+
+  test("L11 periodStart('1y') le 29 février → 28 février de l'année précédente", async () => {
+    const { periodStart } = await import("@/lib/finance/performance");
+    const ymd = (d: Date | null) => d && `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    expect(ymd(periodStart("1y", new Date(2028, 1, 29), null))).toBe("2027-2-28");
+    expect(ymd(periodStart("3y", new Date(2028, 1, 29), null))).toBe("2025-2-28");
+    expect(ymd(periodStart("1y", new Date(2026, 11, 24), null))).toBe("2025-12-24");
+  });
+
+  test("L4 variation sur un an d'une catégorie nouvelle : null (« nouveau »), pas +100 %", async () => {
+    const { yoyByCategory } = await import("@/lib/finance/aggregate");
+    const e = (year: number, category: string, amount: number) => ({ year, month: 12, group: "variables" as any, category, amount });
+    const r = yoyByCategory([e(2026, "Sport", 50), e(2026, "Courses", 300), e(2025, "Courses", 200)], 2026, 12);
+    expect(r.find((x) => x.category === "Sport")!.deltaPct).toBeNull();
+    expect(r.find((x) => x.category === "Courses")!.deltaPct).toBe(50);
+  });
+});

@@ -207,7 +207,8 @@ export function yoyByCategory(entries: Entry[], year: number, month: number) {
     .map((category) => {
       const cur = total(current, category);
       const prev = total(previous, category);
-      const deltaPct = prev !== 0 ? ((cur - prev) / prev) * 100 : cur !== 0 ? 100 : 0;
+      // pas de base l'an passé : variation non définie (null = « nouveau »), jamais +100 %
+      const deltaPct: number | null = prev !== 0 ? ((cur - prev) / prev) * 100 : null;
       return { category, current: cur, previous: prev, deltaPct };
     })
     .filter((r) => r.current !== 0 || r.previous !== 0)
