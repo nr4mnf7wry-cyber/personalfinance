@@ -81,3 +81,41 @@ describe("M12 : un échec du rafraîchissement ne fait pas perdre l'historique e
     expect(await m.withStoredPrices(ok)).toBe(ok);
   });
 });
+
+describe("H10 M4 M16 : répartition et cible des objectifs", () => {
+  const baseGoal = (o: Record<string, unknown>) => ({ id: "g", name: "G", type: "project", targetMode: "fixed", targetAmount: 1000, targetDate: null, reserveMonths: null, period: null,
+    priority: 1, fundingSource: null, currentMode: "auto", currentAmount: null, monthlyPlanned: null, expectedReturnPct: null, status: "funding", linkedCategory: null, debtId: null,
+    archived: false, closingSummary: null, closedAt: null, createdAt: "2026-01-01", lines: [], contributions: [], sources: [{ kind: "savings" }], ...o });
+  const src = { liquid: 20000, investments: null, pension: null, avgFixed: 1000, debts: [] };
+
+  test("H10 cible calculée (réserve 3 mois) : la cible résolue est passée à la cascade, pas null", async () => {
+    const cur: any = await import("@/lib/goals/current");
+    const { allocateGoals } = await import("@/lib/goals/sources");
+    const reserve = cur.allocGoalOf(baseGoal({ id: "R", type: "reserve", targetMode: "calculated", reserveMonths: 3, priority: 1 }), src);
+    const project = cur.allocGoalOf(baseGoal({ id: "P", priority: 2, targetAmount: 5000 }), src);
+    expect(reserve.target).toBe(3000);
+    const values = new Map([["savings:", { key: "savings:", label: "Épargne totale", value: 10000, asOf: "2026-11-30" }]]);
+    const out = allocateGoals([reserve, project], values, "priority");
+    expect([out.get("R")!.current, out.get("P")!.current]).toEqual([3000, 5000]);
+  });
+
+  test("M4 cascade : les versements après la date de la source réduisent le besoin (A 10000, B 7000)", async () => {
+    const { allocateGoals } = await import("@/lib/goals/sources");
+    const values = new Map([["savings:", { key: "savings:", label: "Épargne totale", value: 15000, asOf: "2026-10-31" }]]);
+    const g = (id: string, priority: number, contributions: any[]) => ({ id, name: id, priority, target: 10000, sources: [{ kind: "savings" as const }], contributions });
+    const out = allocateGoals([g("A", 1, [{ year: 2026, month: 12, amount: 2000, source: "plan" }]), g("B", 2, [])], values, "priority");
+    expect([out.get("A")!.current, out.get("B")!.current]).toEqual([10000, 7000]);
+    expect(out.get("A")!.contributionsAfter).toBe(2000);
+  });
+
+  test("M16 cible effacée en mode fixe : refusée (400) au lieu d'être enregistrée à 0", async () => {
+    const sch: any = await import("@/lib/goals/schema");
+    expect(sch.goalCreateSchema.safeParse({ name: "Voyage", targetMode: "fixed", targetAmount: null }).success).toBe(false);
+    expect(sch.goalCreateSchema.safeParse({ name: "Voyage", targetAmount: null }).success).toBe(false);
+    expect(sch.goalCreateSchema.safeParse({ name: "Réserve", type: "reserve", targetMode: "calculated", targetAmount: null }).success).toBe(true);
+    expect(sch.targetAmountError({ targetAmount: null }, "fixed")).toMatch(/Montant cible requis/);
+    expect(sch.targetAmountError({ targetAmount: null }, "calculated")).toBeNull();
+    expect(sch.targetAmountError({ targetAmount: null, targetMode: "calculated" }, "fixed")).toBeNull();
+    expect(sch.goalData({ targetAmount: null })).not.toHaveProperty("targetAmount");
+  });
+});
