@@ -1,6 +1,6 @@
 "use client";
 import { Note } from "@/components/help/Help";
-import TaxLines, { KindBadge } from "@/components/tax/TaxLines";
+import TaxLines from "@/components/tax/TaxLines";
 import { type TaxSheet as Sheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import { msg } from "@/lib/i18n/tax";

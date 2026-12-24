@@ -2,23 +2,22 @@
 // Une seule liste de « postes » par mois, rangés en groupes, et les mêmes postes placés sur les jours.
 // Les totaux affichés viennent TOUS de computeCalendarMonth (lib/calendar/month.ts) : ce module ne fait que
 // ranger et étiqueter ; les sous-totaux de la vue Liste sont construits pour égaler la barre de synthèse.
-import { ym } from "@/lib/calendar/fixedCosts";
 import type { CalendarMonth, DayEntry, MonthLine } from "@/lib/calendar/month";
 
 export type PlannedRow = { id: string; year: number; month: number; date: string | null; name: string; group: string; category: string; amount: number; projectId?: string | null; paidEntryId?: string | null; pending?: boolean };
 export type Contribution = { id: string; goalId: string; year: number; month: number; amount: number; source: string };
 export type PlannerGoal = { id: string; name: string; monthlyPlanned: number | null; contributionDay?: number | null; contributionOverrides?: Record<string, { day?: number; unscheduled?: boolean }> | null; archived?: boolean; status?: string };
 
-export type Kind = "fixed" | "planned" | "goal" | "entry" | "category";
+export type Kind = "fixed" | "planned" | "entry" | "category";
 export type Section = "revenus" | "fixes" | "planifiees" | "a_planifier" | "variables";
 export type Status = "planned" | "paid" | "unscheduled";
 export type Item = {
   key: string; kind: Kind; section: Section; name: string; category: string; group: "revenus" | "fixes" | "variables" | "epargne";
   amount: number; paidAmount: number | null; date: string | null; status: Status; overdue: boolean;
-  recurring: boolean;          // charge fixe / versement d'objectif : déplacer demande « ce mois ou les suivants »
+  recurring: boolean;          // charge fixe : déplacer demande « ce mois ou les suivants »
   draggable: boolean;          // peut être déplacé vers un jour (ou ramené dans la liste)
   editableAmount: boolean;
-  ref: { fixedCostId?: string; plannedId?: string; goalId?: string; entryId?: string | null; contributionIds?: string[] };
+  ref: { fixedCostId?: string; plannedId?: string; entryId?: string | null };
 };
 
 export const SECTION_LABEL: Record<Section, string> = { revenus: "Revenus", fixes: "Charges fixes", planifiees: "Dépenses planifiées", a_planifier: "À planifier", variables: "Dépenses variables" };
@@ -26,19 +25,10 @@ export const SECTIONS: Section[] = ["revenus", "fixes", "planifiees", "a_planifi
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
-const daysIn = (y: number, m: number) => new Date(y, m, 0).getDate();
-
-/** Date du versement d'un objectif ce mois-ci (null = à planifier). Jamais de jour par défaut. */
-export function goalDate(g: PlannerGoal, y: number, m: number): string | null {
-  const o = g.contributionOverrides?.[ym(y, m)];
-  if (o?.unscheduled) return null;
-  const day = o?.day ?? g.contributionDay ?? null;
-  return day == null ? null : `${ym(y, m)}-${pad(Math.min(day, daysIn(y, m)))}`;
-}
 
 export function buildPlanner(input: { year: number; month: number; cal: CalendarMonth; days: DayEntry[]; lines: MonthLine[]; planned: PlannedRow[]; contributions: Contribution[];
   goals: PlannerGoal[]; categories: { name: string; group: string; archived?: boolean }[]; today: string }) {
-  const { year, month, cal, today } = input;
+  const { cal, today } = input;
   const items: Item[] = [];
   const entryIds = new Set(input.days.map((d) => d.id));
   const paidByPlanned = new Set(input.planned.filter((p) => p.paidEntryId && entryIds.has(p.paidEntryId)).map((p) => p.paidEntryId!));
@@ -109,12 +99,12 @@ export const FILTERS: { id: Filter; label: string }[] = [
   { id: "tout", label: "Tout" }, { id: "fixes", label: "Fixes" }, { id: "variables", label: "Variables" }, { id: "projets", label: "Projets" }, { id: "non_planifies", label: "Non planifiés" }, { id: "non_payes", label: "Non payés" }];
 
 /** Vue Liste : chaque groupe a un sous-total égal au chiffre correspondant de la barre de synthèse ; le total = reste à dépenser. */
-export function listView(cal: CalendarMonth, items: Item[], categoryRows: Item[], incomeRows: Item[]) {
+function listView(cal: CalendarMonth, items: Item[], categoryRows: Item[], incomeRows: Item[]) {
   const t = cal.totals;
   const tags = (it: Item): Filter[] => {
     const f: Filter[] = ["tout"];
     if (it.group === "fixes") f.push("fixes"); if (it.group === "variables") f.push("variables");
-    if (it.kind === "goal" || it.kind === "planned") f.push("projets");
+    if (it.kind === "planned") f.push("projets");
     if (!it.date && it.kind !== "category") f.push("non_planifies");
     if (it.status !== "paid") f.push("non_payes");
     return f;
@@ -132,10 +122,10 @@ export function listView(cal: CalendarMonth, items: Item[], categoryRows: Item[]
   if (t.fixedPaid - fixedPaidOcc > 0.004) fx.push(info("fx-autres", "Autres charges fixes saisies", r2(t.fixedPaid - fixedPaidOcc)));
   // Variables : par catégorie = « Dépenses variables »
   const vr = categoryRows.map(row);
-  // Épargne prévue : versements des objectifs ; écart si un objectif d'épargne a été confirmé pour le mois
-  const ep = items.filter((i) => i.kind === "goal").map(row);
-  const goalsSum = r2(items.filter((i) => i.kind === "goal").reduce((a, i) => a + i.amount, 0));
-  if (t.savingsGoal != null && Math.abs(t.savingsGoal - goalsSum) > 0.004) ep.push(info("ep-ecart", t.savingsGoalSource === "confirmé" ? "Objectif d'épargne confirmé (écart)" : "Écart", null, r2(t.savingsGoal - goalsSum)));
+  // Épargne prévue : aucun versement d'objectif n'est un poste du planificateur ; seul l'objectif d'épargne du mois
+  // (s'il est connu) apparaît, en ligne d'écart
+  const ep: ListRow[] = [];
+  if (t.savingsGoal != null && Math.abs(t.savingsGoal) > 0.004) ep.push(info("ep-ecart", t.savingsGoalSource === "confirmé" ? "Objectif d'épargne confirmé (écart)" : "Écart", null, r2(t.savingsGoal)));
   // Dépenses planifiées (hors revenus) : seules les non payées entrent dans la synthèse (payées = déjà dans leur catégorie)
   const pl = items.filter((i) => i.kind === "planned" && i.group !== "revenus").map(row);
 

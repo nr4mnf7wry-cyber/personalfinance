@@ -9,7 +9,6 @@ import AssumptionsPanel from "@/components/plan/AssumptionsPanel";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
-import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import Statement from "@/components/ui/Statement";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";

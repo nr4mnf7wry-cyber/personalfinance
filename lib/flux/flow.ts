@@ -29,7 +29,7 @@ export type MonthFlow = {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const r2 = (x: number) => Math.round(x * 100) / 100;
-export const INVESTED_SOURCES = new Set(["investissements", "epargne-pension"]);
+const INVESTED_SOURCES = new Set(["investissements", "epargne-pension"]);
 
 export function plannedAllocations(goals: FlowGoal[]) {
   return goals.filter((g) => !g.archived && g.status !== "closed" && (g.monthlyPlanned ?? 0) > 0 && !INVESTED_SOURCES.has(g.fundingSource ?? ""))
@@ -37,7 +37,7 @@ export function plannedAllocations(goals: FlowGoal[]) {
 }
 
 /** Charges fixes attendues d'après les Récurrents (montant habituel des charges fixes encore actives). */
-export function expectedFixed(entries: Entry[], year: number, month: number) {
+function expectedFixed(entries: Entry[], year: number, month: number) {
   const prev = month === 1 ? { y: year - 1, m: 12 } : { y: year, m: month - 1 };
   const items = detectRecurring(entries, prev.y, prev.m).filter((r) => r.group === "fixes").map((r) => ({ name: r.name, amount: r2(r.typical) }));
   return { total: items.length ? r2(sum(items.map((i) => i.amount))) : null, items };
@@ -64,21 +64,6 @@ export function computeMonthFlow(entries: Entry[], year: number, month: number, 
   const complete = year * 12 + month < today.getFullYear() * 12 + today.getMonth() + 1;
   return { year, month, netIncome, fixed, fixedSource, fixedExpected: exp.total, fixedItems: exp.items, disponible, variables, epargne,
     allocations, allocationLines, resteLibre, complete, distributed: !!opts.row?.distributedAt };
-}
-
-/** Capacité mensuelle avant objectifs (Disponible − variables − épargne saisie), moyenne des derniers mois complets
- *  ayant revenus ET charges fixes saisis. null si moins de `min` mois : pas assez d'historique pour juger. */
-export function averageCapacity(entries: Entry[], year: number, month: number, n = 6, min = 3) {
-  const vals: { year: number; month: number; value: number }[] = [];
-  for (let k = 1; k <= 24 && vals.length < n; k++) {
-    const i = year * 12 + (month - 1) - k; const y = Math.floor(i / 12), m = (i % 12) + 1;
-    const mine = entries.filter((e) => e.year === y && e.month === m);
-    if (!mine.some((e) => e.group === "revenus") || !mine.some((e) => e.group === "fixes")) continue;
-    const g = (x: string) => sum(mine.filter((e) => e.group === x).map((e) => e.amount));
-    vals.push({ year: y, month: m, value: g("revenus") - g("fixes") - g("variables") - g("epargne") });
-  }
-  if (vals.length < min) return { value: null, months: vals.length };
-  return { value: r2(sum(vals.map((v) => v.value)) / vals.length), months: vals.length };
 }
 
 /** Limites indicatives : uniquement les catégories variables où vous les avez activées. */

@@ -1,5 +1,4 @@
 import { MonthTotals, sum, savingsSummary } from "@/lib/finance/aggregate";
-import { rateOf } from "@/lib/fx/rates";
 
 export type Entry = { year: number; month: number; group: string; category: string; amount: number };
 export type CategoryFlag = { name: string; group: string; isInvestment: boolean };
@@ -128,8 +127,8 @@ export type IncomeAllocation = {
 // bancaire brute pour ne pas le compter deux fois.
 export function computeIncomeAllocation(
   monthTotals: MonthTotals[],
-  transactions: InvestmentTx[] = [],
-  rates: Record<string, number> = { EUR: 1 }
+  _transactions: InvestmentTx[] = [],
+  _rates: Record<string, number> = { EUR: 1 }
 ): IncomeAllocation {
   const totalRevenus = sum(monthTotals.map((t) => t.revenus));
   const totalFixes = sum(monthTotals.map((t) => t.fixes));

@@ -1,101 +1,14 @@
-// Calculs du suivi budgétaire et de la détection de charges récurrentes.
+// Détection des charges récurrentes (et médiane utilisée par cette détection).
 // Fonctions pures (aucun accès réseau/DB) pour pouvoir les vérifier facilement.
 import { Entry } from "@/lib/finance/aggregate";
 
-export type BudgetCategory = {
-  id: string;
-  name: string;
-  group: string;
-  monthlyBudget?: number | null;
-  expiresAt?: string | null;
-};
-
-export type BudgetStatus = "none" | "ok" | "warn" | "over";
-
-export type BudgetRow = {
-  id: string;
-  name: string;
-  group: "fixes" | "variables";
-  budget: number | null;
-  actual: number;
-  diff: number | null; // budget - réel (positif = il reste, négatif = dépassement)
-  pct: number | null;  // réel / budget en %
-  status: BudgetStatus;
-};
-
 const idx = (y: number, m: number) => y * 12 + (m - 1);
-
-export function budgetStatus(actual: number, budget: number | null): BudgetStatus {
-  if (budget == null || budget <= 0) return "none";
-  const p = actual / budget;
-  if (p > 1.0000001) return "over";
-  if (p >= 0.9) return "warn";
-  return "ok";
-}
-
-function sumFor(entries: Entry[], group: string, name: string, year: number, month: number) {
-  let s = 0;
-  for (const e of entries) {
-    if (e.year === year && e.month === month && e.group === group && e.category === name) s += e.amount;
-  }
-  return s;
-}
-
-export function computeBudgetRows(entries: Entry[], categories: BudgetCategory[], year: number, month: number): BudgetRow[] {
-  const rows: BudgetRow[] = [];
-  for (const c of categories) {
-    if (c.group !== "fixes" && c.group !== "variables") continue;
-    const actual = sumFor(entries, c.group, c.name, year, month);
-    const expired = c.expiresAt ? new Date(c.expiresAt) < new Date(year, month - 1, 1) : false;
-    const budget = c.monthlyBudget ?? null;
-    // on masque les catégories expirées sans dépense ni budget pour ce mois
-    if (expired && actual === 0) continue;
-    rows.push({
-      id: c.id, name: c.name, group: c.group as "fixes" | "variables",
-      budget, actual,
-      diff: budget != null ? budget - actual : null,
-      pct: budget != null && budget > 0 ? (actual / budget) * 100 : null,
-      status: budgetStatus(actual, budget),
-    });
-  }
-  return rows.sort((a, b) => a.group.localeCompare(b.group) || b.actual - a.actual || a.name.localeCompare(b.name));
-}
-
-export function budgetTotals(rows: BudgetRow[]) {
-  // Totaux comparables : on ne compare le réel qu'aux catégories qui ont un budget,
-  // sinon "reste à dépenser" serait faussé par des dépenses non budgétées.
-  const budgeted = rows.filter((r) => r.budget != null);
-  const totalBudget = budgeted.reduce((s, r) => s + (r.budget ?? 0), 0);
-  const actualBudgeted = budgeted.reduce((s, r) => s + r.actual, 0);
-  const actualUnbudgeted = rows.filter((r) => r.budget == null).reduce((s, r) => s + r.actual, 0);
-  return {
-    totalBudget,
-    actualBudgeted,
-    actualUnbudgeted,
-    actualTotal: actualBudgeted + actualUnbudgeted,
-    remaining: totalBudget - actualBudgeted,
-    overCount: budgeted.filter((r) => r.status === "over").length,
-  };
-}
 
 export function median(values: number[]): number {
   if (values.length === 0) return 0;
   const s = [...values].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-// Budget suggéré = médiane des montants non nuls des N mois PRÉCÉDENT le mois visé.
-export function suggestBudget(entries: Entry[], cat: BudgetCategory, year: number, month: number, n = 3): number | null {
-  const target = idx(year, month);
-  const vals: number[] = [];
-  for (let k = 1; k <= n; k++) {
-    const i = target - k;
-    const y = Math.floor(i / 12), m = (i % 12) + 1;
-    const v = sumFor(entries, cat.group, cat.name, y, m);
-    if (v > 0) vals.push(v);
-  }
-  return vals.length >= 2 ? Math.round(median(vals)) : null;
 }
 
 export type RecurringItem = {

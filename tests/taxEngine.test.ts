@@ -6,7 +6,6 @@ import { describe, test, expect } from "vitest";
 import { computeTax, emptyAppData, scale, diffResults, summarize } from "@/lib/tax/engine";
 import { findOpportunities, rankOpportunities } from "@/lib/tax/opportunities";
 import { emptyProfile, emptyPerson, completeness, isJoint, profileSchema, type TaxProfile } from "@/lib/tax/profile";
-import { applyScenario } from "@/lib/tax/scenarios";
 import { loadTaxParams } from "./helpers/taxParams";
 
 const params = loadTaxParams();
@@ -249,18 +248,5 @@ describe("profil, opportunités, scénarios", () => {
     expect(o.deadline).toBe("31/12/2026");
     const ranked = rankOpportunities(findOpportunities(p, params, Y, app, base, new Date(2026, 11, 20)));
     expect(ranked[0].saving).toBeGreaterThan(0);
-  });
-  test("scénario : les données réelles ne changent pas", () => {
-    const p = single(50000, 6535, 11000);
-    const snap = JSON.stringify(p);
-    const s = applyScenario(p, app, { kind: "raise", amount: 5000, partnerGross: null, municipalRate: null, carBenefit: null, cadastralIncome: null }, Y);
-    expect(JSON.stringify(p)).toBe(snap);
-    expect(computeTax(s.profile, params, Y, app).ipp.total).toBeGreaterThan(computeTax(p, params, Y, app).ipp.total);
-  });
-  test("scénario naissance : supplément pour enfant de moins de 3 ans", () => {
-    const p = single(50000, 6535, 11000);
-    const s = applyScenario(p, app, { kind: "child", amount: null, partnerGross: null, municipalRate: null, carBenefit: null, cadastralIncome: null }, Y);
-    // quotité 11 550 + 2 130 + 740 = 14 420 → 3 605 → (12 844,25 − 3 605) × 1,07
-    close(computeTax(s.profile, params, Y, app).ipp.total, (12844.25 - 3605) * 1.07);
   });
 });

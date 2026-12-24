@@ -4,7 +4,7 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { allocate, driftFromTarget } from "@/lib/finance/allocation";
 import { evaluateInsights, applyStates, InsightStateRow, Insight } from "@/lib/finance/insightsEngine";
-import { portfolioAt, pensionContributionsByYear } from "@/lib/finance/valuation";
+import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { softLimitStatus } from "@/lib/flux/flow";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
 import type { Preferences } from "@/lib/hooks/usePreferences";

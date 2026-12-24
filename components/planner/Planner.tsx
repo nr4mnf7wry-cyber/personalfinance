@@ -12,7 +12,7 @@ import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/
 import StatementHeader, { type Focus } from "@/components/planner/StatementHeader";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
-import { ErrorState, PageSkeleton } from "@/components/ui/States";
+import { ErrorState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
@@ -25,7 +25,7 @@ import { FILTERS, SECTIONS, SECTION_LABEL, addDays, lastAmountFor, type Filter, 
 const WD = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const MAX_CHIPS = 2;
 // Terme de l'équation → postes mis en évidence
-const inFocus = (it: Item, f: Focus) => !f || (f === "planifiees" ? it.kind === "planned" && it.group !== "revenus" : f === "epargne" ? it.kind === "goal" : it.group === f && !(it.kind === "planned" && f !== "revenus"));
+const inFocus = (it: Item, f: Focus) => !f || (f === "planifiees" ? it.kind === "planned" && it.group !== "revenus" : f === "epargne" ? false : it.group === f && !(it.kind === "planned" && f !== "revenus"));
 
 export default function Planner({ p, focus, year, month, onMonth, header, intro, renderExtra }: {
   p: P; focus: "entry" | "overview"; year: number; month: number; onMonth: (y: number, m: number) => void;
@@ -168,7 +168,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
       {selected.length > 0 && !picking && (
         <ActionBar items={selected} selDay={selDay} onClear={() => setSel([])}
           onPlan={() => setPicking(sel)} onPlanHere={() => requestSchedule(sel, selDay, { x: window.innerWidth / 2, y: 200 })}
-          onPaid={async () => { for (const it of selected) if (it.status !== "paid" && (it.kind === "fixed" || it.kind === "planned" || it.kind === "goal")) report(await p.pay(it)); setSel([]); }}
+          onPaid={async () => { for (const it of selected) if (it.status !== "paid" && (it.kind === "fixed" || it.kind === "planned")) report(await p.pay(it)); setSel([]); }}
           onUnschedule={() => { unscheduleKeys(sel); setSel([]); }}
           onDelete={async () => { for (const it of selected) if (it.kind === "planned" || it.kind === "entry") report(await p.removeItem(it)); setSel([]); }} />
       )}
@@ -407,7 +407,7 @@ function ActionBar({ items, selDay, onClear, onPlan, onPlanHere, onPaid, onUnsch
   items: Item[]; selDay: string; onClear: () => void; onPlan: () => void; onPlanHere: () => void; onPaid: () => void; onUnschedule: () => void; onDelete: () => void;
 }) {
   const movable = items.some((i) => i.draggable && i.kind !== "category");
-  const payable = items.some((i) => i.status !== "paid" && (i.kind === "fixed" || i.kind === "planned" || i.kind === "goal"));
+  const payable = items.some((i) => i.status !== "paid" && (i.kind === "fixed" || i.kind === "planned"));
   const unsched = items.some((i) => i.date && i.status !== "paid" && i.kind !== "entry" && i.kind !== "category");
   const deletable = items.some((i) => i.kind === "planned" || i.kind === "entry");
   return (
@@ -446,7 +446,7 @@ function ListView({ m, filter, setFilter, color, onPay, onAmount }: { m: NonNull
                 {rows.map((r) => (
                   <tr key={r.key} className={r.status === "info" ? "text-muted" : ""}>
                     <td className="text-left"><span className="flex items-center gap-2 min-w-0">
-                      {r.item && (r.item.kind === "fixed" || r.item.kind === "planned" || r.item.kind === "goal") ? <input type="checkbox" className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
+                      {r.item && (r.item.kind === "fixed" || r.item.kind === "planned") ? <input type="checkbox" className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
                       {r.item && <span className="h-3.5 w-[3px] rounded-full shrink-0" style={{ background: color(r.item) }} aria-hidden="true" />}
                       <span className="truncate">{r.name}</span></span></td>
                     <td className="text-left text-muted">{r.date ? dayLabel(r.date) : r.status === "info" || r.item?.kind === "category" ? "" : "—"}</td>

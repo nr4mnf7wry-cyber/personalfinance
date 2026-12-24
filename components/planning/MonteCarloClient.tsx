@@ -15,7 +15,7 @@ import { fieldBase, inputClass } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import { errorOf, getJson, sendJson } from "@/lib/api";
-import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
+import { ASSET_LABEL, AssetKey, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { formatEur, formatNumber, formatPctSmart } from "@/lib/format";
 import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
@@ -24,7 +24,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
 import { ScenarioParams } from "@/lib/schemas/scenarioSchema";
 import { getParam } from "@/lib/tax/params";
-import { INK, GOLD, SLATE, GRID, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+import { INK, GOLD, SLATE, GRID, axisEuro } from "@/lib/theme";
 
 type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null; type?: string };
 type Saved = { id: string; name: string; params: ScenarioParams };

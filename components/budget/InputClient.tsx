@@ -35,9 +35,6 @@ type Category = {
   defaultAmount: number | null;
 };
 
-const now = new Date();
-// « Épargne » n'est plus saisie : elle est calculée à partir des soldes et des investissements (archives conservées)
-const GROUPS: Group[] = ["revenus", "fixes", "variables"];
 // Épargne n'est plus affichée comme catégorie à saisir manuellement : elle est
 // désormais calculée automatiquement (solde fin - solde début, voir plus haut sur la
 // page). Le suivi des investissements se fait directement sur /investments.
@@ -61,10 +58,6 @@ export default function InputClient() {
   const [taxParamsError, setTaxParamsError] = useState<string | null>(null);
   const [startBalance, setStartBalance] = useState<number | "">("");
   const [endBalance, setEndBalance] = useState<number | "">("");
-  const [investTicker, setInvestTicker] = useState("");
-  const [investQty, setInvestQty] = useState<number | "">("");
-  const [investPrice, setInvestPrice] = useState<number | "">("");
-  const [investCurrency, setInvestCurrency] = useState("EUR");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   // Lecture du mois en échec : message + « Réessayer », et AUCUN enregistrement automatique (ready reste false)
@@ -100,7 +93,6 @@ export default function InputClient() {
   }, [categories, year, month]);
 
   const adjustmentCategory = activeCategories.find((c) => c.isAdjustment) ?? null;
-  const investmentCategory = activeCategories.find((c) => c.isInvestment) ?? null;
 
   useEffect(() => {
     if (categories.length === 0) return;
@@ -243,9 +235,6 @@ export default function InputClient() {
       amount: c.isAdjustment ? adjustmentAmount : amounts[c.id] === undefined ? null : Math.round((amounts[c.id] as number) * 100) / 100,
       tags: tags[c.id] ?? [],
       projectId: projects[c.id]?.projectId ?? null, projectLineId: projects[c.id]?.lineId ?? null,
-      ...(c.isInvestment && investTicker && investQty && investPrice
-        ? { investment: { ticker: investTicker, quantity: Number(investQty), unitPrice: Number(investPrice), currency: investCurrency } }
-        : {}),
     }));
 
     const [entriesRes, balancesRes] = await Promise.all([
@@ -262,7 +251,7 @@ export default function InputClient() {
     setSaveError(out.ok ? null : out.error);
   }
 
-  // Auto-sauvegarde : dès qu'un montant, le solde ou les infos d'investissement changent,
+  // Auto-sauvegarde : dès qu'un montant ou un solde change,
   // on enregistre automatiquement après une courte pause (pas de bouton à cliquer)
   useEffect(() => {
     if (!ready || loadError) return;
@@ -270,7 +259,7 @@ export default function InputClient() {
     const t = setTimeout(() => { saveNow(); }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amounts, tags, projects, startBalance, endBalance, investTicker, investQty, investPrice, investCurrency, adjustmentAmount, ready, loadError]);
+  }, [amounts, tags, projects, startBalance, endBalance, adjustmentAmount, ready, loadError]);
 
   async function handleAddCategory(group: Group) {
     const name = newCatName[group].trim();

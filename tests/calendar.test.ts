@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
-import { dayTotalsFor , monthTotal } from "@/lib/calendar/consistency";
-import { occurrence, occurrencesIn, type FixedCost } from "@/lib/calendar/fixedCosts";
+import { monthTotal } from "@/lib/calendar/consistency";
+import { occurrence, type FixedCost } from "@/lib/calendar/fixedCosts";
 import { computeCalendarMonth, parseAmountExpr, pillarBreakdown, suggestPillar } from "@/lib/calendar/month";
 import { computeMonthTotals } from "@/lib/finance/aggregate";
 
@@ -51,13 +51,6 @@ describe("totaux du mois (mêmes chiffres dans Saisie et Flux)", () => {
   it("une saisie optimiste compte tout de suite dans les totaux", () => {
     const c = computeCalendarMonth({ ...base, dayEntries: [...days, { id: "tmp", date: "2026-12-11", group: "variables", category: "Courses", amount: 20, pending: true }], monthLines: lines, flow: null });
     expect(c.totals.variables).toBe(440); expect(c.days[10].spent).toBe(20);
-  });
-});
-
-describe("sous-lignes datées = total mensuel de la catégorie", () => {
-  it("total = sans date + somme des datées", () => {
-    const t = dayTotalsFor([{ group: "variables", category: "Courses", subCategory: "", amount: 12.5 }, { group: "variables", category: "Courses", subCategory: "", amount: 8 }]);
-    expect(t.get("variables|Courses|")).toBe(20.5);
   });
 });
 

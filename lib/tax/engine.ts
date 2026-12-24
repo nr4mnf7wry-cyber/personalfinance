@@ -103,7 +103,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const sum = (xs: (number | null | undefined)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
 
 export { scale } from "@/lib/tax/scale";
-export function marginalBracket(amount: number, br: number[], rates: number[]): number {
+function marginalBracket(amount: number, br: number[], rates: number[]): number {
   for (let i = 0; i < br.length; i++) if (amount <= br[i]) return rates[i];
   return rates[rates.length - 1];
 }
@@ -561,7 +561,7 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
 
   // Cash-flow mensuel (retenues salariales réparties sur les mois couverts, TOB au mois de l'opération)
   const monthly = Array.from({ length: 12 }, (_, m) => ({ month: m + 1, paid: 0, projected: 0 }));
-  profile.persons.forEach((p, i) => {
+  profile.persons.forEach((p) => {
     const e = p.employee; if (!e) return;
     const months = e.monthsCovered ?? 12; const perM = sum([e.withholding, e.socialContrib, e.csssWithheld]) / months;
     for (let m = 0; m < 12; m++) { if (m < months) monthly[m].paid += perM; else if (profile.annualize) monthly[m].projected += perM; }

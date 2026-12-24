@@ -2,8 +2,6 @@
 import clsx from "clsx";
 import { Note } from "@/components/help/Help";
 import { Field, Num, Eur, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
-import { Autres } from "@/components/tax/profile/StepAutres";
-import { Placements } from "@/components/tax/profile/StepPlacements";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";

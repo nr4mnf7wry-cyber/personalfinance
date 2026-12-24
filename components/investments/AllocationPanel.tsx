@@ -97,7 +97,7 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
       <section aria-labelledby="h-target">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 id="h-target" className="text-base font-semibold">{msg("investments.allocationPanel.allocation_cible_par_classe")}</h2>
-          <Button variant="ghost" onClick={() => { setDraft(Object.fromEntries(Object.entries(CLASS_LABEL).map(([k, l]) => [l, String(targets[l] ?? "")]))); setEditTargets((x) => !x); }}>{editTargets ? "Annuler" : "Définir la cible"}</Button>
+          <Button variant="ghost" onClick={() => { setDraft(Object.fromEntries(Object.entries(CLASS_LABEL).map(([, l]) => [l, String(targets[l] ?? "")]))); setEditTargets((x) => !x); }}>{editTargets ? "Annuler" : "Définir la cible"}</Button>
         </div>
         {editTargets ? (
           <div className="card p-5">

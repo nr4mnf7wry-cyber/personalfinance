@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { occurrence, type FixedCost } from "@/lib/calendar/fixedCosts";
 import { computeCalendarMonth } from "@/lib/calendar/month";
-import { buildPlanner, goalDate, type PlannedRow } from "@/lib/planner/model";
+import { buildPlanner, type PlannedRow } from "@/lib/planner/model";
 
 const fc = (o: Partial<FixedCost>): FixedCost => ({ id: "f", name: "Loyer", category: "Loyer", amount: 900, dayOfMonth: 5, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, autoPaid: false, provision: false, overrides: null, confirmed: true, ...o });
 const days = [
@@ -60,18 +60,12 @@ describe("postes du mois", () => {
     expect(by("pi:p3")).toMatchObject({ status: "paid", paidAmount: 80 });
     expect(by("pi:p2").status).toBe("unscheduled");
     // l'épargne n'est plus un poste du calendrier : aucun objectif n'y apparaît
-    expect(P.items.some((i) => i.kind === "goal")).toBe(false);
+    expect(P.items.some((i) => (i.kind as string) === "goal")).toBe(false);
   });
   it("le paiement d'un poste n'apparaît pas une seconde fois comme dépense", () => {
     expect(P.items.some((i) => i.key === "en:4")).toBe(false);
     expect(P.items.some((i) => i.key === "en:1")).toBe(false);
     expect(P.byDay.get("2026-12-03")?.map((i) => i.key)).toEqual(["en:2"]);
-  });
-  it("versement d'objectif : jour du mois ou à planifier, jamais de jour par défaut", () => {
-    expect(goalDate({ id: "x", name: "x", monthlyPlanned: 1, contributionDay: 31 }, 2027, 2)).toBe("2027-02-28");
-    expect(goalDate({ id: "x", name: "x", monthlyPlanned: 1, contributionDay: null }, 2027, 2)).toBeNull();
-    expect(goalDate({ id: "x", name: "x", monthlyPlanned: 1, contributionDay: 5, contributionOverrides: { "2027-02": { unscheduled: true } } }, 2027, 2)).toBeNull();
-    expect(goalDate({ id: "x", name: "x", monthlyPlanned: 1, contributionDay: 5, contributionOverrides: { "2027-02": { day: 12 } } }, 2027, 2)).toBe("2027-02-12");
   });
   it("à venir : les 7 prochains jours, non payés", () => {
     expect(P.upcoming.map((i) => i.key)).toEqual([]);

@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { allocate, driftFromTarget, concentrations } from "@/lib/finance/allocation";
 import { annualFundCosts, feeDrag } from "@/lib/finance/costs";
-import { holdings } from "@/lib/finance/metrics";
 import { xirr, twr, annualize, cumulativeFromAnnual } from "@/lib/finance/performance";
 import { computePerformance, realizedResults } from "@/lib/finance/portfolioPerformance";
 import { priceAt, isStale, valueHolding, portfolioAt, pensionContributionsByYear, DEFAULT_STALE_DAYS } from "@/lib/finance/valuation";

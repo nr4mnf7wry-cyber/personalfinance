@@ -52,7 +52,7 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
   it: Item; color: string; selected: boolean; onSelect: (it: Item, e: React.MouseEvent) => void; onPay?: (it: Item, paid: boolean) => void; onAmount?: (it: Item, v: number) => void;
   onDragStart?: (e: React.PointerEvent, it: Item) => void; showDate?: boolean; trailing?: React.ReactNode;
 }) {
-  const payable = it.kind === "fixed" || it.kind === "planned" || it.kind === "goal";
+  const payable = it.kind === "fixed" || it.kind === "planned";
   const isCat = it.kind === "category";
   return (
     <li className={`planner-row group ${selected ? "is-selected" : ""} ${it.status === "paid" && !isCat ? "is-paid" : ""}`} onClick={(e) => onSelect(it, e)} data-row={it.key}>

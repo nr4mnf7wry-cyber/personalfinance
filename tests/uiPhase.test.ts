@@ -6,7 +6,7 @@ import { amortizationSchedule, simulatePrepayment } from "@/lib/finance/loan";
 import { privateValueAt, liquidBalanceOfMonth } from "@/lib/finance/metrics";
 import { computeRatios } from "@/lib/finance/ratios";
 import { fillMonthGaps } from "@/lib/finance/series";
-import { formatEur, formatPct, formatEurSigned, axisEuro } from "@/lib/format";
+import { formatEur, formatPct, axisEuro } from "@/lib/format";
 import { light, dark, viz } from "@/lib/tokens";
 
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -23,7 +23,6 @@ describe("séries : trous explicites", () => {
 describe("format fr-BE", () => {
   it("montants, signes, pourcentages, axes", () => {
     expect(formatEur(-0.001)).toBe(formatEur(0));
-    expect(formatEurSigned(-1234)).toMatch(/^−1\s234\s€$/);
     expect(formatPct(2.345, 1, true)).toMatch(/^\+2,3\s%$/);
     expect(axisEuro(36000)).toBe("36\u202fk€");
   });

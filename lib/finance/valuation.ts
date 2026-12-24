@@ -33,7 +33,7 @@ export function priceAt(history: PricePoint[], date: string | Date): PricePoint 
   return best;
 }
 
-export function ageInDays(point: PricePoint, now: Date) {
+function ageInDays(point: PricePoint, now: Date) {
   return Math.round((Date.parse(dayKey(now) + "T00:00:00Z") - Date.parse(point.date.slice(0, 10) + "T00:00:00Z")) / 86_400_000);
 }
 

@@ -11,8 +11,6 @@ import { buildLots, heldLots, type LotTx } from "@/lib/finance/lots";
 import { rateOf, Rates } from "@/lib/fx/rates";
 
 export type ValuationBasis = "cost" | "market";
-export const VALUATION_LABEL: Record<ValuationBasis, string> = { cost: "au prix d'acquisition", market: "en valeur de marché" };
-
 export type Tx = LotTx;
 // key = instrumentId (ou ticker pour l'historique non relié)
 // cost = valeur d'acquisition (capital propre + apport employeur + revenus réinvestis) des lots détenus.

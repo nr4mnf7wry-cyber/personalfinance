@@ -1,7 +1,6 @@
 "use client";
 // + Saisie : le calendrier en mode saisie (ouvert sur aujourd'hui), les soldes de fin de mois, et la vue « Totaux du mois ».
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Planner from "@/components/planner/Planner";
 import SalaryInline from "@/components/tax/SalaryInline";

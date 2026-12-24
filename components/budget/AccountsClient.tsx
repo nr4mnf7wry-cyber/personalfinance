@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
-import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import { MoneyTooltip } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
@@ -13,7 +13,7 @@ import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, MONTH_LABELS } from "@/lib/budget/categories";
 import { Entry, MonthTotals } from "@/lib/finance/aggregate";
 import { msg } from "@/lib/i18n/budget";
-import { CATEGORICAL_PALETTE, TOOLTIP_STYLE } from "@/lib/theme";
+import { CATEGORICAL_PALETTE } from "@/lib/theme";
 
 type Account = {
   id: string;
@@ -26,11 +26,6 @@ type Account = {
 };
 
 const emptyForm = { name: "", balance: "", allocationPct: "", monthlyBudget: "", categoryIds: [] as string[] };
-const now = new Date();
-const CURRENT_YEAR = now.getFullYear();
-const CURRENT_MONTH = now.getMonth() + 1;
-const DEFAULT_TARGET_MONTH = CURRENT_MONTH;
-const DEFAULT_TARGET_YEAR = CURRENT_YEAR;
 
 // Répartition du revenu entre comptes (enveloppes). Intégrée à Budget → Ce mois :
 // la période et les budgets viennent de la page parente (source unique).
@@ -180,7 +175,6 @@ export default function AccountsClient({
     refetch();
   }
 
-  const totalBalance = accounts.reduce((s, a) => s + a.balance, 0);
   const balanceData = accounts.filter((a) => a.balance > 0).map((a) => ({ name: a.name, value: a.balance }));
 
   // Solde restant après chaque compte, dans l'ordre d'affichage — comme un chéquier

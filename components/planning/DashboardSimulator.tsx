@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
+import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import { fieldBase } from "@/components/ui/Field";
@@ -14,7 +14,7 @@ import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
 import { blendedReturn } from "@/lib/plan/assumptions";
-import { AXIS_TICK, GOLD, GRID, INK, NEGATIVE, POSITIVE, SLATE, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+import { AXIS_TICK, GOLD, GRID, INK, SLATE, axisEuro } from "@/lib/theme";
 
 
 // Projette le patrimoine mois par mois : chaque mois, le capital existant croît au

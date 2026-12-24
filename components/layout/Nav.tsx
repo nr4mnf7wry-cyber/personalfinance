@@ -13,7 +13,7 @@ import { usePendingPath } from "@/components/layout/pendingPath";
 import RatesNotice from "@/components/layout/RatesNotice";
 import { getJson } from "@/lib/api";
 import { msg } from "@/lib/i18n/layout";
-import { SECTIONS, SAISIE, SETTINGS, type Section } from "@/lib/navigation";
+import { SECTIONS, SAISIE, SETTINGS } from "@/lib/navigation";
 
 const inSection = (path: string, href: string) => path === href || path.startsWith(href + "/");
 

@@ -13,7 +13,6 @@ export type AllocGoal = { id: string; name: string; priority: number; target: nu
 export type Part = { key: string; label: string; sourceValue: number | null; amount: number | null; pct: number | null; rank: number | null; asOf: string | null };
 export type Allocation = { current: number | null; fromSources: number | null; contributionsAfter: number; parts: Part[]; reasons: string[] };
 
-export const SOURCE_KIND_LABEL: Record<SourceKind, string> = { account: "Compte", position: "Placement", pension: "Épargne-pension", savings: "Épargne totale" };
 export const sourceKey = (s: GoalSource) => `${s.kind}:${s.ref ?? ""}`;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const monthIndex = (iso: string) => { const [y, m] = iso.split("-").map(Number); return y * 12 + m - 1; };

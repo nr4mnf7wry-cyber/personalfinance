@@ -47,7 +47,7 @@ app/
     register/               création de compte
     entries/                CRUD des lignes budgétaires mensuelles
     investments/             transactions boursières
-    stock-price/             proxy Finnhub (cours en temps quasi réel)
+    prices/refresh/          mise à jour des cours (voir docs/sources-de-prix.md)
     import-excel/            parsing + mapping automatique d'un .xlsx
 lib/
   categories.ts             source unique de vérité des catégories/groupes
@@ -68,7 +68,7 @@ prisma/schema.prisma
 - **Fusion visuelle du tableau historique** : `HistoryTable.tsx` calcule des "runs" de valeurs consécutives identiques par catégorie et les affiche avec `colSpan`.
 - **Flouter les chiffres** : `BlurProvider` pose une classe CSS sur un conteneur ; tout montant doit être rendu via le composant `<Money value={...} />` pour hériter du flou.
 - **Import Excel** : `/api/import-excel` ne fait *que* l'aperçu (aucune écriture) ; la confirmation appelle ensuite `/api/entries` pour chaque mois détecté.
-- **Cours boursiers** : proxy `/api/stock-price` avec cache 60s pour ménager le quota gratuit Finnhub. Pour basculer sur Alpha Vantage, voir le commentaire en bas de ce fichier.
+- **Cours boursiers** : mis à jour par `/api/prices/refresh` (sources et limites : docs/sources-de-prix.md).
 
 ## 5. Pistes d'extension
 

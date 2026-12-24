@@ -208,7 +208,7 @@ describe("M2 : cache des lectures et écritures concurrentes", () => {
     let serverDays: any[] = []; let hold = true;
     const resolvers: (() => void)[] = [];
     vi.stubGlobal("window", globalThis);
-    vi.stubGlobal("fetch", (url: string, init?: any) => {
+    vi.stubGlobal("fetch", (_url: string, init?: any) => {
       if ((init?.method ?? "GET") === "GET") {
         const snapshot = JSON.stringify({ days: serverDays, lines: [], fixedCosts: [], flow: null, balance: null });
         const res = { ok: true, status: 200, json: async () => JSON.parse(snapshot) };
