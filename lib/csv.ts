@@ -2,8 +2,10 @@
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => {
     const s = v == null ? "" : String(v);
-    // neutralise l'injection de formules quand le fichier est ouvert dans un tableur
-    const safe = /^[=+@]/.test(s) || (/^-/.test(s) && Number.isNaN(Number(s))) ? `'${s}` : s;
+    // neutralise l'injection de formules quand le fichier est ouvert dans un tableur (liste OWASP :
+    // = + - @ tabulation retour chariot, après d'éventuels espaces) ; un nombre négatif simple reste tel quel
+    const plainNumber = /^-\d+(\.\d+)?$/.test(s);
+    const safe = !plainNumber && /^[\s]*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
     return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   return "\ufeff" + rows.map((r) => r.map(esc).join(";")).join("\r\n");

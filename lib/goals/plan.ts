@@ -1,9 +1,12 @@
-// Moteur d'objectifs — pur, testé (tests/goals.test.ts). Méthodes documentées dans docs/flux-objectifs.md.
+// Moteur d'objectifs — pur, testé (tests/fluxGoals.test.ts, tests/planGoals.test.ts). Méthodes documentées dans docs/flux-objectifs.md.
 //  • Versement requis : (cible − actuel) / mois restants ; avec rendement r (objectifs d'investissement) :
 //    versement tel que actuel·(1+i)^n + V·((1+i)^n − 1)/i = cible, i = (1+r)^(1/12) − 1.
 //  • Date d'atteinte au rythme actuel : plus petit n tel que la valeur projetée ≥ cible (max. 600 mois).
-//  • Faisabilité : comparée à la capacité mensuelle moyenne (Disponible − variables − épargne, 3 à 6 derniers mois).
+//  • Faisabilité : comparée à la capacité d'épargne des Hypothèses (lib/plan/assumptions.ts) : valeur saisie, sinon
+//    averageRealSavings = épargne réelle moyenne (variation des soldes + net investi) des 6 derniers mois complets (3 au minimum).
 import { formatEur } from "@/lib/format";
+import { addMonths, monthsBetween } from "@/lib/month";
+import { r2 } from "@/lib/num";
 // Toute donnée manquante (cible, actuel, date, capacité) rend la grandeur concernée inconnue : jamais de zéro par défaut.
 export type GoalType = "project" | "reserve" | "wealth" | "debt";
 export type Feasibility = "on_track" | "at_risk" | "not_feasible" | "done" | "unknown";
@@ -21,9 +24,6 @@ export type Plan = {
   milestones: { pct: number; reached: Date | null; projected: Date | null }[];
 };
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
-export const monthsBetween = (from: Date, to: Date) => (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 const monthlyRate = (pct: number | null) => (pct && pct !== 0 ? Math.pow(1 + pct / 100, 1 / 12) - 1 : 0);
 
 export function valueAfter(current: number, monthly: number, n: number, i: number) {
@@ -63,7 +63,7 @@ export function planGoal(g: GoalInput, capacity: number | null, today = new Date
     if (capacity != null && required > capacity) feasibility = "not_feasible";
     else if (rate + 0.005 >= required) feasibility = "on_track";
     else feasibility = capacity == null && g.monthlyPlanned == null ? "unknown" : "at_risk";
-    if (capacity == null) reasons.push("Capacité mensuelle inconnue (moins de 3 mois complets saisis)");
+    if (capacity == null) reasons.push("Capacité d'épargne inconnue (moins de 3 mois complets avec soldes, et aucune valeur dans Hypothèses)");
   } else if (monthsLeft === 0 && remaining != null && remaining > 0) feasibility = "not_feasible";
 
   const options: Plan["options"] = [];
@@ -112,10 +112,10 @@ export function accelerate(g: GoalInput, monthly: number, today = new Date()) {
   return n != null ? addMonths(new Date(today.getFullYear(), today.getMonth(), 1), n) : null;
 }
 
-/** Cible calculée : réserve = N mois de charges fixes moyennes ; dette = solde restant. */
-export function calculatedTarget(type: GoalType, opts: { reserveMonths?: number | null; avgFixed?: number | null; debtRemaining?: number | null }) {
+/** Cible calculée d'une réserve = N mois de charges fixes moyennes. La cible d'une dette (montant emprunté) est
+ *  résolue dans lib/goals/current.ts (resolveGoal). */
+export function calculatedTarget(type: GoalType, opts: { reserveMonths?: number | null; avgFixed?: number | null }) {
   if (type === "reserve") return opts.reserveMonths != null && opts.avgFixed != null ? r2(opts.reserveMonths * opts.avgFixed) : null;
-  if (type === "debt") return opts.debtRemaining ?? null;
   return null;
 }
 

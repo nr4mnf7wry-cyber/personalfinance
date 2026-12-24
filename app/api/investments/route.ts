@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { EMPLOYER_ACQ } from "@/lib/finance/lots";
+import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -15,21 +17,20 @@ export async function GET() {
     });
     return NextResponse.json(transactions);
   } catch (err) {
-    console.error("Erreur DB /api/investments GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/investments", err, "Lecture des transactions impossible.");
   }
 }
 
 const schema = z.object({
-  date: z.string(), // ISO
-  ticker: z.string().min(1),
-  label: z.string().optional(),
+  date: z.string().max(40), // ISO
+  ticker: z.string().min(1).max(40),
+  label: z.string().max(200).optional(),
   type: z.enum(["achat", "vente"]).optional(),
   quantity: z.number(),
   unitPrice: z.number().min(0), // 0 pour des actions reçues gratuitement
-  currency: z.string().optional(),
-  sector: z.string().optional(),
-  instrumentId: z.string().optional(),
+  currency: z.string().max(10).optional(),
+  sector: z.string().max(200).optional(),
+  instrumentId: z.string().max(64).optional(),
   // coûts en devise de la transaction ; TOB distincte des frais de courtage
   fees: z.number().min(0).optional(),
   tob: z.number().min(0).optional(),
@@ -68,6 +69,8 @@ export async function POST(req: Request) {
     instrumentId = inst.id;
   }
 
+  // taux BCE du jour de la transaction, figé (EUR = 1 ; échec du service : null, jamais de valeur de repli)
+  const fxRateToEur = await fetchEcbRateToEur(currency, fxDay(d.date));
   const tx = await prisma.transaction.create({
     data: {
       userId,
@@ -87,6 +90,8 @@ export async function POST(req: Request) {
       amount: d.quantity * d.unitPrice,
       sector: d.sector,
       ...lotData(d),
+      // colonne ajoutée par la migration 20261225000000_fx_rate_to_eur (client Prisma à régénérer)
+      ...({ fxRateToEur } as {}),
     },
   });
   // Lot reçu de l'employeur : l'instrument est marqué « action de l'employeur » (allocation, concentration)

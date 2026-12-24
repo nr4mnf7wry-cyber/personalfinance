@@ -49,7 +49,7 @@ export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; c
   );
 }
 
-export default function TaxOpportunities({ t, year }: { t: TaxSheet; year: number }) {
+export default function TaxOpportunities({ t }: { t: TaxSheet; year: number }) {
   const list = t.opportunities as Opp[];
   const total = list.filter((o) => !o.userStatus && o.status !== "used").reduce((a, o) => a + (o.saving ?? 0), 0);
   return (

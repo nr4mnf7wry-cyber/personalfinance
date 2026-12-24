@@ -16,14 +16,6 @@ export function formatEur(v: number, digits = 2, currency = "EUR"): string {
   return nf(`c${digits}${currency}`, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(r).replace(/^-/, "−");
 }
 
-/** +1 234 € / −1 234 € (variation signée). */
-export function formatEurSigned(v: number, digits = 0): string {
-  const s = formatEur(Math.abs(v), digits);
-  if (Math.abs(v) < 0.5 * 10 ** -digits) return s;
-  return (v > 0 ? "+" : "−") + s;
-}
-
-/** 12,5 % ; signed → +12,5 % */
 /** Pourcentage sans décimale inutile : 0 % (pas « 0,00 % »), 12,5 %. */
 export function formatPctSmart(v: number, maxDigits = 1): string {
   const r = Math.round(v * 10 ** maxDigits) / 10 ** maxDigits;
@@ -38,6 +30,7 @@ export function formatPt(v: number, digits = 1, signed = true): string {
   return (v < 0 ? "−" : signed ? "+" : "") + s;
 }
 
+/** 12,5 % ; signed → +12,5 % */
 export function formatPct(v: number, digits = 1, signed = false): string {
   const s = nf(`p${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v)) + " %";
   if (!signed) return (v < 0 ? "−" : "") + s;
@@ -87,9 +80,4 @@ export function formatDateTime(d: Date | string): string {
 /** 22:06 */
 export function formatTime(d: Date): string {
   return d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
-}
-
-/** « 20 décembre 2026 » */
-export function formatDateLong(d: Date | string): string {
-  return (typeof d === "string" ? new Date(d) : d).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" });
 }

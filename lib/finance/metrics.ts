@@ -6,13 +6,11 @@
 //                       capital propre (prix payé + frais) + apport employeur + revenus réinvestis (lib/lots)
 //  • Valeur de marché = quantité restante × dernier cours connu
 //  • Patrimoine net   = liquidités + investissements (sur la base choisie) + non coté − dettes restantes
-import { computeLoanState } from "@/lib/finance/loan";
+import { loanStateAt } from "@/lib/finance/loan";
 import { buildLots, heldLots, type LotTx } from "@/lib/finance/lots";
 import { rateOf, Rates } from "@/lib/fx/rates";
 
 export type ValuationBasis = "cost" | "market";
-export const VALUATION_LABEL: Record<ValuationBasis, string> = { cost: "au prix d'acquisition", market: "en valeur de marché" };
-
 export type Tx = LotTx;
 // key = instrumentId (ou ticker pour l'historique non relié)
 // cost = valeur d'acquisition (capital propre + apport employeur + revenus réinvestis) des lots détenus.
@@ -79,25 +77,32 @@ export function marketValue(positions: Position[], prices: Record<string, number
   return { total, unpriced, excluded, complete: unpriced.length === 0 && excluded.length === 0 };
 }
 
-export type PrivateInv = { amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
+export type PrivateInv = { name?: string | null; amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
 
-/** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus. */
+/** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus.
+ *  Devise sans taux de change : placement exclu du total et listé dans `excluded` (jamais compté pour 0 en silence). */
 export function privateValue(list: PrivateInv[], rates: Rates) {
-  return list.filter((i) => !i.closedAt).reduce((s, i) => {
-    const last = [...(i.valuations ?? [])].sort((a, b) => a.date.localeCompare(b.date)).pop();
-    return s + (last?.estimatedValue ?? i.amountInvested) * rateOf(rates, i.currency);
-  }, 0);
+  return sumPrivate(list.filter((i) => !i.closedAt), rates, () => true);
 }
 
-export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number }[] };
+export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number; date?: string | null }[] };
 
 /** Non coté à une date : placements ouverts à cette date, dernière valorisation ≤ date (sinon montant investi). */
 export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
   const iso = at.toISOString();
-  return list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)).reduce((s, i) => {
-    const last = [...(i.valuations ?? [])].filter((v) => v.date <= iso).sort((a, b) => a.date.localeCompare(b.date)).pop();
-    return s + (last?.estimatedValue ?? i.amountInvested) * rateOf(rates, i.currency);
-  }, 0);
+  return sumPrivate(list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)), rates, (v) => v.date <= iso);
+}
+
+function sumPrivate(list: PrivateInv[], rates: Rates, keep: (v: { date: string }) => boolean) {
+  let total = 0;
+  const excluded: string[] = [];
+  for (const i of list) {
+    const r = rateOf(rates, i.currency);
+    if (r === 0) { excluded.push(i.name ?? i.currency ?? "?"); continue; }
+    const last = [...(i.valuations ?? [])].filter(keep).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    total += (last?.estimatedValue ?? i.amountInvested) * r;
+  }
+  return { total, excluded };
 }
 
 /** Solde de fin de mois EXACT du mois demandé (pas de repli sur un mois antérieur). */
@@ -106,11 +111,9 @@ export function liquidBalanceOfMonth(balances: BalanceLike[], year: number, mont
   return b ? (b.endBalance as number) : null;
 }
 
+/** Capital restant dû à `asOf` : seuls les remboursements anticipés datés au plus tard à `asOf` sont déduits. */
 export function debtRemaining(debts: DebtLike[], asOf: Date = new Date()) {
-  return debts.reduce((s, d) => {
-    const prepaid = (d.prepayments ?? []).reduce((p, x) => p + x.amount, 0);
-    return s + computeLoanState(d.amount, d.interestRatePct, d.durationMonths, d.monthlyPayment, new Date(d.startDate), prepaid, asOf).remainingBalance;
-  }, 0);
+  return debts.reduce((s, d) => s + loanStateAt(d, asOf).remainingBalance, 0);
 }
 
 export type BalanceLike = { year: number; month: number; endBalance: number | null };

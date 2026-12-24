@@ -1,6 +1,7 @@
 "use client";
 // Vue d'ensemble — uniquement : patrimoine net, épargne totale (épargne vs effet marché), reste à dépenser ce mois,
 // objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo } from "react";
 import { FeasBadge, fmtMonth, Progress } from "@/components/goals/GoalBits";
@@ -25,6 +26,9 @@ import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/dashboard";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
+
+// Courbe du patrimoine : chargée à part (graphiques) pour ne pas alourdir le premier affichage
+const WealthTrend = dynamic(() => import("@/components/dashboard/WealthTrend"), { ssr: false });
 
 const now = new Date(); const CY = now.getFullYear(), CM = now.getMonth() + 1;
 
@@ -57,21 +61,23 @@ export default function DashboardGeneral() {
     <div className="space-y-6">
       <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
 
-      <Statement label={`Patrimoine net${s.includeUnvested && s.employer.unvestedValue > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
-        tip="Liquidités (dernier solde de fin de mois) + placements + non coté − dettes restantes."
+      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && s.wealth.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
+        tip="Liquidités (dernier solde de fin de mois) + placements + non coté − dettes restantes, tout à la fin du mois de ce solde."
         explain={<>
           <ChangeLine change={wealthChange(s)} />
           {wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}
           <Equation label="Composition du patrimoine net" terms={[
             { label: "Liquidités", value: s.liquidBalance ?? null },
-            { label: "Placements", value: s.listedPortfolioValue + (s.includeUnvested ? s.employer.unvestedValue : 0) },
+            { label: "Placements", value: s.listedPortfolioValue + s.unvestedIncluded },
             ...(s.privateInvestedValue ? [{ label: "Non coté", value: s.privateInvestedValue }] : []),
             { label: "Dettes", value: s.totalDebtRemaining, sign: "−" as const },
           ]} />
         </>}
-        status={alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))}>
-        {s.liquidAsOf && <p className="text-caption text-muted mt-2">Liquidités au {formatDate(new Date(s.liquidAsOf.year, s.liquidAsOf.month, 0))}</p>}
+        status={[...(s.liquidBalance == null ? [{ tone: "warning" as const, text: <>Solde non saisi : liquidités non comptées · <Link href="/input">Saisie</Link></> }] : []), ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
+        {s.liquidAsOf && <p className="text-caption text-muted mt-2">Liquidités, placements, non coté et dettes au {formatDate(s.wealthAsOf)}</p>}
       </Statement>
+
+      <WealthTrend s={s} />
 
       <div className="overview-band">
         <section className="space-y-2" aria-label="Épargne totale">

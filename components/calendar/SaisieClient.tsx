@@ -1,7 +1,6 @@
 "use client";
 // + Saisie : le calendrier en mode saisie (ouvert sur aujourd'hui), les soldes de fin de mois, et la vue « Totaux du mois ».
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Planner from "@/components/planner/Planner";
 import SalaryInline from "@/components/tax/SalaryInline";
@@ -13,6 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
+import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { usePlanner } from "@/lib/hooks/usePlanner";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
@@ -43,10 +43,13 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   const c = usePlanner(year, month, toast);
   const ctx = c.ctx;
   const salary = useSalaryLedger(year);
+  // Salaire mensuel illisible ou en échec : signalé (l'estimation en ligne reste masquée, rien n'est écrasé)
+  useEffect(() => { if (salary.loadError) toast(salary.loadError, "error", { label: "Réessayer", onClick: salary.reload }); }, [salary.loadError]); // eslint-disable-line react-hooks/exhaustive-deps
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
   const [params, setParams] = useState<TaxParam[]>([]);
-  useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters", []).then(setParams).catch(() => {}); }, []);
+  // Lecture en échec : « paramètres fiscaux indisponibles » (erreur technique), pas « paramètre absent » pour l'année
+  useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters").then(setParams).catch(() => toast(TAX_PARAMS_UNAVAILABLE, "error")); }, [toast]);
   return (
     <div className="space-y-6">
       <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
@@ -94,6 +97,9 @@ function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; 
   }, [saved, exp, accounts]);
   if (!show || s.loading) return null;
   const confirmed = !!saved?.confirmedAt;
+  // Total des comptes renseignés ; « — » tant qu'aucun ne l'est (vide ≠ 0)
+  const known = Object.values(vals).filter((v): v is number => v != null);
+  const sumKnown = known.length ? known.reduce((x, v) => x + v, 0) : null;
   async function confirm() {
     const body = accounts.length ? { year, month, accountBalances: vals, confirm: true } : { year, month, endBalance: total, confirm: true };
     if (accounts.length && Object.values(vals).some((v) => v == null)) { toast("Indiquez le solde de chaque compte", "error"); return; }
@@ -108,15 +114,16 @@ function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; 
         {confirmed && <span className="text-caption rounded px-1.5 py-0.5 bg-positive-soft text-positive">Confirmés</span>}
       </div>
       {accounts.length ? (
-        <div className="grid sm:grid-cols-2 gap-3">
-          {accounts.map((a) => <CurrencyInput key={a.id} label={a.name} value={vals[a.id] ?? null} onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))}
+        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+          {accounts.map((a) => <CurrencyInput key={a.id} label={a.name} value={vals[a.id] ?? null} quiet onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))}
             hint={exp.perAccount[a.id] != null && !confirmed ? "Attendu d'après vos saisies" : undefined} />)}
         </div>
-      ) : <div className="max-w-xs"><CurrencyInput label="Total de vos comptes (courants et épargne)" value={total} onChange={setTotal} hint={exp.total != null && !confirmed ? "Attendu d'après vos saisies" : undefined} /></div>}
-      {exp.total == null && !confirmed && <p className="text-caption text-muted">Pas de pré-remplissage : le solde du mois précédent n'est pas connu.</p>}
-      {accounts.length > 0 && <p className="text-small text-muted">Total : <Amount value={Object.values(vals).reduce<number>((a, v) => a + (v ?? 0), 0)} /></p>}
-      <Button variant="primary" onClick={confirm}>{confirmed ? "Mettre à jour" : "Confirmer"}</Button>
-      <p className="text-caption text-muted">L'épargne du mois se calcule à partir de ces soldes et de vos investissements. <Link href="/patrimoine" className="underline">Voir l'épargne totale</Link></p>
+      ) : <div className="max-w-xs"><CurrencyInput label="Total de vos comptes (courants et épargne)" value={total} quiet onChange={setTotal} hint={exp.total != null && !confirmed ? "Attendu d'après vos saisies" : undefined} /></div>}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Button variant="primary" onClick={confirm}>{confirmed ? "Mettre à jour" : "Confirmer"}</Button>
+        {accounts.length > 0 && <p className="text-small text-muted">Total {sumKnown == null ? "—" : <Amount value={sumKnown} digits={0} />}</p>}
+      </div>
+      <p className="text-caption text-muted">{exp.total == null && !confirmed ? "Rien n'est pré-rempli : le solde du mois précédent n'est pas connu. " : ""}Un champ vide reste « non renseigné ». Ces soldes servent à mesurer l'épargne du mois.</p>
     </section>
   );
 }

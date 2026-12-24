@@ -2,8 +2,7 @@
 import { useMemo, useState } from "react";
 import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
-import { fieldBase } from "@/components/ui/Field";
-import { GROUP_LABELS, Group, MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
+import { GROUP_LABELS, Group, MONTH_SHORT } from "@/lib/budget/categories";
 import { msg } from "@/lib/i18n/budget";
 
 type Entry = { year: number; month: number; group: string; category: string; amount: number };

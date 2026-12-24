@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 const INSTRUMENT_TYPES = ["share", "etf", "fund", "pension_fund", "pension_insurance", "bond", "cash", "unclassified"] as const;
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const list = await prisma.instrument.findMany({ where: { userId: auth.userId }, orderBy: { name: "asc" } }).catch(() => []);
-  return NextResponse.json(list);
+  try {
+    const list = await prisma.instrument.findMany({ where: { userId: auth.userId }, orderBy: { name: "asc" } });
+    return NextResponse.json(list);
+  } catch (err) {
+    return readFailed("/api/instruments", err, "Lecture des instruments impossible.");
+  }
 }
 
 const isin = z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/, "ISIN invalide (ex : BE0123456789)");

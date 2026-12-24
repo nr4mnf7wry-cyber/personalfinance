@@ -8,7 +8,6 @@ export const SLATE = light.muted;
 export const GOLD = light.accent;
 export const POSITIVE = light.positive;
 export const NEGATIVE = light.negative;
-export const CAUTION = light.caution;
 
 // Éléments de structure des graphiques
 export const GRID = light["gray-100"];

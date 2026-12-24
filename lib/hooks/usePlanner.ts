@@ -4,10 +4,10 @@
 // En cas d'échec, l'état précédent revient et l'erreur est affichée.
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { errorOf, sendJson } from "@/lib/api";
-import { ym } from "@/lib/calendar/fixedCosts";
 import type { DayEntry } from "@/lib/calendar/month";
-import { useCalendarContext, type CtxGoal } from "@/lib/hooks/useCalendarContext";
+import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { addToLine, fetchMonth, put, useCalendarMonth, type MonthData } from "@/lib/hooks/useCalendarMonth";
+import { monthKey } from "@/lib/month";
 import { buildPlanner, type Item, type PlannedRow } from "@/lib/planner/model";
 
 export type Scope = "month" | "future";
@@ -27,7 +27,6 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
 
   const patch = useCallback((f: (d: MonthData) => MonthData) => put(year, month, f), [year, month]);
   const resync = useCallback(() => fetchMonth(year, month, true).then(() => put(year, month, (d) => d)).catch(() => {}), [year, month]);
-  const setGoal = useCallback((id: string, f: (g: CtxGoal) => CtxGoal) => ctx.setGoals((gs) => gs && gs.map((g) => (g.id === id ? f(g) : g))), [ctx]);
 
   /** Exécute une écriture : `apply` (optimiste) puis `call` ; `rollback` si échec. Enregistre l'annulation. */
   const run = useCallback(async (o: { apply?: () => void; rollback?: () => void; call: () => Promise<Response | null>; label?: string; undo?: Undo["run"]; after?: (r: Response) => Promise<void> | void }) => {
@@ -44,9 +43,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
   }, [notify, resync]);
 
   const fixedOf = (it: Item) => c.data?.fixedCosts.find((f) => f.id === it.ref.fixedCostId) ?? null;
-  const goalOf = (it: Item) => ctx.goals.find((g) => g.id === it.ref.goalId) ?? null;
   const plannedOf = (it: Item) => c.data?.planned?.find((p) => p.id === it.ref.plannedId) ?? null;
-  const key = ym(year, month);
+  const key = monthKey(year, month);
 
   // ---- Charges fixes : exception du mois (jour, sans date, montant) ou « tous les mois suivants » ----
   const setFixedOverride = useCallback(async (fcId: string, next: Record<string, unknown> | null, label?: string): Promise<string | null> => {
@@ -77,16 +75,6 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
       return run({ apply: () => setLocal(date), rollback: () => setLocal(before), call: () => sendJson(`/api/planned/${p.id}`, "PATCH", { date }),
         label: `${it.name} : le ${day}`, undo: () => sendJson(`/api/planned/${p.id}`, "PATCH", { date: before }).then((r) => { setLocal(before); return r.ok ? null : "Annulation impossible"; }) });
     }
-    if (it.kind === "goal") {
-      const g = goalOf(it); if (!g) return null;
-      const before = { contributionDay: g.contributionDay ?? null, contributionOverrides: g.contributionOverrides ?? null };
-      const ov = { ...(g.contributionOverrides ?? {}) };
-      const next = scope === "future" ? { contributionDay: day, contributionOverrides: (() => { const o = { ...ov }; delete o[key]; return Object.keys(o).length ? o : null; })() }
-        : { contributionDay: g.contributionDay ?? null, contributionOverrides: { ...ov, [key]: { day } } };
-      return run({ apply: () => setGoal(g.id, (x) => ({ ...x, ...next })), rollback: () => setGoal(g.id, (x) => ({ ...x, ...before })), call: () => sendJson(`/api/goals/${g.id}`, "PATCH", next),
-        label: scope === "future" ? `${it.name} : le ${day}, chaque mois` : `${it.name} : le ${day}`,
-        undo: () => sendJson(`/api/goals/${g.id}`, "PATCH", before).then((r) => { setGoal(g.id, (x) => ({ ...x, ...before })); return r.ok ? null : "Annulation impossible"; }) });
-    }
     if (it.kind === "entry") {
       const e = c.data?.days.find((d) => d.id === it.ref.entryId); if (!e) return null; const before = e.date;
       const setLocal = (dt: string) => patch((d) => ({ ...d, days: d.days.map((x) => (x.id === e.id ? { ...x, date: dt } : x)) }));
@@ -94,7 +82,7 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
         label: `${e.category} déplacé au ${day}`, undo: () => sendJson(`/api/days/${e.id}`, "PATCH", { date: before }).then((r) => { setLocal(before); return r.ok ? null : "Annulation impossible"; }) });
     }
     return null;
-  }, [c.data, ctx.goals, key, patch, run, setFixedOverride, setGoal, resync, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.data, key, patch, run, setFixedOverride, resync, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
   const undoRef = useRef<any>(null);
 
   const unschedule = useCallback(async (it: Item): Promise<string | null> => {
@@ -106,15 +94,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
       return run({ apply: () => setLocal(null), rollback: () => setLocal(before), call: () => sendJson(`/api/planned/${p.id}`, "PATCH", { date: null }),
         label: `${it.name} : à planifier`, undo: () => sendJson(`/api/planned/${p.id}`, "PATCH", { date: before }).then((r) => { setLocal(before); return r.ok ? null : "Annulation impossible"; }) });
     }
-    if (it.kind === "goal") {
-      const g = goalOf(it); if (!g) return null;
-      const before = { contributionOverrides: g.contributionOverrides ?? null };
-      const next = { contributionOverrides: { ...(g.contributionOverrides ?? {}), [key]: { unscheduled: true } } };
-      return run({ apply: () => setGoal(g.id, (x) => ({ ...x, ...next })), rollback: () => setGoal(g.id, (x) => ({ ...x, ...before })), call: () => sendJson(`/api/goals/${g.id}`, "PATCH", next),
-        label: `${it.name} : à planifier`, undo: () => sendJson(`/api/goals/${g.id}`, "PATCH", before).then((r) => { setGoal(g.id, (x) => ({ ...x, ...before })); return r.ok ? null : "Annulation impossible"; }) });
-    }
     return "Une dépense déjà faite garde sa date";
-  }, [c.data, ctx.goals, key, patch, run, setFixedOverride, setGoal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.data, key, patch, run, setFixedOverride]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pay = useCallback(async (it: Item): Promise<string | null> => {
     if (it.status === "paid") return null;
@@ -137,16 +118,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
         after: async (r) => { const { item, entry } = await r.json(); patch((d) => ({ ...d, days: d.days.map((x) => (x.id === tmp ? entry : x)), planned: (d.planned ?? []).map((x) => (x.id === p.id ? item : x)), lines: addToLine(d.lines, e, e.amount) })); },
         label: `${it.name} payé`, undo: () => unpayPlanned(p.id, e) });
     }
-    if (it.kind === "goal") {
-      const g = goalOf(it); if (!g) return null; const tmp = tmpId(); let saved: any = null;
-      const row = { id: tmp, goalId: g.id, year, month, amount: it.amount, source: "plan" };
-      return run({ apply: () => patch((d) => ({ ...d, contributions: [...(d.contributions ?? []), row] })), rollback: () => patch((d) => ({ ...d, contributions: (d.contributions ?? []).filter((x) => x.id !== tmp) })),
-        call: () => sendJson(`/api/goals/${g.id}/contributions`, "POST", { year, month, amount: it.amount, source: "plan" }),
-        after: async (r) => { saved = await r.json(); patch((d) => ({ ...d, contributions: (d.contributions ?? []).map((x) => (x.id === tmp ? saved : x)) })); },
-        label: `${g.name} : ${"versement fait"}`, undo: async () => { if (!saved) return null; const r = await sendJson(`/api/goals/${g.id}/contributions?cid=${saved.id}`, "DELETE").catch(() => null); patch((d) => ({ ...d, contributions: (d.contributions ?? []).filter((x) => x.id !== saved.id) })); return r?.ok ? null : "Annulation impossible"; } });
-    }
     return null;
-  }, [c.data, ctx.goals, key, patch, run, today, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.data, key, patch, run, today, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unpayPlanned = useCallback(async (id: string, e: { group: string; category: string; amount: number }) => {
     const r = await sendJson(`/api/planned/${id}/pay`, "DELETE").catch(() => null);
@@ -163,15 +136,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
         label: `${it.name} : paiement annulé`, undo: () => pay({ ...it, status: "planned" }) });
     }
     if (it.kind === "planned") { const p = plannedOf(it); if (!p) return null; const err = await unpayPlanned(p.id, { group: p.group, category: p.category, amount: it.paidAmount ?? p.amount }); if (!err) { const u: Undo = { label: "", run: () => pay({ ...it, status: "planned" }) }; undoStack.push(u); notify(`${it.name} : paiement annulé`, "success", { label: "Annuler", onClick: () => u.run() }); } return err; }
-    if (it.kind === "goal") {
-      const g = goalOf(it); const ids = it.ref.contributionIds ?? []; if (!g || !ids.length) return null;
-      const removed = (c.data?.contributions ?? []).filter((x) => ids.includes(x.id));
-      return run({ apply: () => patch((d) => ({ ...d, contributions: (d.contributions ?? []).filter((x) => !ids.includes(x.id)) })), rollback: () => patch((d) => ({ ...d, contributions: [...(d.contributions ?? []), ...removed] })),
-        call: async () => { let last: Response | null = null; for (const id of ids) { last = await sendJson(`/api/goals/${g.id}/contributions?cid=${id}`, "DELETE"); if (!last.ok) return last; } return last; },
-        label: `${g.name} : versement annulé`, undo: () => pay({ ...it, status: "planned" }) });
-    }
     return null;
-  }, [c.data, ctx.goals, patch, run, pay, unpayPlanned, notify]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.data, patch, run, pay, unpayPlanned, notify]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setAmount = useCallback(async (it: Item, amount: number): Promise<string | null> => {
     if (!(amount > 0)) return "Montant positif requis";

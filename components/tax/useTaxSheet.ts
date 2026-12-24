@@ -4,7 +4,9 @@
 // automatiquement (moteur pur). Chaque nouveau résultat est comparé au dernier calcul enregistré
 // (journal « ce qui a changé »). Le profil est enregistré automatiquement (chiffré côté serveur).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
+import { canAutosave, docLoadError, docLoadMessage, docLoadOf, type DocLoad } from "@/lib/docLoad";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
@@ -23,8 +25,15 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "nokey";
 const sentHash = new Map<number, string>();
 export function useTaxSheet(year: number) {
   const s = useWealthSnapshot();
-  const [interest, setInterest] = useState<InterestLine[]>([]);
-  const [stored, setStored] = useState<TaxProfile | null | undefined>(undefined);
+  const toast = useToast();
+  // null = pas encore lu ; une lecture en échec est une erreur affichée (jamais « aucun intérêt »)
+  const [interest, setInterest] = useState<InterestLine[] | null>(null);
+  const [interestError, setInterestError] = useState<string | null>(null);
+  // Lecture du profil enregistré : absent / lu / en échec / illisible (lib/docLoad.ts). Jamais d'écriture sur un profil non lu.
+  const [load, setLoadState] = useState<DocLoad<TaxProfile>>({ status: "loading" });
+  const loadRef = useRef<DocLoad<TaxProfile>>({ status: "loading" });
+  const setLoad = (l: DocLoad<TaxProfile>) => { loadRef.current = l; setLoadState(l); };
+  const stored = load.status === "ok" ? load.doc : load.status === "absent" ? null : undefined;
   const [profile, setProfileState] = useState<TaxProfile | null>(null);
   const [prefilled, setPrefilled] = useState<Set<string>>(new Set());
   const [encryption, setEncryption] = useState(true);
@@ -35,17 +44,23 @@ export function useTaxSheet(year: number) {
   const prevRun = useRef<any>(undefined);
   const lastHash = useRef<string | null>(null);
 
-  const loadInterest = useCallback(() => getJson("/api/interest", []).then(setInterest).catch(() => {}), []);
+  const loadInterest = useCallback(() => getJson<InterestLine[]>("/api/interest").then((x) => { setInterest(x); setInterestError(null); })
+    .catch((e: Error) => setInterestError(`Intérêts indisponibles : ${e.message}`)), []);
   useEffect(() => { loadInterest(); }, [loadInterest]);
+  const loadProfile = useCallback(() => {
+    setLoad({ status: "loading" }); setProfileState(null);
+    getJson(`/api/tax/profile?annee=${year}`).then((d) => { setEncryption(d?.encryption !== false); setLoad(docLoadOf<TaxProfile>(d, "profile")); })
+      .catch((e) => setLoad(docLoadError(e)));
+  }, [year]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setStored(undefined); setProfileState(null); prevRun.current = undefined; lastHash.current = null;
-    getJson(`/api/tax/profile?annee=${year}`).then((d) => { setEncryption(d.encryption !== false); setStored(d.profile ?? null); }).catch(() => setStored(null));
+    prevRun.current = undefined; lastHash.current = null;
+    loadProfile();
     getJson(`/api/tax/runs?annee=${year}`).then((d) => { prevRun.current = d.last ?? null; if (d.last) { lastHash.current = d.last.inputHash; setLastRun({ at: new Date(d.last.createdAt), changes: d.last.changes ?? [] }); } }).catch(() => { prevRun.current = null; });
     getJson(`/api/tax/opportunities?annee=${year}`, {}).then(setOppStates).catch(() => {});
-  }, [year]);
+  }, [year, loadProfile]);
 
   const params = s.taxParams as any[];
-  const app = useMemo(() => s.loading ? null : buildAppData({ transactions: s.transactions as any[], instruments: s.instruments as any[], dividends: s.dividends as any[], histories: s.histories as any, rates: s.rates, debts: s.debts as any[], entries: s.entriesAll as any[], employer: s.employer, listedMarketValue: s.listedMarketValue, listedInvestedCapital: s.listedInvestedCapital }, interest, params, year),
+  const app = useMemo(() => s.loading || interest === null ? null : buildAppData({ transactions: s.transactions as any[], instruments: s.instruments as any[], dividends: s.dividends as any[], histories: s.histories as any, rates: s.rates, debts: s.debts as any[], entries: s.entriesAll as any[], employer: s.employer, listedMarketValue: s.listedMarketValue, listedInvestedCapital: s.listedInvestedCapital }, interest, params, year),
     [s.loading, s.transactions, s.instruments, s.dividends, s.histories, s.rates, s.debts, s.entriesAll, s.employer, s.listedMarketValue, s.listedInvestedCapital, interest, params, year]);
 
   // Profil initial : enregistré, sinon pré-rempli depuis les modules (à confirmer)
@@ -62,6 +77,7 @@ export function useTaxSheet(year: number) {
   }, [stored, app, profile]);
 
   const setProfile = useCallback((next: TaxProfile) => {
+    if (!canAutosave(loadRef.current)) return; // profil non lu (erreur ou illisible) : rien n'est écrasé
     setProfileState(next);
     if (!encryption) { setSave({ state: "nokey", at: null }); return; }
     if (timer.current) clearTimeout(timer.current);
@@ -108,18 +124,29 @@ export function useTaxSheet(year: number) {
     const summary = summarize(result);
     lastHash.current = hash; sentHash.set(year, hash);
     sendJson("/api/tax/runs", "POST", { incomeYear: year, inputHash: hash, summary, changes })
-      .then((r) => r.json()).then((d) => { if (d.createdAt) { setLastRun({ at: new Date(d.createdAt), changes: prevRun.current ? changes : [] }); prevRun.current = { summary, changes, inputHash: hash }; } }).catch(() => {});
-  }, [result, linked, app, params, year, encryption]);
+      .then(async (r) => { if (!r.ok) throw new Error(await errorOf(r, "Erreur")); return r.json(); })
+      .then((d) => { if (d.createdAt) { setLastRun({ at: new Date(d.createdAt), changes: prevRun.current ? changes : [] }); prevRun.current = { summary, changes, inputHash: hash }; } })
+      .catch(() => {
+        // pas journalisé : sera renvoyé au prochain calcul, et signalé (le journal « ce qui a changé » serait incomplet)
+        lastHash.current = null; sentHash.delete(year);
+        toast("Journal des calculs non enregistré.", "error");
+      });
+  }, [result, linked, app, params, year, encryption]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOppState = useCallback(async (key: string, status: "done" | "ignored" | null) => {
-    setOppStates((x) => { const n = { ...x }; if (status) n[key] = status; else delete n[key]; return n; });
-    await sendJson("/api/tax/opportunities", "PUT", { incomeYear: year, key, status }).catch(() => {});
-  }, [year]);
+    let before: string | undefined;
+    setOppStates((x) => { before = x[key]; const n = { ...x }; if (status) n[key] = status; else delete n[key]; return n; });
+    const r = await sendJson("/api/tax/opportunities", "PUT", { incomeYear: year, key, status }).catch(() => null);
+    if (r?.ok) return;
+    // échec : statut précédent rétabli + message
+    setOppStates((x) => { const n = { ...x }; if (before) n[key] = before; else delete n[key]; return n; });
+    toast(await errorOf(r, "Statut non enregistré."), "error");
+  }, [year, toast]);
 
   return {
-    snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error,
+    snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error ?? docLoadMessage(load, "profil fiscal") ?? salary.loadError ?? s.taxParamsError ?? interestError,
     profile, setProfile, calculating: calculating || tax.busy, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
-    save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: s.refresh,
+    save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: () => { s.refresh(); loadInterest(); if (!canAutosave(load)) loadProfile(); if (salary.loadError) salary.reload(); },
   };
 }
 export type TaxSheet = ReturnType<typeof useTaxSheet>;

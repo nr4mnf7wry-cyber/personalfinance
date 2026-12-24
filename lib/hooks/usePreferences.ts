@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
 
 export type Preferences = {
@@ -48,15 +49,33 @@ function ensureLoaded() {
   if (!loading) loading = getJson("/api/preferences", {}).catch(() => ({})).then((p) => { store = { prefs: p ?? {}, ready: true }; emit(); });
   return loading;
 }
+/** Annule un patch en échec : chaque clé reprend sa valeur d'avant, sauf si une modification plus récente l'a déjà changée. */
+export function rollbackPrefs(current: Preferences, before: Preferences, patch: Preferences): Preferences {
+  const out: Record<string, unknown> = { ...current };
+  for (const k of Object.keys(patch) as (keyof Preferences)[]) {
+    if (current[k] !== patch[k]) continue;
+    if (k in before) out[k] = before[k]; else delete out[k];
+  }
+  return out as Preferences;
+}
 export function usePreferences() {
   const [, force] = useState(0);
   useEffect(() => {
     const l = () => force((n) => n + 1); listeners.add(l); ensureLoaded();
     return () => { listeners.delete(l); }; // le magasin reste chargé entre les pages (rechargé seulement après une écriture ailleurs)
   }, []);
-  const update = useCallback(async (patch: Preferences) => {
+  const toast = useToast();
+  // Mise à jour optimiste. `patch` peut être calculé à partir des préférences COURANTES (fonction) : deux
+  // modifications rapides ne s'écrasent pas. En cas d'échec : valeurs précédentes restaurées + message.
+  const update = useCallback(async (patchOrFn: Preferences | ((current: Preferences) => Preferences)) => {
+    const patch = typeof patchOrFn === "function" ? patchOrFn(store.prefs) : patchOrFn;
+    const before = store.prefs;
     store = { ...store, prefs: { ...store.prefs, ...patch } }; emit();
-    await sendJson("/api/preferences", "PATCH", patch).catch(() => {});
-  }, []);
+    const r = await sendJson("/api/preferences", "PATCH", patch).catch(() => null);
+    if (r?.ok) return true;
+    store = { ...store, prefs: rollbackPrefs(store.prefs, before, patch) }; emit();
+    toast("Préférence non enregistrée : la valeur précédente est rétablie.", "error");
+    return false;
+  }, [toast]);
   return { prefs: store.prefs, ready: store.ready, update };
 }

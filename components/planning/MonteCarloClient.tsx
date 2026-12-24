@@ -15,7 +15,7 @@ import { fieldBase, inputClass } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import { errorOf, getJson, sendJson } from "@/lib/api";
-import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
+import { ASSET_LABEL, AssetKey, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { formatEur, formatNumber, formatPctSmart } from "@/lib/format";
 import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
@@ -24,7 +24,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
 import { ScenarioParams } from "@/lib/schemas/scenarioSchema";
 import { getParam } from "@/lib/tax/params";
-import { INK, GOLD, SLATE, GRID, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
+import { INK, GOLD, SLATE, GRID, axisEuro } from "@/lib/theme";
 
 type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null; type?: string };
 type Saved = { id: string; name: string; params: ScenarioParams };
@@ -60,6 +60,8 @@ export default function MonteCarloClient() {
   const [compare, setCompare] = useState<string[]>([]);
   const [cmp, setCmp] = useState<{ name: string; params: ScenarioParams; out: McOutput }[] | null>(null);
   const [name, setName] = useState("");
+  // Épargne inconnue (ni Hypothèses ni mois avec soldes) : champ vide + indication, pas un 0 présenté comme une donnée
+  const [savingsTouched, setSavingsTouched] = useState(false);
   // Paramètres ouverts sur ordinateur, repliés sur mobile (décidé au premier rendu : pas de décalage)
   const [isDesktop] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
   const [settingsOpen, setSettingsOpen] = useState(isDesktop);
@@ -84,7 +86,7 @@ export default function MonteCarloClient() {
     const diff = 100 - KEYS.reduce((a, k) => a + alloc[k], 0);
     const big = KEYS.reduce((a, k) => (alloc[k] > alloc[a] ? k : a), "cash" as AssetKey); alloc[big] += diff;
     return {
-      startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(A.savingsCapacity ?? s.avgMonthlySavings), savingsGrowthPct: A.salaryGrowthPct, years: 30,
+      startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(A.savingsCapacity ?? s.avgMonthlySavings ?? 0), savingsGrowthPct: A.salaryGrowthPct, years: 30,
       allocation: alloc, assumptions: A.assets, inflationPct: A.inflationPct, annualCostPct: 0.3, events: [],
       birthYear: null, retirementAge: 65, includePensionTax: true, runs: 5000, seed: 20261220, fixedSeed: true,
     };
@@ -174,6 +176,7 @@ export default function MonteCarloClient() {
   }) : [];
   const last = out ? (view === "real" ? out.real : out.nominal) : null;
   const set = (patch: Partial<ScenarioParams>) => setP({ ...p, ...patch });
+  const savingsUnknown = !savingsTouched && A.savingsCapacity == null && s.avgMonthlySavings == null && p.monthlySavings === 0;
 
   const settingsForm = (
         <form className={`space-y-5 min-w-0 ${isDesktop ? "pt-4" : ""}`} onSubmit={(e) => { e.preventDefault(); simulate(); if (!isDesktop) setSettingsOpen(false); }} aria-label={msg("planning.monteCarloClient.hypotheses_de_la_simulation")}>
@@ -184,9 +187,10 @@ export default function MonteCarloClient() {
                 <option value="gross_assets">{msg("planning.monteCarloClient.actifs_hors_dettes")}</option>
                 <option value="custom">{msg("planning.monteCarloClient.montant_libre")}</option>
               </select></F>
-              {p.startBasis !== "custom" && <span className="mt-1 block text-caption text-muted">Montant de départ : <span className="money tabular-nums">{eur0(p.startBasis === "net_worth" ? s.totalWealth : s.grossAssets)}</span></span>}</div>
+              {p.startBasis !== "custom" && <span className="mt-1 block text-caption text-muted">Montant de départ : <span className="money tabular-nums">{eur0(p.startBasis === "net_worth" ? s.totalWealth : s.grossAssets)}</span>{s.liquidBalance == null && " · solde non saisi : liquidités non comptées"}</span>}</div>
             {p.startBasis === "custom" && <div className="col-span-2"><F t="Montant de départ"><input type="number" className={inputClass} value={p.startValue} onChange={(e) => set({ startValue: Number(e.target.value) || 0 })} /></F></div>}
-            <F t="Épargne / mois" tip={msg("planning.monteCarloClient.par_defaut_votre_epargne")}><input type="number" className={inputClass} value={p.monthlySavings} onChange={(e) => set({ monthlySavings: Number(e.target.value) || 0 })} /></F>
+            <F t="Épargne / mois" tip={msg("planning.monteCarloClient.par_defaut_votre_epargne")}><input type="number" className={inputClass} value={savingsUnknown ? "" : p.monthlySavings} placeholder={savingsUnknown ? "à saisir" : undefined} onChange={(e) => { setSavingsTouched(true); set({ monthlySavings: Number(e.target.value) || 0 }); }} /></F>
+            {savingsUnknown && <p className="col-span-2 -mt-2 text-caption text-muted">Aucun mois avec soldes : épargne mensuelle inconnue, simulée sans épargne tant que vous ne la saisissez pas.</p>}
             <F t="Hausse annuelle %"><input type="number" step="0.5" className={inputClass} value={p.savingsGrowthPct} onChange={(e) => set({ savingsGrowthPct: Number(e.target.value) || 0 })} /></F>
             <F t="Horizon (ans)"><input type="number" min="1" max="70" className={inputClass} value={p.years} onChange={(e) => set({ years: Math.max(1, Math.min(70, Number(e.target.value) || 1)) })} /></F>
             <F t="Inflation % / an" tip="Hypothèse partagée avec vos objectifs (Plan › Hypothèses)."><input type="number" step="0.1" className={inputClass} defaultValue={A.inflationPct} key={`inf${A.inflationPct}`} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== A.inflationPct) A.save({ inflationPct: v }); }} /></F>

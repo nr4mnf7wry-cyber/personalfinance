@@ -9,7 +9,7 @@ Principes : calme plutôt que chargé · une question et un indicateur principal
 - Les couleurs sont injectées en variables CSS (`app/layout.tsx`) et exposées à Tailwind (`tailwind.config.ts`) et aux graphiques (`lib/theme.ts`). Aucune couleur en dur ailleurs.
 - **Mode sombre** : jetons préparés et vérifiés (`dark`), appliqués sous `:root[data-theme="dark"]` — **non activé** pour l'instant.
 - **Typographie** : `text-display` (indicateur principal), `text-h1`, `text-h2`, `text-h3`, `text-body`, `text-small`, `text-caption`. Montants en chiffres tabulaires, alignés à droite dans les tableaux.
-- **Formats** (`lib/format.ts`, fr-BE) : `formatEur`, `formatEurSigned`, `formatPct`, `num` (à la place de `toFixed` dans les textes), `axisEuro` (notation compacte : axes de graphiques uniquement).
+- **Formats** (`lib/format.ts`, fr-BE) : `formatEur`, `formatPct`, `num` (à la place de `toFixed` dans les textes), `axisEuro` (notation compacte : axes de graphiques uniquement).
 - Contrastes vérifiés par test (`tests/uiPhase.test.ts`).
 
 ## Composants (`components/ui/`)

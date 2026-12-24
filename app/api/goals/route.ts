@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { goalCreateSchema, goalData } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { foreignIdProblem } from "@/lib/server/ownership";
 
 // GET /api/goals → objectifs avec sous-budgets et versements
 export async function GET() {
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
   const parsed = goalCreateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const { lines, ...d } = parsed.data;
+  const foreign = await foreignIdProblem(auth.userId, { debtId: d.debtId });
+  if (foreign) return NextResponse.json({ error: foreign }, { status: 404 });
   const goal = await prisma.goal.create({
     data: { userId: auth.userId, ...goalData(d) as any, name: d.name, targetAmount: d.targetAmount ?? 0,
       lines: lines?.length ? { create: lines.map((l, i) => ({ name: l.name, budget: l.budget ?? null, order: i })) } : undefined },

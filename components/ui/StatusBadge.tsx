@@ -46,7 +46,7 @@ export default function StatusBadge({ status, date, className }: { status: DataS
   );
 }
 
-/** Correspondance avec les statuts de valorisation de lib/valuation.ts. */
+/** Correspondance avec les statuts de valorisation de lib/finance/valuation.ts. */
 // statuts : ok | stale | missing_price | missing_rate ; sources : market | eodhd (VNI) | manual | statement
 export function statusFromValuation(s: string | null | undefined, source?: string | null, frequency?: string | null): DataStatus {
   if (s === "stale") return "stale";

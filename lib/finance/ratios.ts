@@ -1,9 +1,11 @@
-import { MonthTotals, sum, savingsSummary } from "@/lib/finance/aggregate";
-import { rateOf } from "@/lib/fx/rates";
+import { MonthTotals, savingsSummary } from "@/lib/finance/aggregate";
+import { sum } from "@/lib/num";
 
 export type Entry = { year: number; month: number; group: string; category: string; amount: number };
 export type CategoryFlag = { name: string; group: string; isInvestment: boolean };
 export type InvestmentTx = { date: string; amount: number; currency: string; type: string };
+
+const hasEntries = (t: MonthTotals) => t.revenus !== 0 || t.fixes !== 0 || t.variables !== 0;
 
 const HOUSING_KEYWORDS = ["rent", "loyer", "hypoth", "mortgage", "logement"];
 
@@ -16,9 +18,9 @@ export type Ratios = {
   investmentRate: number | null;    // votre argent investi net (achats − ventes) / revenus — même définition que l'épargne
   housingRatio: number | null;      // loyer / prêt hypothécaire / revenus
   housingApplicable: boolean;       // une catégorie de logement a des dépenses sur la période
-  avgMonthlyIncome: number;         // revenu moyen mensuel, en €
+  avgMonthlyIncome: number | null;  // revenu moyen mensuel, en € (mois avec saisies uniquement ; null sans saisie)
   avgSavings: number | null;        // épargne moyenne, en € (mois avec soldes uniquement)
-  avgCostOfLiving: number;          // coût moyen de la vie (fixes + variables), en €
+  avgCostOfLiving: number | null;   // coût moyen de la vie (fixes + variables), en € (mêmes mois)
 };
 
 export type Benchmark = { good: number; warning: number; direction: "low" | "high" };
@@ -67,7 +69,7 @@ export function computeRatios(
   if (monthTotals.length === 0) {
     return {
       savingsRate: null, fixedToIncome: null, variableToIncome: null, investmentRate: null,
-      housingRatio: null, housingApplicable: false, avgMonthlyIncome: 0, avgSavings: null, avgCostOfLiving: 0,
+      housingRatio: null, housingApplicable: false, avgMonthlyIncome: null, avgSavings: null, avgCostOfLiving: null,
     };
   }
 
@@ -87,7 +89,9 @@ export function computeRatios(
     .filter((e) => housingCategoryNames.has(e.category))
     .reduce((s, e) => s + e.amount, 0);
 
-  const n = monthTotals.length;
+  // Moyennes : mois avec des saisies (revenus ou dépenses) — un mois créé seulement par une transaction
+  // d'investissement (aggregate) n'est pas un mois de budget et ne doit pas diviser les moyennes.
+  const n = monthTotals.filter(hasEntries).length;
 
   const housingApplicable = totalHousing > 0;
   return {
@@ -97,18 +101,19 @@ export function computeRatios(
     investmentRate: totalRevenus > 0 ? (totalInvested / totalRevenus) * 100 : null,
     housingRatio: totalRevenus > 0 && housingApplicable ? (totalHousing / totalRevenus) * 100 : null,
     housingApplicable,
-    avgMonthlyIncome: totalRevenus / n,
+    avgMonthlyIncome: n > 0 ? totalRevenus / n : null,
     avgSavings: savings.avgMonthlySavings,
-    avgCostOfLiving: (totalFixes + totalVariables) / n,
+    avgCostOfLiving: n > 0 ? (totalFixes + totalVariables) / n : null,
   };
 }
 
+// Pourcentages null quand il n'y a aucun revenu sur la période (non calculable, affiché « — »), jamais 0 %.
 export type IncomeAllocation = {
-  fixedPct: number;
-  variablePct: number;
-  investedPct: number;
-  cashSavingsPct: number; // épargne bancaire NON investie (pour ne pas compter deux fois avec investedPct)
-  remainderPct: number;   // écart résiduel (devrait être ~0 si le solde début/fin est bien suivi chaque mois)
+  fixedPct: number | null;
+  variablePct: number | null;
+  investedPct: number | null;
+  cashSavingsPct: number | null; // épargne bancaire NON investie (pour ne pas compter deux fois avec investedPct)
+  remainderPct: number | null; // écart résiduel (devrait être ~0 si le solde début/fin est bien suivi chaque mois)
   fixedAmt: number;
   variableAmt: number;
   investedAmt: number;
@@ -123,8 +128,8 @@ export type IncomeAllocation = {
 // bancaire brute pour ne pas le compter deux fois.
 export function computeIncomeAllocation(
   monthTotals: MonthTotals[],
-  transactions: InvestmentTx[] = [],
-  rates: Record<string, number> = { EUR: 1 }
+  _transactions: InvestmentTx[] = [],
+  _rates: Record<string, number> = { EUR: 1 }
 ): IncomeAllocation {
   const totalRevenus = sum(monthTotals.map((t) => t.revenus));
   const totalFixes = sum(monthTotals.map((t) => t.fixes));
@@ -132,13 +137,15 @@ export function computeIncomeAllocation(
   // Épargne connue seulement (mois avec soldes) ; l'inconnu tombe dans l'« écart non expliqué »
   const totalEpargne = savingsSummary(monthTotals).totalSavings;
   const totalInvested = sum(monthTotals.map((t) => t.netInvested)); // votre argent investi (définition de l'épargne)
-
-  const cashSavings = totalEpargne - totalInvested;
+  // Épargne cash = épargne − investi sur les MÊMES mois (ceux dont les soldes sont connus) ; l'investi des autres
+  // mois reste dans « investi » et l'inconnu dans l'écart non expliqué.
+  const investedKnown = sum(monthTotals.filter((t) => t.epargne != null).map((t) => t.netInvested));
+  const cashSavings = totalEpargne - investedKnown;
   const remainder = totalRevenus - totalFixes - totalVariables - totalInvested - cashSavings;
 
   if (totalRevenus <= 0) {
     return {
-      fixedPct: 0, variablePct: 0, investedPct: 0, cashSavingsPct: 0, remainderPct: 0,
+      fixedPct: null, variablePct: null, investedPct: null, cashSavingsPct: null, remainderPct: null,
       fixedAmt: totalFixes, variableAmt: totalVariables, investedAmt: totalInvested, cashSavingsAmt: cashSavings, remainderAmt: remainder,
       totalRevenus,
     };

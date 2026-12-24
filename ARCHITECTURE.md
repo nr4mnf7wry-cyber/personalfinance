@@ -6,7 +6,7 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 | Couche | Dossier | Règle |
 |---|---|---|
 | Domaine (calculs purs) | `lib/finance/` (épargne, patrimoine, valorisation, rendements, lots, prêts, projections), `lib/tax/` (paramètres, moteur IPP, placements, opportunités, scénarios), `lib/budget/`, `lib/fx/` | Aucune UI, aucun `fetch`. Source unique de chaque calcul. Testé dans `tests/`. |
-| Données client | `lib/api.ts` (`getJson`, `sendJson`, `errorOf`, `useResource`) et hooks `lib/hooks/` (`useWealthSnapshot`, `usePreferences`…) | Les composants n'appellent jamais `fetch` directement. |
+| Données client | `lib/api.ts` (`getJson`, `sendJson`, `errorOf`) et hooks `lib/hooks/` (`useWealthSnapshot`, `usePreferences`…) | Les composants n'appellent jamais `fetch` directement. |
 | Serveur | `app/api/**/route.ts`, `lib/server/` | Authentification par `requireUser()` uniquement ; champs sensibles chiffrés (`lib/server/crypto.ts`). |
 | Kit d'interface | `components/ui/` (PageHeader, Kpi, Amount, Masked, DataTable, Drawer, Dialog, Segmented, InfoTip, Field, StatusBadge…), `components/charts/kit.tsx` | Tout montant passe par `Amount` (formatage + masquage). Texte libre contenant des montants : `Masked`. |
 | Fonctionnalités | `components/{dashboard,budget,wealth,investments,planning,tax,settings}` | Une fonctionnalité ne contient que ses écrans ; elle utilise les couches ci-dessus. |

@@ -4,6 +4,7 @@ import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import { getJson, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { formatDate, num } from "@/lib/format";
 import { msg } from "@/lib/i18n/wealth";
 
@@ -21,7 +22,7 @@ type PrivateInvestment = {
   valuations: Valuation[];
 };
 
-const emptyForm = { name: "", amountInvested: "", currency: "EUR", startDate: new Date().toISOString().slice(0, 10), expectedReturnPct: "", notes: "" };
+const emptyForm = { name: "", amountInvested: "", currency: "EUR", startDate: localToday(), expectedReturnPct: "", notes: "" };
 
 export default function PrivateInvestments() {
   const confirmDialog = useConfirm();
@@ -32,7 +33,7 @@ export default function PrivateInvestments() {
   const [revaluing, setRevaluing] = useState<string | null>(null);
   const [revalForm, setRevalForm] = useState({ estimatedValue: "", note: "" });
   const [closing, setClosing] = useState<string | null>(null);
-  const [closeForm, setCloseForm] = useState({ date: new Date().toISOString().slice(0, 10), amount: "" });
+  const [closeForm, setCloseForm] = useState({ date: localToday(), amount: "" });
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
 
@@ -80,7 +81,7 @@ export default function PrivateInvestments() {
       body: JSON.stringify({ closedAt: new Date(closeForm.date).toISOString(), closedAmount: Number(closeForm.amount) }),
     });
     setClosing(null);
-    setCloseForm({ date: new Date().toISOString().slice(0, 10), amount: "" });
+    setCloseForm({ date: localToday(), amount: "" });
     refetch();
   }
 
@@ -183,11 +184,11 @@ export default function PrivateInvestments() {
                     <td className="px-4 py-2 text-right text-gray-500">{inv.expectedReturnPct != null ? `${inv.expectedReturnPct}%/an` : "—"}</td>
                     <td className="px-4 py-2 text-right text-gray-500">{theoretical != null ? `${num(theoretical, 0)} ${inv.currency}` : "—"}</td>
                     <td className="px-4 py-2 text-right">
-                      <Amount value={currentValue} />
+                      <Amount value={currentValue} currency={inv.currency} />
                       {last && <div className="text-xs text-gray-400">{formatDate(last.date)}</div>}
                     </td>
                     <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
-                      <Amount value={gain} /> ({num(gainPct, 1)} %)
+                      <Amount value={gain} currency={inv.currency} /> ({num(gainPct, 1)} %)
                     </td>
                     <td className="px-4 py-2 text-right relative">
                       <button onClick={() => setMenuOpenId(menuOpenId === inv.id ? null : inv.id)} className="text-gray-400 hover:text-gray-600 w-6" title={msg("wealth.privateInvestments.actions")}>
@@ -202,7 +203,7 @@ export default function PrivateInvestments() {
                             {msg("wealth.privateInvestments.reevaluer")}
                           </button>
                           <button
-                            onClick={() => { setClosing(closing === inv.id ? null : inv.id); setCloseForm({ date: new Date().toISOString().slice(0, 10), amount: String(currentValue) }); setMenuOpenId(null); }}
+                            onClick={() => { setClosing(closing === inv.id ? null : inv.id); setCloseForm({ date: localToday(), amount: String(currentValue) }); setMenuOpenId(null); }}
                             className="w-full text-left px-4 py-2 hover:bg-gray-50"
                           >
                             {msg("wealth.privateInvestments.cloturer_j_ai_ete")}
@@ -301,9 +302,9 @@ export default function PrivateInvestments() {
                       <tr key={inv.id} className="border-b border-gray-50 text-gray-500">
                         <td className="px-4 py-2">{inv.name}</td>
                         <td className="px-4 py-2 text-right">{num(inv.amountInvested, 2)} {inv.currency}</td>
-                        <td className="px-4 py-2 text-right"><Amount value={inv.closedAmount ?? 0} /></td>
+                        <td className="px-4 py-2 text-right"><Amount value={inv.closedAmount ?? 0} currency={inv.currency} /></td>
                         <td className={`px-4 py-2 text-right ${gain >= 0 ? "text-positive" : "text-negative"}`}>
-                          <Amount value={gain} /> ({num(gainPct, 1)} %)
+                          <Amount value={gain} currency={inv.currency} /> ({num(gainPct, 1)} %)
                         </td>
                         <td className="px-4 py-2">{inv.closedAt ? formatDate(inv.closedAt) : "—"}</td>
                         <td className="px-4 py-2 text-right">

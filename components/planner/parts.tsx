@@ -52,7 +52,7 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
   it: Item; color: string; selected: boolean; onSelect: (it: Item, e: React.MouseEvent) => void; onPay?: (it: Item, paid: boolean) => void; onAmount?: (it: Item, v: number) => void;
   onDragStart?: (e: React.PointerEvent, it: Item) => void; showDate?: boolean; trailing?: React.ReactNode;
 }) {
-  const payable = it.kind === "fixed" || it.kind === "planned" || it.kind === "goal";
+  const payable = it.kind === "fixed" || it.kind === "planned";
   const isCat = it.kind === "category";
   return (
     <li className={`planner-row group ${selected ? "is-selected" : ""} ${it.status === "paid" && !isCat ? "is-paid" : ""}`} onClick={(e) => onSelect(it, e)} data-row={it.key}>
@@ -77,13 +77,15 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
 });
 
 /** Saisie rapide dans un jour : montant + catégorie. Entrée enregistre, Tab passe au champ suivant, Échap ferme. */
-export function QuickEntry({ date, future, cats, initialCategory, initialGroup, onSave, onClose }: {
+export function QuickEntry({ date, future, cats, initialCategory, initialGroup, initialAmount, onSave, onClose }: {
   date: string; future: boolean; cats: { name: string; group: string; archived?: boolean }[]; initialCategory?: string; initialGroup?: "revenus" | "fixes" | "variables";
+  /** Dernier montant connu de la catégorie glissée : pré-rempli et sélectionné (taper le remplace, Entrée le valide). */
+  initialAmount?: number | null;
   onSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onClose: () => void;
 }) {
-  const [expr, setExpr] = useState(""); const [cat, setCat] = useState(initialCategory ? `${initialGroup ?? "variables"}|${initialCategory}` : ""); const [err, setErr] = useState<string | null>(null);
+  const [expr, setExpr] = useState(initialAmount != null ? String(initialAmount).replace(".", ",") : ""); const [cat, setCat] = useState(initialCategory ? `${initialGroup ?? "variables"}|${initialCategory}` : ""); const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { setTimeout(() => ref.current?.focus(), 0); }, []);
+  useEffect(() => { setTimeout(() => { ref.current?.focus(); ref.current?.select(); }, 0); }, []);
   const opts = cats.filter((c) => !c.archived && (c.group === "variables" || c.group === "fixes" || c.group === "revenus"));
   const submit = () => {
     const a = parseAmountExpr(expr); if (a == null || a <= 0) { setErr("Montant"); ref.current?.focus(); return; }
@@ -108,7 +110,7 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
       </div>
       {err && <p role="alert" className="text-caption text-negative mt-1">{err === "Montant" ? "Indiquez un montant" : "Choisissez une catégorie"}</p>}
       <div className="flex justify-between items-center mt-2">
-        <span className="text-caption text-muted">Entrée pour enregistrer</span>
+        <span className="text-caption text-muted">{initialAmount != null ? "Dernier montant repris · Entrée pour enregistrer" : "Entrée pour enregistrer"}</span>
         <span className="flex gap-1"><button type="button" className={buttonClass("ghost")} onClick={onClose}>Annuler</button><button type="button" className={buttonClass("primary")} onClick={submit}>{future ? "Prévoir" : "Ajouter"}</button></span>
       </div>
     </div>

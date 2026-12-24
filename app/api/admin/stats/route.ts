@@ -25,7 +25,8 @@ function bucketize(values: number[], edges: number[], labels: string[]) {
 }
 
 // GET /api/admin/stats -> statistiques d'usage agrégées et anonymisées (pas les
-// montants financiers des utilisateurs — juste des indicateurs d'activité)
+// montants financiers des utilisateurs — juste des indicateurs d'activité). Jamais de ligne
+// par utilisateur : comptes, pourcentages et histogrammes seulement.
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!isAdminEmail(session?.user?.email)) {
@@ -39,9 +40,7 @@ export async function GET() {
     prisma.household.count(),
     prisma.user.findMany({
       select: {
-        id: true,
-        name: true,
-        email: true,
+        id: true, // interne au calcul (jamais renvoyé)
         createdAt: true,
         _count: {
           select: {
@@ -69,8 +68,6 @@ export async function GET() {
     const distinctMonths = new Set(u.entries.map((e) => `${e.year}-${e.month}`)).size;
     return {
       id: u.id,
-      name: u.name,
-      email: u.email,
       createdAt: u.createdAt,
       entryCount: u._count.entries,
       transactionCount: u._count.transactions,
@@ -192,6 +189,6 @@ export async function GET() {
     adoption,
     financialStats,
     signupsByMonth,
-    users: userList,
+    // Aucune liste par utilisateur (nom, e-mail, activité individuelle) : agrégats uniquement
   });
 }

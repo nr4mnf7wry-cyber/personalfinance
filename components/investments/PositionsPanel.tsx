@@ -10,6 +10,7 @@ import Segmented from "@/components/ui/Segmented";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/finance/valuation";
@@ -38,6 +39,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
 
   return (
     <div className="space-y-6">
+      {s.priceErrors?._global && <p role="status" className="text-xs text-muted">{s.priceErrors._global}</p>}
       {employerIds.size > 0 && <Segmented label="Origine" value={origin} onChange={setOrigin}
         items={[{ id: "all", label: "Toutes" }, { id: "bought", label: "Achetées" }, { id: "employer", label: "Employeur" }] as const} />}
       <ul className="space-y-3 lg:space-y-0 lg:card lg:divide-y lg:divide-line">
@@ -61,7 +63,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
                   </p>
                 </div>
                 <span className="text-muted lg:text-ink lg:text-right tabular-nums">{i?.type === "pension_insurance" ? "—" : formatNumber(p?.quantity, 4)}<span className="lg:hidden">{msg("investments.positionsPanel.parts")}</span></span>
-                <span className="text-right tabular-nums">{own ? <><Amount value={own.ownPaid} /><span className="block text-caption text-muted">payé par vous</span></> : it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
+                <span className="text-right tabular-nums">{own ? (own.ownPaid == null ? "—" : <><Amount value={own.ownPaid} /><span className="block text-caption text-muted">payé par vous</span></>) : it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
                 <span className="col-span-2 lg:col-span-1 text-xs text-muted">
                   {it.price ? <>{formatNumber(it.price.price, 4)} {it.price.currency} · <span title={SOURCE_LABEL[it.price.source] ?? it.price.source}>{SOURCE_LABEL[it.price.source] ?? it.price.source}</span> </> : null}
                   <StatusBadge status={statusFromValuation(it.status, it.price?.source, i?.priceFrequency)} date={it.price?.date} className="ml-0.5" />
@@ -141,7 +143,7 @@ function L({ t, children }: { t: string; children: React.ReactNode }) {
 function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instrument; history: { date: string; price: number; currency: string; source: string }[]; onSaved: () => void }) {
   const [f, setF] = useState({ ...instrument, ter: instrument.ter ?? ("" as any), isin: instrument.isin ?? "" });
   const [notice, setNotice] = useState<string | null>(null);
-  const [nav, setNav] = useState({ date: new Date().toISOString().slice(0, 10), price: "" });
+  const [nav, setNav] = useState({ date: localToday(), price: "" });
   const isInsurance = f.type === "pension_insurance";
 
   async function save() {
@@ -194,7 +196,7 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
         <h3 className="text-sm font-semibold">{isInsurance ? "Valeur du contrat (relevé)" : "Ajouter une VNI / un prix"}</h3>
         <p className="text-xs text-muted mt-0.5">{isInsurance ? "Une assurance épargne-pension n'a pas de VNI : saisissez la valeur indiquée sur votre relevé." : "Prioritaire sur la source automatique le même jour."}</p>
         <div className="flex flex-wrap items-end gap-2 mt-3">
-          <L t="Date"><input type="date" className={inputClass} value={nav.date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
+          <L t="Date"><input type="date" className={inputClass} value={nav.date} max={localToday()} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
           <L t={isInsurance ? "Valeur totale" : `Prix (${f.currency})`}><input type="number" step="0.0001" min="0" className={`${inputClass} w-32`} value={nav.price} onChange={(e) => setNav({ ...nav, price: e.target.value })} /></L>
           <Button variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
         </div>

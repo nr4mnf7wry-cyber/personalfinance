@@ -4,26 +4,8 @@ import { useEffect, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import LazyChart from "@/components/charts/LazyChart";
 import { PageSkeleton } from "@/components/ui/States";
-import { formatDate } from "@/lib/format";
 import { msg } from "@/lib/i18n/settings";
 import { AXIS_TICK, GOLD, GRID, SLATE, TOOLTIP_STYLE } from "@/lib/theme";
-
-type UserRow = {
-  id: string;
-  name: string | null;
-  email: string;
-  createdAt: string;
-  entryCount: number;
-  transactionCount: number;
-  monthsTracked: number;
-  usesInvestments: boolean;
-  usesDebts: boolean;
-  usesAccounts: boolean;
-  usesGoals: boolean;
-  lastActivity: string | null;
-  activeLast7Days: boolean;
-  activeLast30Days: boolean;
-};
 
 type Stats = {
   totalUsers: number;
@@ -41,7 +23,6 @@ type Stats = {
     netWorthDistribution: { label: string; count: number }[];
   } | null;
   signupsByMonth: { label: string; count: number }[];
-  users: UserRow[];
 };
 
 
@@ -156,51 +137,6 @@ export default function AdminDashboard() {
             <Bar isAnimationActive={false} dataKey="count" fill={GOLD} radius={[4, 4, 0, 0]} />
           </BarChart>
         </LazyChart>
-      </div>
-
-      <div className="card overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <thead>
-            <tr className="border-b border-gray-100 text-left text-gray-500">
-              <th className="px-4 py-2">{msg("settings.adminDashboard.utilisateur")}</th>
-              <th className="px-4 py-2">{msg("settings.adminDashboard.inscrit_le")}</th>
-              <th className="px-4 py-2 text-right">{msg("settings.adminDashboard.lignes_saisies")}</th>
-              <th className="px-4 py-2 text-right">{msg("settings.adminDashboard.mois_suivis")}</th>
-              <th className="px-4 py-2">{msg("settings.adminDashboard.fonctionnalites")}</th>
-              <th className="px-4 py-2">{msg("settings.adminDashboard.derniere_activite")}</th>
-              <th className="px-4 py-2">{msg("settings.adminDashboard.statut")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.users.map((u) => (
-              <tr key={u.id} className="border-b border-gray-50">
-                <td className="px-4 py-2">
-                  <div className="font-medium">{u.name || "—"}</div>
-                  <div className="text-xs text-gray-400">{u.email}</div>
-                </td>
-                <td className="px-4 py-2 text-gray-500">{formatDate(u.createdAt)}</td>
-                <td className="px-4 py-2 text-right">{u.entryCount}</td>
-                <td className="px-4 py-2 text-right">{u.monthsTracked}</td>
-                <td className="px-4 py-2 text-xs text-gray-500">
-                  {[
-                    u.usesInvestments && "Invest.",
-                    u.usesDebts && "Dettes",
-                    u.usesAccounts && "Comptes",
-                    u.usesGoals && "Objectifs",
-                  ].filter(Boolean).join(", ") || "—"}
-                </td>
-                <td className="px-4 py-2 text-gray-500">
-                  {u.lastActivity ? formatDate(u.lastActivity) : "Jamais"}
-                </td>
-                <td className="px-4 py-2">
-                  <span className={`text-xs px-2 py-0.5 rounded ${u.activeLast30Days ? "bg-positive-soft text-positive" : "bg-gray-100 text-gray-500"}`}>
-                    {u.activeLast30Days ? "Actif" : "Inactif"}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );

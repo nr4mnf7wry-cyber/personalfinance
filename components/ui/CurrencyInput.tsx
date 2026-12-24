@@ -20,8 +20,10 @@ export function parseAmount(raw: string): number | null | "invalid" {
 
 const fmt = (v: number) => formatNumber(v, 2, 2);
 
-export default function CurrencyInput({ label, value, onChange, hint, min, max, allowNegative = false, required = false, id: idProp, className }: {
+export default function CurrencyInput({ label, value, onChange, hint, quiet = false, min, max, allowNegative = false, required = false, id: idProp, className }: {
   label: string; value: number | null; onChange: (v: number | null) => void; hint?: string;
+  /** Sans le rappel « Vide = non renseigné » sous le champ (quand la section l'explique une seule fois). */
+  quiet?: boolean;
   min?: number; max?: number; allowNegative?: boolean; required?: boolean; id?: string; className?: string;
 }) {
   const auto = useId(); const id = idProp ?? auto;
@@ -55,7 +57,7 @@ export default function CurrencyInput({ label, value, onChange, hint, min, max, 
         <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-small">€</span>
       </div>
       <p id={`${id}-help`} className={clsx("text-caption mt-1", error ? "text-negative" : "text-muted")}>
-        {error ?? hint ?? (value == null ? "Vide = non renseigné (différent de zéro)." : "")}
+        {error ?? hint ?? (value == null && !quiet ? "Vide = non renseigné (différent de zéro)." : "")}
       </p>
     </div>
   );

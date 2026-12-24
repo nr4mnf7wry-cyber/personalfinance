@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { PieChart, Pie, Cell, Tooltip, Legend,
+import { Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   LineChart, Line,
 } from "recharts";
@@ -18,16 +18,16 @@ import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { MONTH_LABELS, MONTH_SHORT, GROUP_COLORS } from "@/lib/budget/categories";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import {
-  Entry, computeMonthTotals, topExpenses, expensesByCategory, yoyByCategory, spendingBreakdown,
-  movingAverage, ytdCumulative, yearTotals, capToCurrentMonth, Balance, sum,
+  yoyByCategory, spendingBreakdown,
+  movingAverage, ytdCumulative, yearTotals,
 } from "@/lib/finance/aggregate";
-import { computeRatios, computeIncomeAllocation, type Ratios } from "@/lib/finance/ratios";
+import { computeRatios, computeIncomeAllocation } from "@/lib/finance/ratios";
 import { num, formatPct } from "@/lib/format";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/budget";
-import { CURSOR_FILL, TOOLTIP_STYLE , GOLD, VIZ, UNKNOWN, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
+import { CURSOR_FILL, GOLD, VIZ, UNKNOWN, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
 const now = new Date();
 const CURRENT_YEAR = now.getFullYear();
@@ -92,18 +92,15 @@ export default function DashboardAnalyse() {
   const current = !isWholeYear ? monthTotals.find((t) => t.year === selYear && t.month === selMonth) : undefined;
   const prevM = !isWholeYear ? (selMonth === 1 ? 12 : (selMonth as number) - 1) : undefined;
   const prevY = !isWholeYear ? (selMonth === 1 ? selYear - 1 : selYear) : undefined;
-  const previous = !isWholeYear ? monthTotals.find((t) => t.year === prevY && t.month === prevM) : undefined;
 
   const breakdown = useMemo(() => isWholeYear ? [] : spendingBreakdown(entries, categories, selYear, selMonth as number), [entries, categories, selYear, selMonth, isWholeYear]);
 
-  const top5 = useMemo(() => isWholeYear ? [] : topExpenses(entries, selYear, selMonth as number, 5), [entries, selYear, selMonth, isWholeYear]);
   const yoyData = useMemo(() => isWholeYear ? [] : yoyByCategory(entries, selYear, selMonth as number), [entries, selYear, selMonth, isWholeYear]);
   const yoyTop = useMemo(() => yoyData.slice(0, 8).map((r) => ({ ...r, label: displayCategory(r.category) })), [yoyData]);
 
   // Vue annuelle
   const yearMonths = useMemo(() => monthTotals.filter((t) => t.year === selYear).sort((a, b) => a.month - b.month), [monthTotals, selYear]);
   const yearSummary = useMemo(() => yearTotals(monthTotals, selYear), [monthTotals, selYear]);
-  const avgSavingsRateYear = yearSummary.savingsRate ?? 0;
   const savingsRateSeries = useMemo(() => {
     // moyenne mobile calculée sur les mois connus uniquement ; mois sans soldes = trou
     const known = yearMonths.filter((t) => t.savingsRate != null);
@@ -263,7 +260,7 @@ export default function DashboardAnalyse() {
     { label: msg("budget.dashboardAnalyse.investi"), pct: incomeAllocation.investedPct, color: VIZ[7] },
     { label: msg("budget.dashboardAnalyse.epargne_sur_compte"), pct: incomeAllocation.cashSavingsPct, color: VIZ[2] },
     { label: msg("budget.dashboardAnalyse.ecart_non_explique"), pct: incomeAllocation.remainderPct, color: UNKNOWN },
-  ];
+  ].flatMap((x) => (x.pct == null ? [] : [{ ...x, pct: x.pct }])); // null = aucun revenu : la répartition n'est pas affichée
 
   if (loading) return <PageSkeleton />;
   if (error) return <ErrorState message={error} onRetry={refresh} />;

@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { computeMonthTotals } from "@/lib/finance/aggregate";
 import { evaluateInsights, applyStates, InsightContext } from "@/lib/finance/insightsEngine";
 import { encrypt, decrypt, encryptionAvailable } from "@/lib/server/crypto";
 

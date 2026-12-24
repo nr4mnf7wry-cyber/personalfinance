@@ -11,6 +11,7 @@ import InfoTip from "@/components/ui/InfoTip";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { ACQUISITION_TYPES, ACQ_LABEL, ACQ_HELP, EMPLOYER_ACQ, RECEIVED_ACQ, asAcq, type AcquisitionType } from "@/lib/finance/lots";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Instrument } from "@/lib/hooks/useInvestmentData";
@@ -19,7 +20,7 @@ import { useProgressive, MoreRows } from "@/lib/hooks/useProgressive";
 import { msg } from "@/lib/i18n/investments";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday(); // jour à Bruxelles (pas UTC)
 const empty = {
   instrumentId: "", ticker: "", label: "", date: today(), type: "achat" as "achat" | "vente", quantity: "", unitPrice: "", currency: "EUR",
   fees: "", tob: "", otherTaxes: "", reyndersTax: "", cgtWithheld: "",
@@ -205,9 +206,9 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted">{msg("investments.transactionsPanel.fiscalite_de_cet_avantage")}</summary>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                  <F t="Avantage imposable reconnu" tip={msg("investments.transactionsPanel.montant_repris_sur_votre")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
+                  <F t="Avantage imposable reconnu (€)" tip={msg("investments.transactionsPanel.montant_repris_sur_votre")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
                   <F t="Année de revenus"><input inputMode="numeric" className={inputClass} placeholder={f.date.slice(0, 4)} value={f.benefitTaxYear} onChange={(e) => setF({ ...f, benefitTaxYear: e.target.value })} /></F>
-                  <F t="Retenu via la paie" tip={msg("investments.transactionsPanel.precompte_et_cotisations_deja")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
+                  <F t="Retenu via la paie (€)" tip={msg("investments.transactionsPanel.precompte_et_cotisations_deja")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
                   <label className="flex items-center gap-2 text-sm mt-5"><input type="checkbox" checked={f.forfeited} onChange={(e) => setF({ ...f, forfeited: e.target.checked })} />{msg("investments.transactionsPanel.lot_perdu_depart_conditions")}</label>
                 </div>
               </details>

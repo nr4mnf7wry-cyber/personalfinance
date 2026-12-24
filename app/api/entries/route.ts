@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { datedSum } from "@/lib/server/days";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
     });
     return NextResponse.json(entries);
   } catch (err) {
-    console.error("Erreur DB /api/entries GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/entries", err, "Lecture des montants du mois impossible.");
   }
 }
 
@@ -52,23 +52,23 @@ export async function DELETE(req: Request) {
 
 const lineSchema = z.object({
   group: z.enum(["revenus", "fixes", "variables", "epargne"]),
-  category: z.string().min(1),
-  subCategory: z.string().nullable().optional(),
+  category: z.string().min(1).max(200),
+  subCategory: z.string().max(200).nullable().optional(),
   // null = « aucune valeur saisie » : la ligne du mois est supprimée (différent de 0 €)
   amount: z.number().nullable(),
-  tags: z.array(z.string()).optional(),
+  tags: z.array(z.string().max(60)).max(20).optional(),
   // Projet lié (tag « Projet ») : undefined = inchangé, null = détaché
-  projectId: z.string().nullable().optional(),
-  projectLineId: z.string().nullable().optional(),
+  projectId: z.string().max(64).nullable().optional(),
+  projectLineId: z.string().max(64).nullable().optional(),
   // si présent, alimente/complète une transaction d'investissement
   investment: z
     .object({
-      ticker: z.string().min(1),
-      label: z.string().optional(),
+      ticker: z.string().min(1).max(40),
+      label: z.string().max(200).optional(),
       quantity: z.number(),
       unitPrice: z.number(),
-      currency: z.string().optional(),
-      sector: z.string().optional(),
+      currency: z.string().max(10).optional(),
+      sector: z.string().max(200).optional(),
     })
     .optional(),
 });
@@ -76,7 +76,7 @@ const lineSchema = z.object({
 const bodySchema = z.object({
   year: z.number(),
   month: z.number().min(1).max(12),
-  lines: z.array(lineSchema),
+  lines: z.array(lineSchema).max(500),
 });
 
 // POST /api/entries  -> upsert de toutes les lignes d'un mois en une fois

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -50,8 +50,14 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
   const [interest, setInterest] = useState<Interest[]>([]);
   const [form, setForm] = useState({ institution: "", holder: "Moi", grossInterest: "", withholdingTax: "", isRegulated: true });
   const [err, setErr] = useState<string | null>(null);
-  const loadInterest = () => getJson("/api/interest", []).then((x) => { setInterest(x); onChange?.(); }).catch(() => {});
-  useEffect(() => { loadInterest(); }, []);
+  // Lecture en échec : erreur affichée, jamais une liste vide (les intérêts disparaîtraient des chiffres)
+  const [interestError, setInterestError] = useState<string | null>(null);
+  const loadInterest = () => getJson<Interest[]>("/api/interest").then((x) => { setInterest(x); setInterestError(null); onChange?.(); })
+    .catch((e: Error) => setInterestError(`Intérêts indisponibles : ${e.message}`));
+  // Lecture au montage seulement (comme avant) : la ref évite de relancer la lecture quand `onChange` change
+  const loadInterestRef = useRef(loadInterest);
+  loadInterestRef.current = loadInterest;
+  useEffect(() => { loadInterestRef.current(); }, []);
 
   const tx = s.transactions as any[];
   const instOf = (id: string | null | undefined) => s.instruments.find((i: any) => i.id === id);
@@ -120,6 +126,8 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
 
   if (s.loading) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
+  if (s.taxParamsError) return <ErrorState message={s.taxParamsError} onRetry={s.refresh} />;
+  if (interestError) return <ErrorState message={interestError} onRetry={loadInterest} />;
 
   return (
     <div>
@@ -205,7 +213,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           <dl>
             <Row l="Plus-values réalisées" v={<Amount value={cgt.gains} />} />
             <Row l="Moins-values de l'année" v={cgt.losses > 0 ? <>−<Amount value={cgt.losses} /></> : <Amount value={0} />} />
-            <Row l="Résultat net" v={<Amount value={cgt.net} />} strong />
+            <Row l="Résultat net (base : coût moyen pondéré)" v={<Amount value={cgt.net} />} strong />
             {cgt.ok && <><Row l={<>Exonération ({eur(cgt.exemption)})</>} v={<Amount value={Math.min(cgt.exemption, Math.max(cgt.net, 0))} />} /><Row l={`Taxe estimée (${cgt.ratePct} %)`} v={<Amount value={cgt.estimatedTax} />} strong /></>}
             <Row l="Taxe retenue par les intermédiaires" v={<Amount value={cgt.withheld} />} />
           </dl>

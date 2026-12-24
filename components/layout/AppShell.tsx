@@ -31,7 +31,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => { io.disconnect(); mark.remove(); };
   }, []);
   // Transition de page. Au clic : l'onglet visé s'allume tout de suite ; si la nouvelle page n'est pas montée
-  // en 50 ms, la zone de contenu montre un squelette. La transition (View Transitions API) ne dure donc jamais plus
+  // en SKELETON_AFTER (40 ms), la zone de contenu montre un squelette. La transition (View Transitions API) ne dure donc jamais plus
   // que ce délai et n'attend aucune donnée : le contenu arrive ensuite.
   // Pas de requestAnimationFrame ici : le navigateur ne peint aucune image pendant la capture d'une transition,
   // l'attendre bloquait l'écran jusqu'au délai maximal (≈ 4 s, voir le diagnostic de navigation).

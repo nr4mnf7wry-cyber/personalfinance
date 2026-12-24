@@ -1,6 +1,10 @@
 import { Group } from "@/lib/budget/categories";
+import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
-import { rateOf } from "@/lib/fx/rates";
+import { eurAmountOf } from "@/lib/fx/historical";
+import { rateOf, type Rates } from "@/lib/fx/rates";
+import { monthKey } from "@/lib/month";
+import { sum } from "@/lib/num";
 
 export type Entry = {
   year: number;
@@ -31,10 +35,18 @@ export type MonthTotals = {
 };
 
 export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null };
-export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number };
+export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number; fxRateToEur?: number | null };
 
-export function monthKey(year: number, month: number) {
-  return `${year}-${String(month).padStart(2, "0")}`;
+/**
+ * Sortie réelle du compte pour une transaction, en EUR (contrôle mensuel de la saisie) :
+ * achat = montant + frais + taxes ; vente = −(montant − frais − taxes retenues). Taux du jour de
+ * l'opération (fxRateToEur) s'il est connu, sinon taux du jour ; devise sans taux : 0 (exclue, comme rateOf).
+ */
+export function investmentCashFlowEur(t: { type: string; amount: number; currency?: string | null; fxRateToEur?: number | null; fees?: number | null; tob?: number | null; otherTaxes?: number | null; reyndersTax?: number | null; cgtWithheld?: number | null }, rates: Rates): number {
+  const cash = t.type === "vente"
+    ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0))
+    : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0);
+  return eurAmountOf({ amount: cash, currency: t.currency, fxRateToEur: t.fxRateToEur }, rates).value ?? 0;
 }
 
 // Épargne d'un mois = ce qu'il reste en plus sur le compte (solde fin − solde début)
@@ -42,8 +54,8 @@ export function monthKey(year: number, month: number) {
 // dépensé : il change seulement de forme.
 // Le solde de début manquant est repris du solde de fin du mois précédent.
 // Sans soldes, l'épargne est INCONNUE (null) : elle est exclue des moyennes et des
-// taux, et signalée comme telle — l'ancienne estimation par catégories « épargne »
-// n'est plus utilisée, pour qu'une seule définition existe dans toute l'application.
+// taux, et signalée comme telle. L'ancienne estimation par catégories « épargne » n'entre
+// dans aucun total ni taux : elle n'apparaît que comme note « Historique » (savings.monthSavings).
 export function computeMonthTotals(
   entries: Entry[],
   balances: Balance[] = [],
@@ -74,9 +86,10 @@ export function computeMonthTotals(
   // l'employeur (prix payé 0) et les dividendes réinvestis ne passent pas par votre compte.
   const investedByMonth = new Map<string, number>();
   const employerByMonth = new Map<string, { value: number; incomplete: boolean }>();
-  const nowMs = Date.now();
+  const today = localToday();
   for (const tx of transactions) {
-    if (Date.parse(tx.date) > nowMs || tx.lotStatus === "forfeited") continue; // lots non encore acquis ou perdus
+    // lots non encore acquis (jour postérieur à aujourd'hui, Bruxelles) ou perdus
+    if (dayKey(tx.date) > today || tx.lotStatus === "forfeited") continue;
     const d = new Date(tx.date);
     const key = monthKey(d.getFullYear(), d.getMonth() + 1);
     const acq = asAcq(tx.acquisitionType);
@@ -88,7 +101,8 @@ export function computeMonthTotals(
     }
     if (tx.type !== "vente" && acq === "dividend_reinvest") continue;
     const signed = tx.type === "vente" ? -tx.amount : tx.amount;
-    investedByMonth.set(key, (investedByMonth.get(key) ?? 0) + signed * rateOf(rates, tx.currency));
+    // taux du jour de l'opération s'il a été enregistré : l'épargne d'un mois passé ne bouge plus avec le change
+    investedByMonth.set(key, (investedByMonth.get(key) ?? 0) + (eurAmountOf({ amount: signed, currency: tx.currency, fxRateToEur: tx.fxRateToEur }, rates).value ?? 0));
   }
   // S'assurer qu'un mois avec seulement des transactions (mais aucune ligne de saisie)
   // existe bien dans le résultat, sinon son épargne investie serait invisible
@@ -179,10 +193,6 @@ export function yearTotals(monthTotals: MonthTotals[], year: number) {
   };
 }
 
-export function sum(arr: number[]) {
-  return arr.reduce((a, b) => a + b, 0);
-}
-
 // Exclut tout mois futur (au-delà du mois calendaire réel) — utilisé par toutes
 // les pages dashboard pour ne jamais afficher de données "prédites" comme réelles
 export function capToCurrentMonth(entries: Entry[]): Entry[] {
@@ -205,7 +215,8 @@ export function yoyByCategory(entries: Entry[], year: number, month: number) {
     .map((category) => {
       const cur = total(current, category);
       const prev = total(previous, category);
-      const deltaPct = prev !== 0 ? ((cur - prev) / prev) * 100 : cur !== 0 ? 100 : 0;
+      // pas de base l'an passé : variation non définie (null = « nouveau »), jamais +100 %
+      const deltaPct: number | null = prev !== 0 ? ((cur - prev) / prev) * 100 : null;
       return { category, current: cur, previous: prev, deltaPct };
     })
     .filter((r) => r.current !== 0 || r.previous !== 0)

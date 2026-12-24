@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { localToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
 
 async function own(userId: string, id: string) { const p = await prisma.plannedItem.findUnique({ where: { id } }); return p && p.userId === userId ? p : null; }
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localToday(); // jour à Bruxelles (pas UTC)
 
 // POST → payée : crée la dépense réelle (DayEntry) à sa date (ou aujourd'hui si elle n'en a pas) et la relie
 export async function POST(_req: Request, { params }: { params: { id: string } }) {

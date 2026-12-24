@@ -36,10 +36,11 @@ describe("épargne du mois et effet marché", () => {
     // stock début 5000 + 1000 + 1000 = 7000 ; fin 6000 + 13×110 + 4×60 + 50×21 = 8720 ; 1304 + 196 + 220 = 1720
     expect(s.stockStart).toBe(7000); expect(s.stockEnd).toBe(8720); expect(s.gap).toBe(0); expect(s.reasons).toEqual([]);
   });
-  it("sans soldes : ancienne méthode, marquée « historique », sans rapprochement", () => {
+  it("sans soldes : épargne inconnue, ancienne méthode en note « historique », sans rapprochement", () => {
     const t = computeMonthTotals([...entries, { year: 2026, month: 10, group: "epargne" as any, category: "Épargne", amount: 400 }], [], [], R).find((x) => x.month === 10)!;
     const s = monthSavings(t, legacySavings([{ year: 2026, month: 10, group: "epargne", amount: 400 }], 2026, 10), null, null, { tx: [], instruments: inst, histories, rates: R }, 2026, 10);
-    expect(s.method).toBe("historique"); expect(s.savings).toBe(400); expect(s.gap).toBeNull(); expect(s.reasons).toContain("Solde de fin de mois non confirmé");
+    // audit L7 : une seule définition — sans soldes l'épargne est inconnue ; l'ancienne méthode n'est qu'une note
+    expect(s.method).toBe("historique"); expect(s.savings).toBeNull(); expect(s.legacy).toBe(400); expect(s.gap).toBeNull(); expect(s.reasons).toContain("Solde de fin de mois non confirmé");
   });
   it("solde attendu = précédent + revenus − dépenses − investi net", () => {
     expect(expectedEndBalance(5000, totals)).toBe(5000 + 3000 - 800 - 304);

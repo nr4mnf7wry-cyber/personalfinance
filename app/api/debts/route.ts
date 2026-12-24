@@ -3,6 +3,8 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { logRouteError } from "@/lib/server/logError";
+import { readFailed } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -15,20 +17,19 @@ export async function GET() {
     });
     return NextResponse.json(debts);
   } catch (err) {
-    console.error("Erreur DB /api/debts GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/debts", err, "Lecture des dettes impossible.");
   }
 }
 
 const schema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(200),
   type: z.enum(["car", "house", "personal", "real_estate_investment", "other"]),
-  startDate: z.string(),
+  startDate: z.string().max(40),
   amount: z.number(),
   interestRatePct: z.number(),
   durationMonths: z.number().int().positive(),
   monthlyPayment: z.number(),
-  notes: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 // POST /api/debts -> crée la dette + une catégorie "fixes" liée (active jusqu'à la
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de dépense fixe porte déjà ce nom" }, { status: 409 });
     }
-    console.error("Erreur DB /api/debts POST:", err);
+    logRouteError("/api/debts POST", err);
     return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }
 }

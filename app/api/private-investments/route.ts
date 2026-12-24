@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/private-investments -> liste avec leur historique de valorisation
 export async function GET() {
@@ -15,18 +16,17 @@ export async function GET() {
     });
     return NextResponse.json(investments);
   } catch (err) {
-    console.error("Erreur DB /api/private-investments GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/private-investments", err, "Lecture des placements non cotés impossible.");
   }
 }
 
 const schema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(200),
   amountInvested: z.number(),
-  currency: z.string().optional(),
-  startDate: z.string(),
+  currency: z.string().max(10).optional(),
+  startDate: z.string().max(40),
   expectedReturnPct: z.number().nullable().optional(),
-  notes: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 // POST /api/private-investments -> créer un investissement non coté

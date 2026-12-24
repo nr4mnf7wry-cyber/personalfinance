@@ -3,13 +3,15 @@ import { usePathname } from "next/navigation";
 import { formatDate } from "@/lib/format";
 import { useRateIssues } from "@/lib/hooks/useRates";
 
-// Note discrète quand un taux de change n'a pas pu être obtenu en direct — seulement sur les pages qui
-// affichent des montants en devises (patrimoine, investissements, vue d'ensemble, objectifs, projection, fiscalité).
-const WITH_FX = [/^\/dashboard/, /^\/patrimoine(?!\/dettes)/, /^\/plan\/objectifs/, /^\/plan\/projection/];
+// Note discrète quand un taux de change n'a pas pu être obtenu en direct — sur toutes les pages dont les montants
+// passent par rateOf (directement ou via useWealthSnapshot) : vue d'ensemble, saisie (solde attendu, investi du mois),
+// patrimoine, investissements, fiscalité, plan (flux, analyse, objectifs, projection), profil fiscal.
+const WITH_FX = [/^\/dashboard/, /^\/input(?!\/historique)/, /^\/patrimoine(?!\/dettes)/, /^\/plan/, /^\/parametres\/profil-fiscal/];
+export const needsFxNotice = (path: string) => WITH_FX.some((r) => r.test(path));
 export default function RatesNotice() {
   const issues = useRateIssues();
   const path = usePathname() ?? "";
-  if (issues.length === 0 || !WITH_FX.some((r) => r.test(path))) return null;
+  if (issues.length === 0 || !needsFxNotice(path)) return null;
   const cached = issues.filter((i) => i.status === "cached");
   const missing = issues.filter((i) => i.status === "missing");
   const fmt = (d: string | null) => (d ? formatDate(d) : "date inconnue");

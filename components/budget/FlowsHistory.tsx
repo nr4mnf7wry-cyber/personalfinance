@@ -10,13 +10,13 @@ import { ComposedChart, Bar, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend,
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
-import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
+import { MONTH_SHORT } from "@/lib/budget/categories";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import { MonthTotals, yearTotals } from "@/lib/finance/aggregate";
 import { fillMonthGaps } from "@/lib/finance/series";
 import { num } from "@/lib/format";
 import { msg } from "@/lib/i18n/budget";
-import { GOLD, INK, SLATE, VIZ, axisEuro, GRID, AXIS_TICK, AXIS_LINE, AXIS_TEXT, CURSOR_FILL } from "@/lib/theme";
+import { GOLD, SLATE, VIZ, axisEuro, GRID, AXIS_TICK, AXIS_LINE, AXIS_TEXT, CURSOR_FILL } from "@/lib/theme";
 
 const RANGES = [{ id: 12, label: msg("budget.flowsHistory.12_mois") }, { id: 24, label: msg("budget.flowsHistory.24_mois") }, { id: 0, label: msg("budget.flowsHistory.tout") }] as const;
 const median = (xs: number[]) => { const v = [...xs].sort((x, y) => x - y); const m = Math.floor(v.length / 2); return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : 0; };

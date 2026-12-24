@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { readFailed } from "@/lib/server/readError";
 
 // GET /api/balances?year=2025            -> tous les soldes de l'année
 // GET /api/balances?year=2025&month=6    -> le solde de ce mois précis
@@ -23,8 +24,7 @@ export async function GET(req: Request) {
     });
     return NextResponse.json(balances);
   } catch (err) {
-    console.error("Erreur DB /api/balances GET:", err);
-    return NextResponse.json([]);
+    return readFailed("/api/balances", err, "Lecture des soldes impossible.");
   }
 }
 

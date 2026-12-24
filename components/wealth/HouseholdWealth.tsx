@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Amount from "@/components/ui/Amount";
 import { getJson } from "@/lib/api";
-import { holdings, investedCapital, privateValue, debtRemaining, liquidBalanceAt, netWorth } from "@/lib/finance/metrics";
-import { currenciesOf, Rates } from "@/lib/fx/rates";
+import { memberWealth as computeMemberWealth } from "@/lib/finance/wealth";
+import { formatDate } from "@/lib/format";
+import { currenciesOf } from "@/lib/fx/rates";
 import { useRates } from "@/lib/hooks/useRates";
 import { msg } from "@/lib/i18n/wealth";
 
@@ -17,17 +18,7 @@ const MODULE_LABELS: Record<string, string> = {
   goals: "objectifs",
 };
 
-// Même méthode que pour l'utilisateur (lib/metrics), au prix d'achat : les cours en
-// direct ne sont pas récupérés pour les autres membres.
-function computeMemberWealth(data: any, rates: Rates) {
-  const liquid = data.balances ? liquidBalanceAt(data.balances, new Date())?.amount ?? 0 : 0;
-  const listed = data.transactions ? investedCapital(holdings(data.transactions), rates).total : 0;
-  const unlisted = data.privateInvestments ? privateValue(data.privateInvestments, rates) : 0;
-  const debts = data.debts ? debtRemaining(data.debts) : 0;
-  return { liquid, invested: listed + unlisted, debtRemaining: debts, wealth: netWorth({ liquid, listed, unlisted, debts }) };
-}
-
-export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
+export default function HouseholdWealth({ myWealth, asOf, refDate }: { myWealth: number; asOf: Date | null; refDate: Date }) {
   const [members, setMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,7 +29,7 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
 
   const currencies = useMemo(() => currenciesOf(...members.flatMap((m) => [m.data?.transactions ?? [], m.data?.privateInvestments ?? []])), [members]);
   const { rates } = useRates(currencies);
-  const memberWealths = useMemo(() => members.map((m) => ({ ...m, wealth: computeMemberWealth(m.data, rates) })), [members, rates]);
+  const memberWealths = useMemo(() => members.map((m) => ({ ...m, wealth: computeMemberWealth(m.data, rates, refDate) })), [members, rates, refDate]);
   const householdTotal = myWealth + memberWealths.reduce((s, m) => s + m.wealth.wealth, 0);
 
   if (loading || members.length === 0) return null;
@@ -61,11 +52,15 @@ export default function HouseholdWealth({ myWealth }: { myWealth: number }) {
         <div className="card p-5">
           <p className="text-sm text-gray-500">{msg("wealth.householdWealth.vous")}</p>
           <p className="text-xl font-semibold"><Amount value={myWealth} /></p>
+          <p className="text-xs text-gray-400 mt-1">au prix d'acquisition{asOf ? ` · au ${formatDate(asOf)}` : " · solde non saisi"}</p>
         </div>
         {memberWealths.map((m) => (
           <div key={m.id} className="card p-5">
             <p className="text-sm text-gray-500">{m.name}</p>
             <p className="text-xl font-semibold"><Amount value={m.wealth.wealth} /></p>
+            <p className="text-xs text-gray-400 mt-1">
+              au prix d'acquisition{m.wealth.asOf ? ` · au ${formatDate(m.wealth.asOf)}` : m.data?.balances ? " · solde non saisi" : ""}{m.wealth.excluded.length ? ` · taux de change indisponible : ${m.wealth.excluded.join(", ")}` : ""}
+            </p>
             <p className="text-xs text-gray-400 mt-1">
               partage : {m.sharedModules.map((mod: string) => MODULE_LABELS[mod] ?? mod).join(", ")}
             </p>

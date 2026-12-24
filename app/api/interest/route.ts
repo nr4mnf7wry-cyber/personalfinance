@@ -2,11 +2,34 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { encryptionAvailable, openInterest, sealInterest, sortInterest, type InterestView } from "@/lib/server/interestStore";
+import { logRouteError } from "@/lib/server/logError";
+import { readFailed } from "@/lib/server/readError";
+import { NO_KEY } from "@/lib/server/taxAuth";
+
+// Champs ajoutés par la migration 20261225000000_interest_encrypted (dataEnc, colonnes en clair
+// rendues facultatives) : absents du client Prisma tant qu'il n'est pas régénéré.
+const table = () => prisma.interestIncome as any;
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
-  const list = await prisma.interestIncome.findMany({ where: { userId: auth.userId }, orderBy: [{ incomeYear: "desc" }, { institution: "asc" }] }).catch(() => []);
-  return NextResponse.json(list);
+  let rows: any[];
+  try { rows = await table().findMany({ where: { userId: auth.userId } }); }
+  catch (err) { return readFailed("/api/interest", err, "Lecture des intérêts impossible."); }
+  const out: InterestView[] = [];
+  const canSeal = encryptionAvailable();
+  for (const r of rows) {
+    const v = openInterest(r);
+    // Ligne chiffrée illisible (clé absente ou changée) : erreur explicite, jamais une liste incomplète présentée comme complète
+    if (!v) return NextResponse.json({ error: "Intérêts chiffrés illisibles : clé de chiffrement indisponible." }, { status: 500 });
+    out.push(v);
+    // Migration paresseuse : chiffrer puis vider les colonnes en clair (une seule fois par ligne)
+    if (!r.dataEnc && canSeal) {
+      await table().updateMany({ where: { id: r.id, userId: auth.userId, dataEnc: null }, data: sealInterest(auth.userId, r.incomeYear, v) })
+        .catch((err: unknown) => logRouteError("/api/interest chiffrement", err));
+    }
+  }
+  return NextResponse.json(out.sort(sortInterest));
 }
 
 const schema = z.object({
@@ -19,10 +42,14 @@ const schema = z.object({
   withholdingTax: z.number().min(0).default(0),
 });
 
+// Données fiscales : jamais enregistrées en clair (refus sans clé, comme le profil fiscal)
 export async function POST(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  if (!encryptionAvailable()) return NO_KEY();
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-  const created = await prisma.interestIncome.create({ data: { ...parsed.data, userId: auth.userId } });
-  return NextResponse.json(created, { status: 201 });
+  const { incomeYear, isRegulated, ...plain } = parsed.data;
+  const p = { ...plain, accountLabel: plain.accountLabel ?? null };
+  const created = await table().create({ data: { userId: auth.userId, incomeYear, isRegulated, ...sealInterest(auth.userId, incomeYear, p) } });
+  return NextResponse.json({ id: created.id, incomeYear, isRegulated, createdAt: created.createdAt, ...p }, { status: 201 });
 }

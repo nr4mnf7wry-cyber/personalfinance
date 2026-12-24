@@ -1,7 +1,7 @@
 // Flux du mois et moteur d'objectifs — montants calculés à la main dans les commentaires.
 import { describe, test, expect } from "vitest";
 import type { Entry } from "@/lib/finance/aggregate";
-import { computeMonthFlow, averageCapacity, softLimitStatus, suggestedProjects, plannedAllocations } from "@/lib/flux/flow";
+import { computeMonthFlow, softLimitStatus, suggestedProjects, plannedAllocations } from "@/lib/flux/flow";
 import { planGoal, allocate, requiredMonthly, monthsToReach, valueAfter, projectTracking, calculatedTarget, accelerate } from "@/lib/goals/plan";
 
 const e = (year: number, month: number, group: Entry["group"], category: string, amount: number): Entry => ({ year, month, group, category, amount });
@@ -32,10 +32,6 @@ describe("flux du mois", () => {
   test("objectifs financés par les investissements : pas comptés deux fois", () => {
     const a = plannedAllocations([{ id: "a", name: "Retraite", monthlyPlanned: 300, fundingSource: "investissements", status: "funding" }, { id: "b", name: "Voyage", monthlyPlanned: 100, fundingSource: null, status: "funding" }, { id: "c", name: "Clos", monthlyPlanned: 50, fundingSource: null, status: "closed" }]);
     expect(a.map((x) => x.goalId)).toEqual(["b"]);
-  });
-  test("capacité moyenne (3 000 − 1 000 − 400 − 300 = 1 300) et historique insuffisant", () => {
-    expect(averageCapacity(hist, 2026, 12)).toEqual({ value: 1300, months: 6 });
-    expect(averageCapacity(hist.filter((x) => x.month >= 10), 2026, 12).value).toBeNull();
   });
   test("limites indicatives : seulement si activées", () => {
     const s = softLimitStatus(hist, [{ name: "Courses", group: "variables", softLimit: 450, softLimitOn: true }, { name: "Loisirs", group: "variables", softLimit: 100, softLimitOn: false }], 2026, 11);

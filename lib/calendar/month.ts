@@ -9,6 +9,7 @@
 //  Rythme              = variables ÷ (budget variable × part du mois écoulée) : ≤ 1 neutre, ≤ 1,2 ambre, au-delà rouge
 // Valeur inconnue → null, jamais 0 par défaut.
 import { daysIn, occurrencesIn, type FixedCost, type Occurrence } from "@/lib/calendar/fixedCosts";
+import { r2 } from "@/lib/num";
 
 export type DayEntry = { id: string; date: string; group: "revenus" | "fixes" | "variables"; category: string; subCategory?: string; amount: number; note?: string | null;
   projectId?: string | null; accountId?: string | null; fixedCostId?: string | null; pending?: boolean };
@@ -29,7 +30,6 @@ export type CalendarMonth = {
   occurrences: (Occurrence & { paid: boolean; entryId: string | null })[];
 };
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function computeCalendarMonth(input: { year: number; month: number; dayEntries: DayEntry[]; monthLines: MonthLine[]; fixedCosts: FixedCost[]; flow: FlowRow;

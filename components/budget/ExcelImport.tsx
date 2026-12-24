@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
 import { fieldBase } from "@/components/ui/Field";
-import { sendJson } from "@/lib/api";
+import { useToast } from "@/components/ui/Toast";
+import { errorOf, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group } from "@/lib/budget/categories";
+import { categoryCreateOutcome } from "@/lib/budget/monthInput";
 import { msg } from "@/lib/i18n/budget";
 
 type ParsedLine = { year: number; month: number; group: Group; category: string; amount: number };
@@ -22,6 +24,7 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -48,8 +51,15 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
     setProgress(0);
 
     // 1. Crée les catégories avec le groupe (éventuellement corrigé par l'utilisateur)
+    // Seul un 409 veut dire « existe déjà » ; toute autre erreur arrête l'import (sinon des mois iraient dans une catégorie jamais créée)
     for (const cat of result.categories) {
-      await sendJson("/api/categories", "POST", { group: groupOverrides[cat.name] ?? cat.group, name: cat.name }).catch(() => {}); // ignore si elle existe déjà (409)
+      const r = await sendJson("/api/categories", "POST", { group: groupOverrides[cat.name] ?? cat.group, name: cat.name }).catch(() => null);
+      if (categoryCreateOutcome(r) === "error") {
+        setError(`Catégorie « ${cat.name} » non créée : ${await errorOf(r, "erreur réseau ou serveur")}. Import interrompu, aucun mois envoyé.`);
+        toast("Import interrompu : une catégorie n'a pas pu être créée.", "error");
+        setConfirming(false);
+        return;
+      }
     }
 
     // 2. Envoie chaque mois avec le groupe corrigé appliqué à chaque ligne
@@ -61,7 +71,13 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
         subCategory: null,
         amount: l.amount,
       }));
-      await sendJson("/api/entries", "POST", { year: m.year, month: m.month, lines });
+      const r = await sendJson("/api/entries", "POST", { year: m.year, month: m.month, lines }).catch(() => null);
+      if (!r?.ok) {
+        setError(`Import interrompu au mois ${m.month}/${m.year} : ${await errorOf(r, "erreur réseau ou serveur")}. Les ${i} mois précédents sont importés.`);
+        toast("Import interrompu.", "error");
+        setConfirming(false); onImported();
+        return;
+      }
       setProgress(i + 1);
     }
 

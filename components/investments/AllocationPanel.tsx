@@ -27,7 +27,8 @@ const colorOf = (bucket: string, i: number) => bucket === "Non renseigné" ? UNK
 /** Indicateur de concentration : part des actions de l'employeur (seuil = règle de signal « Concentration sur l'employeur »). */
 export function EmployerConcentration({ s, valuedTotal, prefs }: { s: any; valuedTotal: number | null; prefs: Preferences }) {
   const t = ruleConfig("employer_concentration", prefs.insightRules as any).threshold ?? 10;
-  const ofWealth = concentrationPct(s.employer.vestedValue, s.totalWealth);
+  // ÷ patrimoine net en valeur de marché, hors lots non acquis, à la même date (indépendant de la base choisie)
+  const ofWealth = s.employerShareOfNetWorth ?? null;
   const ofPortfolio = concentrationPct(s.employer.vestedValue, valuedTotal);
   const over = ofWealth != null && ofWealth > t;
   return (
@@ -96,7 +97,7 @@ export default function AllocationPanel({ snapshot: s, items, prefs, update }: {
       <section aria-labelledby="h-target">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 id="h-target" className="text-base font-semibold">{msg("investments.allocationPanel.allocation_cible_par_classe")}</h2>
-          <Button variant="ghost" onClick={() => { setDraft(Object.fromEntries(Object.entries(CLASS_LABEL).map(([k, l]) => [l, String(targets[l] ?? "")]))); setEditTargets((x) => !x); }}>{editTargets ? "Annuler" : "Définir la cible"}</Button>
+          <Button variant="ghost" onClick={() => { setDraft(Object.fromEntries(Object.entries(CLASS_LABEL).map(([, l]) => [l, String(targets[l] ?? "")]))); setEditTargets((x) => !x); }}>{editTargets ? "Annuler" : "Définir la cible"}</Button>
         </div>
         {editTargets ? (
           <div className="card p-5">

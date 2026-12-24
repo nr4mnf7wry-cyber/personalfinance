@@ -5,6 +5,8 @@
 //  Remboursement     : capital déjà remboursé de la dette liée = montant emprunté − solde restant
 // Mode « manuel » : le montant que vous avez saisi. Source indisponible → null + raison.
 import { calculatedTarget, type GoalInput, type GoalType } from "@/lib/goals/plan";
+import type { AllocGoal, GoalSource } from "@/lib/goals/sources";
+import { r2 } from "@/lib/num";
 
 export type GoalRow = {
   id: string; name: string; type: GoalType; targetMode: string; targetAmount: number; targetDate: string | null; reserveMonths: number | null; period: string | null;
@@ -16,8 +18,6 @@ export type GoalRow = {
 };
 export type Sources = { liquid: number | null; investments: number | null; pension: number | null; avgFixed: number | null;
   debts: { id: string; amount: number; remaining: number | null; label: string }[] };
-
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export function resolveGoal(g: GoalRow, s: Sources): { input: GoalInput; currentSource: string; targetSource: string; reasons: string[] } {
   const reasons: string[] = [];
@@ -43,6 +43,13 @@ export function resolveGoal(g: GoalRow, s: Sources): { input: GoalInput; current
   return { input: { id: g.id, name: g.name, type: g.type, priority: g.priority, target, current, targetDate: g.targetDate ? new Date(g.targetDate) : null,
     monthlyPlanned: g.monthlyPlanned, expectedReturnPct: g.type === "wealth" ? g.expectedReturnPct : null,
     contributions: g.type === "project" ? g.contributions : undefined }, currentSource, targetSource, reasons };
+}
+
+/** Objectif tel que la répartition des sources le lit : cible RÉSOLUE (fixe ou calculée, ex. réserve =
+ *  N mois de charges fixes), jamais null par simple mode « calculé » (sinon besoin infini en cascade). */
+export function allocGoalOf(g: GoalRow & { sources?: unknown }, s: Sources): AllocGoal {
+  return { id: g.id, name: g.name, priority: g.priority, target: resolveGoal(g, s).input.target, createdAt: g.createdAt,
+    sources: (Array.isArray(g.sources) ? g.sources : []) as GoalSource[], contributions: g.contributions };
 }
 
 /** Dépenses d'un projet : lignes de saisie taguées « Projet », plus celles de la catégorie liée (sans autre projet). */

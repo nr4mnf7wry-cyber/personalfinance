@@ -1,6 +1,5 @@
 // Mesure de durée des moteurs (D1). Exécution : npx vitest run tests/bench
 import { test } from "vitest";
-import { runMonteCarlo } from "@/lib/finance/montecarlo";
 import { computeTax, emptyAppData } from "@/lib/tax/engine";
 import { findOpportunities } from "@/lib/tax/opportunities";
 import { emptyProfile } from "@/lib/tax/profile";

@@ -13,6 +13,17 @@ export type InstrumentRef = { ticker: string | null; isin: string | null; curren
 
 const day = (unixSeconds: number) => new Date(unixSeconds * 1000).toISOString().slice(0, 10);
 
+// Sous-unités renvoyées par Yahoo (casse significative : « GBp » = pence, « GBP » = livres).
+// Le cours est ramené dans la devise principale avant tout enregistrement (sinon ×100).
+const SUBUNITS: Record<string, { currency: string; factor: number }> = {
+  GBp: { currency: "GBP", factor: 100 }, GBX: { currency: "GBP", factor: 100 },
+  ZAc: { currency: "ZAR", factor: 100 }, ILA: { currency: "ILS", factor: 100 },
+};
+/** Devise de cotation Yahoo → devise principale et diviseur (vérifié AVANT la mise en majuscules). */
+function quoteUnit(raw: string): { currency: string; factor: number } {
+  return SUBUNITS[raw] ?? { currency: raw.toUpperCase(), factor: 1 };
+}
+
 async function yahooChart(ticker: string, fromDate?: Date): Promise<ProviderResult> {
   const now = Math.floor(Date.now() / 1000);
   const p1 = fromDate ? Math.floor(fromDate.getTime() / 1000) - 10 * 86400 : now - 10 * 86400;
@@ -23,12 +34,12 @@ async function yahooChart(ticker: string, fromDate?: Date): Promise<ProviderResu
   const r = data?.chart?.result?.[0];
   const ts: number[] = r?.timestamp ?? [];
   const closes: (number | null)[] = r?.indicators?.quote?.[0]?.close ?? [];
-  const currency: string = (r?.meta?.currency ?? "").toUpperCase();
+  const { currency, factor } = quoteUnit(String(r?.meta?.currency ?? ""));
   if (!currency) return { ok: false, reason: "Devise de cotation inconnue." };
   const points: ProviderPoint[] = [];
-  ts.forEach((t, i) => { if (closes[i] != null && closes[i]! > 0) points.push({ date: day(t), price: closes[i]!, currency }); });
+  ts.forEach((t, i) => { if (closes[i] != null && closes[i]! > 0) points.push({ date: day(t), price: closes[i]! / factor, currency }); });
   const live = r?.meta?.regularMarketPrice;
-  if (live && r?.meta?.regularMarketTime) points.push({ date: day(r.meta.regularMarketTime), price: live, currency });
+  if (live && r?.meta?.regularMarketTime) points.push({ date: day(r.meta.regularMarketTime), price: live / factor, currency });
   // une valeur par jour (la dernière)
   const byDay = new Map(points.map((p) => [p.date, p]));
   return byDay.size ? { ok: true, points: Array.from(byDay.values()) } : { ok: false, reason: "Aucun cours renvoyé par la source." };
@@ -37,7 +48,8 @@ async function yahooChart(ticker: string, fromDate?: Date): Promise<ProviderResu
 async function finnhubQuote(ticker: string, currency: string): Promise<ProviderResult | null> {
   const key = process.env.FINNHUB_API_KEY;
   if (!key) return null;
-  const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${key}`, { cache: "no-store" }).catch(() => null);
+  // Clé en en-tête (jamais dans l'URL, qui finit dans les journaux des proxys). EODHD, lui, n'accepte que le paramètre d'URL.
+  const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}`, { cache: "no-store", headers: { "X-Finnhub-Token": key } }).catch(() => null);
   const d = res && res.ok ? await res.json().catch(() => null) : null;
   if (!d || !d.c || !d.t) return null;
   // Finnhub ne renvoie pas la devise : uniquement fiable pour les titres cotés dans la devise de l'instrument
@@ -51,7 +63,10 @@ async function eodhdFund(isin: string): Promise<ProviderResult> {
   const list = res && res.ok ? await res.json().catch(() => null) : null;
   const hit = Array.isArray(list) ? (list.find((x: any) => x.isPrimary) ?? list[0]) : null;
   if (!hit || !hit.previousClose || !hit.previousCloseDate) return { ok: false, reason: `Aucune VNI trouvée pour l'ISIN ${isin}.` };
-  return { ok: true, points: [{ date: String(hit.previousCloseDate).slice(0, 10), price: Number(hit.previousClose), currency: String(hit.Currency ?? "").toUpperCase() || "EUR" }] };
+  // devise absente : échec explicite (une VNI en USD comptée 1:1 en EUR serait fausse et « ok »)
+  const currency = String(hit.Currency ?? "").trim().toUpperCase();
+  if (!currency) return { ok: false, reason: "Devise de la VNI inconnue." };
+  return { ok: true, points: [{ date: String(hit.previousCloseDate).slice(0, 10), price: Number(hit.previousClose), currency }] };
 }
 
 export function eodhdAllowedFor(email: string | null | undefined) {

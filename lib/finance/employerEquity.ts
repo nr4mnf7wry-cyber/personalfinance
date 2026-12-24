@@ -87,15 +87,27 @@ export function capitalSplit(positions: { own?: number; employer?: number; reinv
 //  XIRR propre     = flux : − argent propre payé (tous les lots, même vendus), + produits nets des ventes, + valeur actuelle
 //  La fiscalité de l'avantage reçu reste dans Fiscalité : elle ne change pas ce calcul.
 
-export type OwnReturn = { value: number | null; ownPaid: number; gain: number | null; pct: number | null; received: boolean };
+export type OwnReturn = { value: number | null; ownPaid: number | null; gain: number | null; pct: number | null; received: boolean };
 
+/** Prix ou taux de change manquant → valeur, argent propre et gain null (jamais « Reçu gratuitement » par défaut). */
 export function ownMoneyReturn(lots: Lot[], priceEur: number | null, rates: Rates): OwnReturn {
   const held = lots.filter((l) => l.status === "locked" || l.status === "available");
   const qty = held.reduce((s, l) => s + l.remaining, 0);
+  if (held.some((l) => rateOf(rates, l.currency) === 0)) return { value: null, ownPaid: null, gain: null, pct: null, received: false };
   const value = priceEur == null ? null : qty * priceEur;
   const ownPaid = held.reduce((s, l) => s + (l.quantity > 0 ? l.own * (l.remaining / l.quantity) : 0) * rateOf(rates, l.currency), 0);
   const gain = value == null ? null : value - ownPaid;
   return { value, ownPaid, gain, pct: gain != null && ownPaid > 0 ? gain / ownPaid : null, received: ownPaid === 0 && qty > 0 };
+}
+
+/** Cours en EUR d'une position (dernier prix × taux) ; null si prix ou taux de change manquant (jamais 0). */
+export function employerPriceEur(items: { key: string; price: PricePoint | null }[], rates: Rates) {
+  return (key: string): number | null => {
+    const it = items.find((i) => i.key === key);
+    if (!it?.price) return null;
+    const r = rateOf(rates, it.price.currency);
+    return r ? it.price.price * r : null;
+  };
 }
 
 /** Lot : acheté → % sur le prix payé ; reçu (0 € payé) → gain en € seulement, « Reçu gratuitement ». */
@@ -119,10 +131,11 @@ export function ownMoneyXirr(lots: Lot[], sales: { date: string; netProceeds: nu
 
 /** Toutes les positions « employeur » : somme des valeurs et de l'argent propre (le % global suit la même définition). */
 export function employerOwnTotals(lots: Lot[], ids: Set<string>, priceEurOf: (key: string) => number | null, rates: Rates) {
-  const per = Array.from(ids).map((k) => ({ key: k, ...ownMoneyReturn(lots.filter((l) => l.key === k), priceEurOf(k), rates) })).filter((p) => p.value !== 0 || p.ownPaid > 0);
+  const per = Array.from(ids).map((k) => ({ key: k, ...ownMoneyReturn(lots.filter((l) => l.key === k), priceEurOf(k), rates) }))
+    .filter((p) => p.value !== 0 || p.ownPaid == null || p.ownPaid > 0);
   const complete = per.every((p) => p.value != null);
   const value = complete ? per.reduce((s, p) => s + (p.value ?? 0), 0) : null;
-  const ownPaid = per.reduce((s, p) => s + p.ownPaid, 0);
-  const gain = value == null ? null : value - ownPaid;
-  return { per, value, ownPaid, gain, pct: gain != null && ownPaid > 0 ? gain / ownPaid : null };
+  const ownPaid = per.every((p) => p.ownPaid != null) ? per.reduce((s, p) => s + (p.ownPaid ?? 0), 0) : null;
+  const gain = value == null || ownPaid == null ? null : value - ownPaid;
+  return { per, value, ownPaid, gain, pct: gain != null && ownPaid != null && ownPaid > 0 ? gain / ownPaid : null };
 }

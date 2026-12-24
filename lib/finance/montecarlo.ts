@@ -18,7 +18,7 @@ export const DEFAULT_ASSUMPTIONS: Record<AssetKey, Assumption> = {
   real_estate: { expectedReturnPct: 4, volatilityPct: 10 },
 };
 // Corrélations par défaut (actions, obligations, liquidités, immobilier)
-export const DEFAULT_CORRELATION: number[][] = [
+const DEFAULT_CORRELATION: number[][] = [
   [1, 0.2, 0, 0.5],
   [0.2, 1, 0.1, 0.2],
   [0, 0.1, 1, 0],
@@ -90,7 +90,7 @@ function quantile(sorted: Float64Array, q: number) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
-export function validateInput(i: McInput): string[] {
+function validateInput(i: McInput): string[] {
   const w: string[] = [];
   const sum = KEYS.reduce((s, k) => s + (i.allocation[k] ?? 0), 0);
   if (Math.abs(sum - 100) > 0.01) w.push(`L'allocation totalise ${num(sum, 1)} % au lieu de 100 %.`);
@@ -112,7 +112,6 @@ export function runMonteCarlo(input: McInput): McOutput {
   });
   const L = cholesky(input.correlation ?? DEFAULT_CORRELATION);
   const costM = Math.pow(1 - input.annualCostPct / 100, 1 / 12);
-  const inflM = Math.pow(1 + input.inflationPct / 100, 1 / 12);
   const eventsByMonth = new Map<number, number>();
   for (const e of input.events) {
     const m = Math.min(Math.max(Math.round(e.yearOffset * 12), 0), months);

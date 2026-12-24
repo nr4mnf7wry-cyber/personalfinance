@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJson, getDataVersion } from "@/lib/api";
+import { getJson, getDataVersion, sendJson } from "@/lib/api";
 import { Entry, computeMonthTotals, capToCurrentMonth, Balance, savingsSummary } from "@/lib/finance/aggregate";
 import { employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
-import { holdings, investedCapital, privateValue, privateValueAt, debtRemaining, liquidBalanceAt, liquidBalanceOfMonth, netWorth } from "@/lib/finance/metrics";
+import { holdings, investedCapital } from "@/lib/finance/metrics";
 import { portfolioAt } from "@/lib/finance/valuation";
+import { employerShareOfNetWorth, headlineWealth, netWorthOfMonth, netWorthOn, type WealthData } from "@/lib/finance/wealth";
 import { currenciesOf } from "@/lib/fx/rates";
 import { useInvestmentData } from "@/lib/hooks/useInvestmentData";
 import { usePreferences } from "@/lib/hooks/usePreferences";
@@ -17,11 +18,14 @@ import { useValuationBasis } from "@/lib/hooks/useValuationBasis";
 const CURRENT_YEAR = new Date().getFullYear();
 const CURRENT_MONTH = new Date().getMonth() + 1;
 
-// Dernier jour du mois précédent — la date de référence pour le calcul du patrimoine
-// net (pas "aujourd'hui" : on veut une valeur figée et cohérente avec le dernier
-// mois clos, pas un mélange entre soldes de fin de mois et cours boursiers du jour).
+// Dernier jour du mois précédent (calculé au chargement du module) : on cherche le dernier solde de fin de mois
+// connu jusqu'à ce mois clos. Le patrimoine net est ensuite valorisé ENTIÈREMENT à la fin du mois de ce solde
+// (`wealthAsOf` : placements, non coté, dettes — lib/finance/wealth.headlineWealth), jamais un mélange avec les
+// positions ou les dettes du jour.
 const now = new Date();
 const referenceDate = new Date(now.getFullYear(), now.getMonth(), 0);
+
+let fxBackfillDone = false; // une fois par session (voir l'effet de rattrapage des taux)
 
 // Cache partagé : plusieurs composants d'une même page (ou une navigation rapide entre
 // pages) réutilisent la même requête au lieu de tout recharger.
@@ -68,8 +72,28 @@ export function useWealthSnapshot() {
       .finally(() => setDataLoading(false));
   }, []);
 
-  const refresh = useCallback(() => load(true), [load]);
   useEffect(() => { load(false); }, [load]);
+
+  // Taux BCE historiques (fxRateToEur) des opérations en devise saisies avant leur enregistrement : rattrapés une fois
+  // par session, en arrière-plan, puis relus. Une ligne sans taux trouvé reste au taux du jour (signalé), jamais à 0.
+  useEffect(() => {
+    if (fxBackfillDone || !transactions.some((t: any) => t.currency && t.currency !== "EUR" && t.fxRateToEur == null)) return;
+    fxBackfillDone = true;
+    // Rattrapage hors du chemin critique (après l'affichage), sans invalider les caches tant que rien n'a changé
+    const run = async () => {
+      let changed = false;
+      for (let i = 0; i < 10; i++) {
+        const r = await sendJson("/api/transactions/fx-backfill", "POST").catch(() => null);
+        if (!r?.ok) break;
+        const j = await r.json().catch(() => null);
+        if ((j?.updated?.transactions ?? 0) + (j?.updated?.dividends ?? 0) > 0) changed = true;
+        if (!j || !(j.remaining > 0) || (j.updated?.transactions ?? 0) + (j.updated?.dividends ?? 0) === 0) break;
+      }
+      if (changed) load(true);
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => { run(); }, { timeout: 10_000 }); else setTimeout(run, 3000);
+  }, [transactions, load]);
 
   // Taux de change de TOUTES les devises utilisées (bourse + non coté)
   const inv = useInvestmentData();
@@ -85,10 +109,8 @@ export function useWealthSnapshot() {
   );
   const monthTotals = useSharedMemo("ws.monthTotals", () => computeMonthTotals(entries, balancesCapped, transactions, rates), [entries, balancesCapped, transactions, rates]);
 
-  // ---- Patrimoine : calculs délégués à lib/metrics (source unique, testée) ----
-  const liquid = useSharedMemo("ws.liquid", () => liquidBalanceAt(balancesCapped, referenceDate), [balancesCapped]);
-  const liquidBalance = liquid?.amount ?? null;
-
+  // ---- Positions du jour (pages Investissements, Fiscalité) : calculs délégués à lib/finance/metrics ----
+  // Ces valeurs sont « à aujourd'hui » : elles ne servent PAS au patrimoine net (daté `wealthAsOf`, plus bas).
   const positions = useSharedMemo("ws.positions", () => holdings(transactions, undefined, lotMethods(inv.instruments)), [transactions, inv.instruments]);
   const pricesReady = inv.ready;
 
@@ -96,61 +118,69 @@ export function useWealthSnapshot() {
   // Valeur de marché : instrument par instrument (cours, VNI, relevé), jamais sans prix valide
   const portfolio = useSharedMemo("ws.portfolio", () => portfolioAt(transactions, inv.instruments, inv.histories, rates, new Date()), [transactions, inv.instruments, inv.histories, rates]);
   const nameOf = useCallback((key: string) => inv.instruments.find((i) => i.id === key)?.name ?? positions.find((p) => p.key === key)?.ticker ?? key, [inv.instruments, positions]);
-  const market = useMemo(() => ({
-    total: portfolio.marketValue + portfolio.costOfUnvalued, // base « marché » : positions sans prix au coût, signalées
-    pricedTotal: portfolio.marketValue,
-    unpriced: portfolio.items.filter((i) => i.status === "missing_price").map((i) => nameOf(i.key)),
-    excluded: portfolio.items.filter((i) => i.status === "missing_rate").map((i) => nameOf(i.key)),
-    stale: portfolio.stale.map(nameOf),
-    complete: portfolio.complete,
-  }), [portfolio, nameOf]);
-  const privateInvestedValue = useSharedMemo("ws.privateInvestedValue", () => privateValue(privateInvestments, rates), [privateInvestments, rates]);
-  const totalDebtRemaining = useSharedMemo("ws.totalDebtRemaining", () => debtRemaining(debts), [debts]);
 
   const valuationBasis = useValuationBasis();
   const { prefs } = usePreferences();
   const includeUnvested = !!prefs.includeUnvested;
   // Actions de l'employeur (lots) : acquis au cours du jour, non acquis à part (valeur indicative)
   const employer = useSharedMemo("ws.employer", () => employerEquitySummary({ transactions, instruments: inv.instruments, histories: inv.histories, rates }), [transactions, inv.instruments, inv.histories, rates]);
-  const unvestedIncluded = includeUnvested ? employer.unvestedValue : 0;
+  // Positions du jour (Fiscalité : valeur du compte-titres, plus-value latente) — pas la date du patrimoine net
   const listedInvestedCapital = invested.total;
-  const listedMarketValue = market.total;
-  const listedPortfolioValue = valuationBasis === "market" ? listedMarketValue : listedInvestedCapital;
-  const portfolioValue = listedPortfolioValue + privateInvestedValue;
+  const listedMarketValue = portfolio.marketValue + portfolio.costOfUnvalued;
 
-  // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements
-  // (sur la base choisie) + non coté − dettes restantes à aujourd'hui
+  // ---- Patrimoine net : UNE date de valeur pour toutes les composantes (lib/finance/wealth, source unique) ----
+  const wealthData: WealthData = useMemo(() => ({ balances: balancesCapped, transactions, instruments: inv.instruments, histories: inv.histories, rates, privateInvestments, debts }),
+    [balancesCapped, transactions, inv.instruments, inv.histories, rates, privateInvestments, debts]);
+  const wealth = useSharedMemo("ws.wealth", () => headlineWealth(wealthData, referenceDate), [wealthData]);
+  const liquidBalance = wealth.liquid;
+  const wp = wealth.portfolio;
+  // Détails de valorisation À LA MÊME DATE que le chiffre principal (prix manquants, périmés, devises sans taux)
+  const market = useMemo(() => ({
+    total: wealth.listedMarket,
+    pricedTotal: wp.marketValue,
+    unpriced: wp.items.filter((i) => i.status === "missing_price").map((i) => nameOf(i.key)),
+    excluded: [...wp.items.filter((i) => i.status === "missing_rate").map((i) => nameOf(i.key)), ...wealth.unlistedExcluded],
+    stale: wp.stale.map(nameOf),
+    complete: wp.complete && wealth.unlistedExcluded.length === 0,
+  }), [wealth, wp, nameOf]);
+  const unvestedIncluded = includeUnvested ? wealth.unvested : 0;
+  const listedPortfolioValue = valuationBasis === "market" ? wealth.listedMarket : wealth.listedCost;
+  const privateInvestedValue = wealth.unlisted;
+  const portfolioValue = listedPortfolioValue + privateInvestedValue;
+  const totalDebtRemaining = wealth.debts;
+
+  // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements (sur la base choisie)
+  // + non coté − dettes, tout à la fin du mois de ce solde (`wealthAsOf`).
+  // Sans aucun solde saisi : composantes valorisées à aujourd'hui, liquidités comptées 0 et signalées
+  // (`liquidBalance` null → « solde non saisi »).
   // Lots non acquis : exclus par défaut ; inclus seulement si l'utilisateur l'a choisi (libellé dans l'interface)
-  const totalWealth = netWorth({ liquid: liquidBalance ?? 0, listed: listedPortfolioValue + unvestedIncluded, unlisted: privateInvestedValue, debts: totalDebtRemaining });
-  const netWorthCost = netWorth({ liquid: liquidBalance ?? 0, listed: listedInvestedCapital, unlisted: privateInvestedValue, debts: totalDebtRemaining });
-  const netWorthMarket = netWorth({ liquid: liquidBalance ?? 0, listed: listedMarketValue, unlisted: privateInvestedValue, debts: totalDebtRemaining });
-  // Actifs (hors dettes) — utilisés par les objectifs et le simulateur
+  const totalWealth = netWorthOn(wealth, valuationBasis) + unvestedIncluded;
+  const netWorthCost = wealth.netWorthCost;
+  const netWorthMarket = wealth.netWorthMarket;
+  // Actifs (hors dettes) à la même date `wealthAsOf` — utilisés par les objectifs et le simulateur
   const grossAssets = (liquidBalance ?? 0) + portfolioValue;
 
-  // Patrimoine net en fin d'un mois donné — MÊME définition que totalWealth, toutes composantes datées.
+  // Patrimoine net en fin d'un mois donné — MÊME fonction que totalWealth (lib/finance/wealth.netWorthOfMonth).
   // null si le solde de ce mois n'est pas saisi (jamais de repli silencieux sur un autre mois).
   const netWorthAt = useCallback((year: number, month: number) => {
-    const end = new Date(year, month, 0, 23, 59, 59);
-    const liquidM = liquidBalanceOfMonth(balancesCapped, year, month);
-    if (liquidM == null) return { value: null as number | null, complete: false, reason: "solde du mois non saisi" };
-    let listed: number, complete = true;
-    if (valuationBasis === "market") {
-      const p = portfolioAt(transactions, inv.instruments, inv.histories, rates, end);
-      listed = p.marketValue + p.costOfUnvalued; complete = p.complete;
-    } else listed = investedCapital(holdings(transactions, end, lotMethods(inv.instruments)), rates).total;
-    const value = netWorth({ liquid: liquidM, listed, unlisted: privateValueAt(privateInvestments, rates, end), debts: debtRemaining(debts, end) });
-    return { value, complete, reason: complete ? null : "prix manquants à cette date" };
-  }, [balancesCapped, valuationBasis, transactions, inv.instruments, inv.histories, rates, privateInvestments, debts]);
+    const { value, complete, reason } = netWorthOfMonth(wealthData, valuationBasis, year, month);
+    return { value, complete, reason };
+  }, [wealthData, valuationBasis]);
 
   // Épargne moyenne : définition unique (mois avec soldes uniquement)
   const savings = useSharedMemo("ws.savings", () => savingsSummary(monthTotals), [monthTotals]);
-  const avgMonthlySavings = savings.avgMonthlySavings ?? 0;
+  // null = aucun mois avec soldes : jamais un 0 présenté comme une donnée (simulateurs : champ vide + indication)
+  const avgMonthlySavings = savings.avgMonthlySavings;
 
+  // Instruments ou dividendes illisibles : erreur affichée (jamais un portefeuille vide pris pour réel)
+  const allError = error ?? inv.error;
+  const invRefresh = inv.refresh;
+  const refreshAll = useCallback(() => { invRefresh(); return load(true); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    loading, error, refresh, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
-    liquidBalance, liquidAsOf: liquid ? { year: liquid.year, month: liquid.month } : null,
+    loading, error: allError, refresh: refreshAll, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
+    liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
-    priceErrors: inv.priceErrors, taxParams: inv.taxParams, refreshPrices: inv.refresh,
+    priceErrors: inv.priceErrors, taxParams: inv.taxParams, taxParamsError: inv.taxParamsError, refreshPrices: inv.refresh,
     valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
     listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
     totalWealth, netWorthAt, employer, includeUnvested, netWorthCost, netWorthMarket, grossAssets, avgMonthlySavings, savings, referenceDate,

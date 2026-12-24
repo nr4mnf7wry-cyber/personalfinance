@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ExcelImport from "@/components/budget/ExcelImport";
 import { Note } from "@/components/help/Help";
 import SalaryInline from "@/components/tax/SalaryInline";
@@ -9,11 +9,14 @@ import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import MonthYearPicker from "@/components/ui/MonthYearPicker";
 import PageHeader from "@/components/ui/PageHeader";
-import { EmptyState } from "@/components/ui/States";
+import { EmptyState, ErrorState } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
+import { adjustmentOf, monthCheck, saveOutcome, type MonthFlows } from "@/lib/budget/monthInput";
+import { investmentCashFlowEur } from "@/lib/finance/aggregate";
 import { formatDate, num } from "@/lib/format";
 import { loadRate, toRates, rateOf } from "@/lib/fx/rates";
+import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { msg } from "@/lib/i18n/budget";
@@ -32,9 +35,6 @@ type Category = {
   defaultAmount: number | null;
 };
 
-const now = new Date();
-// « Épargne » n'est plus saisie : elle est calculée à partir des soldes et des investissements (archives conservées)
-const GROUPS: Group[] = ["revenus", "fixes", "variables"];
 // Épargne n'est plus affichée comme catégorie à saisir manuellement : elle est
 // désormais calculée automatiquement (solde fin - solde début, voir plus haut sur la
 // page). Le suivi des investissements se fait directement sur /investments.
@@ -55,13 +55,14 @@ export default function InputClient() {
   const [goalList, setGoalList] = useState<{ id: string; name: string; type: string; status: string; archived: boolean; lines: { id: string; name: string }[] }[]>([]);
   const salary = useSalaryLedger(year);
   const [taxParams, setTaxParams] = useState<TaxParam[]>([]);
+  const [taxParamsError, setTaxParamsError] = useState<string | null>(null);
   const [startBalance, setStartBalance] = useState<number | "">("");
   const [endBalance, setEndBalance] = useState<number | "">("");
-  const [investTicker, setInvestTicker] = useState("");
-  const [investQty, setInvestQty] = useState<number | "">("");
-  const [investPrice, setInvestPrice] = useState<number | "">("");
-  const [investCurrency, setInvestCurrency] = useState("EUR");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Lecture du mois en échec : message + « Réessayer », et AUCUN enregistrement automatique (ready reste false)
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [ready, setReady] = useState(false); // true une fois le préremplissage du mois terminé (évite un auto-save prématuré)
   const [newCatName, setNewCatName] = useState<Record<Group, string>>({ revenus: "", fixes: "", variables: "", epargne: "" });
   const [newCatExpiry, setNewCatExpiry] = useState<Record<Group, string>>({ revenus: "", fixes: "", variables: "", epargne: "" });
@@ -69,13 +70,17 @@ export default function InputClient() {
   const [stopMonthValue, setStopMonthValue] = useState("");
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [prevMonthRevenus, setPrevMonthRevenus] = useState(0);
-  const [investedThisMonth, setInvestedThisMonth] = useState(0);
+  // null = investi du mois inconnu (lecture en cours ou en échec) : pas d'ajustement ni de contrôle calculés sans lui
+  const [investedThisMonth, setInvestedThisMonth] = useState<number | null>(null);
+  const [investError, setInvestError] = useState<string | null>(null);
   const [investedDetail, setInvestedDetail] = useState<{ label: string; amount: number }[]>([]);
 
   function refetchCategories() {
-    getJson("/api/categories").then(setCategories).finally(() => setCatsLoaded(true));
+    getJson("/api/categories").then((c) => { setCategories(c); setLoadError(null); setCatsLoaded(true); })
+      .catch((e: Error) => setLoadError(`Lecture des catégories impossible : ${e.message}`));
     getJson("/api/goals", []).then(setGoalList).catch(() => {});
-    getJson("/api/tax-parameters", []).then(setTaxParams).catch(() => {});
+    // Lecture en échec : « paramètres fiscaux indisponibles », distinct d'un paramètre absent pour l'année
+    getJson("/api/tax-parameters").then((p) => { setTaxParams(p); setTaxParamsError(null); }).catch(() => setTaxParamsError(TAX_PARAMS_UNAVAILABLE));
   }
 
   useEffect(() => {
@@ -88,10 +93,14 @@ export default function InputClient() {
   }, [categories, year, month]);
 
   const adjustmentCategory = activeCategories.find((c) => c.isAdjustment) ?? null;
-  const investmentCategory = activeCategories.find((c) => c.isInvestment) ?? null;
 
+  // Préremplissage : relancé au changement de mois ou du NOMBRE de catégories (pas à chaque modification d'une
+  // catégorie, qui effacerait la saisie en cours) ; la liste lue est celle du rendu qui a lancé l'effet.
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
   useEffect(() => {
     if (categories.length === 0) return;
+    const cats = categoriesRef.current;
     let cancelled = false; // ignore les réponses obsolètes si l'utilisateur change de mois entre-temps
     setReady(false);
     const prevYear = month === 1 ? year - 1 : year;
@@ -107,7 +116,7 @@ export default function InputClient() {
       const map: Record<string, number | undefined> = {};
       const tagMap: Record<string, string[]> = {};
       const projMap: Record<string, { projectId: string; lineId: string | null } | null> = {};
-      for (const c of categories) {
+      for (const c of cats) {
         const own = currentData.find((e) => e.category === c.name && e.group === c.group && !e.subCategory);
         if (own) {
           // le mois sélectionné a déjà été saisi -> on affiche SES propres valeurs
@@ -142,15 +151,17 @@ export default function InputClient() {
       setEndBalance(b?.endBalance ?? "");
       // laisse React appliquer les nouveaux states avant d'activer l'auto-save,
       // pour ne pas déclencher une sauvegarde sur les anciennes valeurs
+      setLoadError(null);
       setTimeout(() => { if (!cancelled) setReady(true); }, 0);
-    });
+    }).catch((e: Error) => { if (!cancelled) setLoadError(`Lecture du mois impossible : ${e.message}. Rien n'a été modifié.`); });
     return () => { cancelled = true; };
-  }, [year, month, categories.length]);
+  }, [year, month, categories.length, reloadKey]);
 
   // Montant net investi (bourse + non coté) ce mois-ci, pour le contrôle mensuel —
   // l'argent investi sort du compte sans être une "dépense" au sens propre.
   useEffect(() => {
     let cancelled = false;
+    setInvestedThisMonth(null); setInvestedDetail([]); setInvestError(null);
     Promise.all([
       getJson("/api/investments"),
       getJson("/api/private-investments"),
@@ -166,8 +177,8 @@ export default function InputClient() {
           const rates = toRates(rateInfos);
 
           const listedTx = transactions.filter((t) => { const d = new Date(t.date); return d.getFullYear() === year && d.getMonth() + 1 === month; });
-          // sortie réelle du compte : achat = montant + frais + taxes ; vente = montant − frais − taxes
-          const cash = (t: any) => (t.type === "vente" ? -(t.amount - (t.fees ?? 0) - (t.tob ?? 0) - (t.otherTaxes ?? 0) - (t.reyndersTax ?? 0) - (t.cgtWithheld ?? 0)) : t.amount + (t.fees ?? 0) + (t.tob ?? 0) + (t.otherTaxes ?? 0)) * rateOf(rates, t.currency); // taxes retenues à la vente incluses
+          // sortie réelle du compte, au taux BCE du jour de l'opération quand il est enregistré (lib/finance/aggregate, même calcul que l'épargne)
+          const cash = (t: any) => investmentCashFlowEur(t, rates);
           const listed = listedTx.reduce((s, t) => s + cash(t), 0);
 
           // Création d'un nouvel investissement non coté = argent qui sort du compte (+)
@@ -187,11 +198,15 @@ export default function InputClient() {
             ...newPI.map((p) => ({ label: `Nouvel investissement "${p.name}" (${formatDate(p.startDate)})`, amount: p.amountInvested * rateOf(rates, p.currency) })),
             ...closedPI.map((p) => ({ label: `Clôture "${p.name}" (${formatDate(p.closedAt)})`, amount: -(p.closedAmount ?? 0) * rateOf(rates, p.currency) })),
           ]);
+          // devise sans taux : montant investi inconnu, jamais compté pour 0 (le contrôle et l'ajustement sont suspendus)
+          const missingRate = [...listedTx.filter((t) => t.currency && t.currency !== "EUR" && !(t.fxRateToEur > 0)).map((t) => t.currency),
+            ...newPI.map((p) => p.currency), ...closedPI.map((p) => p.currency)].some((c) => c && c !== "EUR" && rateOf(rates, c) === 0);
+          if (missingRate) { setInvestedThisMonth(null); setInvestError("Montant investi du mois inconnu : taux de change indisponible."); return; }
           setInvestedThisMonth(listed + nonListedNew + nonListedClosed);
         });
-    });
+    }).catch((e: Error) => { if (!cancelled) setInvestError(`Montant investi du mois indisponible : ${e.message}`); });
     return () => { cancelled = true; };
-  }, [year, month]);
+  }, [year, month, reloadKey]);
 
   const rawTotals = useMemo(() => {
     const t: Record<Group, number> = { revenus: 0, fixes: 0, variables: 0, epargne: 0 };
@@ -202,58 +217,54 @@ export default function InputClient() {
     return t;
   }, [activeCategories, amounts]);
 
-  const adjustmentAmount = useMemo(() => {
-    if (!adjustmentCategory) return 0;
-    const sb = Number(startBalance) || 0;
-    const eb = Number(endBalance) || 0;
-    const otherCosts = rawTotals.fixes + rawTotals.variables;
-    return Math.round((sb + rawTotals.revenus - otherCosts - eb) * 100) / 100;
-  }, [adjustmentCategory, startBalance, endBalance, rawTotals]);
+  // Même équation pour l'ajustement et le contrôle du mois (lib/budget/monthInput.ts)
+  const flows: MonthFlows = useMemo(() => ({
+    startBalance: startBalance === "" ? null : Number(startBalance), endBalance: endBalance === "" ? null : Number(endBalance),
+    revenueBase: prevMonthRevenus, fixes: rawTotals.fixes, variables: rawTotals.variables, invested: investedThisMonth,
+  }), [startBalance, endBalance, prevMonthRevenus, rawTotals, investedThisMonth]);
+  // null = pas d'ajustement (solde manquant ou investi inconnu) : aucune ligne enregistrée, « — » à l'écran
+  const adjustmentAmount = useMemo(() => (adjustmentCategory ? adjustmentOf(flows) : null), [adjustmentCategory, flows]);
 
   const totals = useMemo(() => {
     const t = { ...rawTotals };
-    if (adjustmentCategory) t[adjustmentCategory.group] += adjustmentAmount;
+    if (adjustmentCategory && adjustmentAmount != null) t[adjustmentCategory.group] += adjustmentAmount;
     return t;
   }, [rawTotals, adjustmentCategory, adjustmentAmount]);
 
   async function saveNow() {
-    const lines: any[] = activeCategories.map((c) => ({
+    // Investi du mois encore inconnu : la ligne d'ajustement n'est pas envoyée (laissée telle quelle), jamais recalculée sans lui
+    const lines: any[] = activeCategories.filter((c) => !(c.isAdjustment && investedThisMonth === null)).map((c) => ({
       group: c.group,
       category: c.name,
       subCategory: null,
       amount: c.isAdjustment ? adjustmentAmount : amounts[c.id] === undefined ? null : Math.round((amounts[c.id] as number) * 100) / 100,
       tags: tags[c.id] ?? [],
       projectId: projects[c.id]?.projectId ?? null, projectLineId: projects[c.id]?.lineId ?? null,
-      ...(c.isInvestment && investTicker && investQty && investPrice
-        ? { investment: { ticker: investTicker, quantity: Number(investQty), unitPrice: Number(investPrice), currency: investCurrency } }
-        : {}),
     }));
 
-    const [entriesRes] = await Promise.all([
-      sendJson("/api/entries", "POST", { year, month, lines }),
-      fetch("/api/balances", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          year, month,
-          startBalance: startBalance === "" ? null : Number(startBalance),
-          endBalance: endBalance === "" ? null : Number(endBalance),
-        }),
-      }),
+    const [entriesRes, balancesRes] = await Promise.all([
+      sendJson("/api/entries", "POST", { year, month, lines }).catch(() => null),
+      sendJson("/api/balances", "POST", {
+        year, month,
+        startBalance: startBalance === "" ? null : Number(startBalance),
+        endBalance: endBalance === "" ? null : Number(endBalance),
+      }).catch(() => null),
     ]);
-
-    setSaveStatus(entriesRes.ok ? "saved" : "idle");
+    // Les DEUX réponses comptent : « enregistré » seulement si montants ET soldes le sont
+    const out = await saveOutcome(entriesRes, balancesRes);
+    setSaveStatus(out.ok ? "saved" : "error");
+    setSaveError(out.ok ? null : out.error);
   }
 
-  // Auto-sauvegarde : dès qu'un montant, le solde ou les infos d'investissement changent,
+  // Auto-sauvegarde : dès qu'un montant ou un solde change,
   // on enregistre automatiquement après une courte pause (pas de bouton à cliquer)
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || loadError) return;
     setSaveStatus("saving");
     const t = setTimeout(() => { saveNow(); }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amounts, tags, projects, startBalance, endBalance, investTicker, investQty, investPrice, investCurrency, adjustmentAmount, ready]);
+  }, [amounts, tags, projects, startBalance, endBalance, adjustmentAmount, ready, loadError]);
 
   async function handleAddCategory(group: Group) {
     const name = newCatName[group].trim();
@@ -320,13 +331,14 @@ export default function InputClient() {
     refetchCategories();
   }
 
-  // ---- Contrôle mensuel (logique inchangée) ----
+  // ---- Contrôle mensuel : même équation que l'ajustement (lib/budget/monthInput.ts) ----
   const depensesThisMonth = totals.fixes + totals.variables;
   const hasBalances = startBalance !== "" && endBalance !== "";
-  const subtotal = Number(startBalance) + prevMonthRevenus - depensesThisMonth;
-  const expectedEndBalance = subtotal - investedThisMonth;
-  const ecart = Math.round((Number(endBalance) - expectedEndBalance) * 100) / 100;
-  const controlOk = Math.abs(ecart) < 1;
+  const check = monthCheck(flows, adjustmentAmount); // null tant qu'un solde ou l'investi du mois manque
+  const subtotal = check?.beforeInvest ?? 0;
+  const expectedEndBalance = check?.expectedEnd ?? 0;
+  const ecart = check?.gap ?? 0;
+  const controlOk = check != null && Math.abs(ecart) < 1;
   const prevMonthLabel = MONTH_LABELS[(month === 1 ? 12 : month - 1) - 1];
 
   // ---- Complétude : une catégorie est « renseignée » dès qu'une valeur (même 0 €) est saisie ----
@@ -348,6 +360,8 @@ export default function InputClient() {
     <span className="text-sm inline-flex items-center gap-1.5" role="status" aria-live="polite">
       {saveStatus === "saving" && <span className="text-muted">{msg("budget.budgetClient.enregistrement")}</span>}
       {saveStatus === "saved" && <span className="text-positive inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-positive" aria-hidden="true" />{msg("budget.inputClient.enregistre")}</span>}
+      {saveStatus === "error" && !loadError && <span className="text-negative">{saveError}</span>}
+      {loadError && <span className="text-warning">Lecture en échec : rien n'est enregistré</span>}
     </span>
   );
 
@@ -393,17 +407,22 @@ export default function InputClient() {
       <div className="grid lg:grid-cols-[minmax(0,760px)_1fr] gap-8 items-start">
         {/* ---------- Formulaire ---------- */}
         <div className="space-y-8 min-w-0">
+          {loadError && <ErrorState message={loadError} onRetry={() => { setLoadError(null); if (!catsLoaded) refetchCategories(); else setReloadKey((k) => k + 1); }} />}
+          {salary.loadError && (
+            <p role="alert" className="text-small text-warning">{salary.loadError} <button type="button" className="underline underline-offset-2" onClick={salary.reload}>Réessayer</button></p>
+          )}
           <section aria-label={msg("budget.inputClient.soldes_du_compte")} className="card p-5 grid grid-cols-2 gap-6">
             {balanceInput("Solde en début de mois", startBalance, setStartBalance, "Repris du solde de fin du mois précédent")}
             {balanceInput("Solde en fin de mois", endBalance, setEndBalance, "Nécessaire pour calculer l'épargne")}
             {adjustmentCategory && (
               <p className="col-span-2 text-xs text-muted">
-                « {adjustmentCategory.name} » est calculé automatiquement : <span className="tabular-nums text-ink"><Amount value={adjustmentAmount} /></span>
+                « {adjustmentCategory.name} » est calculé automatiquement : <span className="tabular-nums text-ink">{adjustmentAmount == null ? "—" : <Amount value={adjustmentAmount} />}</span>
+                {adjustmentAmount == null && (investError ?? (investedThisMonth === null ? " (montant investi du mois en cours de lecture)" : " (renseignez les deux soldes)"))}
               </p>
             )}
           </section>
 
-          {!catsLoaded && <div className="card h-[420px] animate-pulse" aria-busy="true" aria-label="Chargement des catégories" />}
+          {!catsLoaded && !loadError && <div className="card h-[420px] animate-pulse" aria-busy="true" aria-label="Chargement des catégories" />}
           {catsLoaded && categories.length === 0 && (
             <EmptyState title={msg("budget.inputClient.aucune_categorie_pour_l")} hint={msg("budget.inputClient.ajoutez_vos_revenus_et")} />
           )}
@@ -455,7 +474,7 @@ export default function InputClient() {
                           )}
 
                           {c.isAdjustment ? (
-                            <span className="w-28 text-right text-sm text-muted italic tabular-nums shrink-0"><Amount value={adjustmentAmount} /></span>
+                            <span className="w-28 text-right text-sm text-muted italic tabular-nums shrink-0">{adjustmentAmount == null ? "—" : <Amount value={adjustmentAmount} />}</span>
                           ) : (
                             <div className="relative shrink-0">
                               <input
@@ -534,6 +553,7 @@ export default function InputClient() {
                             </div>
                           )}
                         </div>
+                        {g === "revenus" && taxParamsError && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && <p role="alert" className="px-4 pb-2 -mt-1 text-xs text-warning">{taxParamsError}</p>}
                         {g === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && (
                           <div className="px-4 pb-2 -mt-1"><SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={year} month={month}
                             person={salaryPersonOf(salary.ledger, c.name)!} net={amounts[c.id] ?? null} params={taxParams} label={c.name} /></div>
@@ -569,7 +589,8 @@ export default function InputClient() {
           )}
 
           {/* Contrôle mensuel détaillé (registre ligne par ligne) */}
-          {hasBalances && (
+          {hasBalances && !check && <p role="status" className="text-small text-warning">{investError ?? "Contrôle du mois : montant investi du mois en cours de lecture."}</p>}
+          {check && (
             <section aria-label={msg("budget.inputClient.controle_mensuel")} className={`card p-5 text-sm ${controlOk ? "" : "border-warning-line"}`}>
               <h2 className="font-semibold text-ink mb-3">{msg("budget.inputClient.controle_du_mois")}</h2>
               <dl className="space-y-1.5">
@@ -581,8 +602,8 @@ export default function InputClient() {
                   <div key={r.label} className="flex justify-between text-muted"><dt>{r.label}</dt><dd className="tabular-nums"><Amount value={r.value} /></dd></div>
                 ))}
                 <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>{msg("budget.inputClient.solde_de_fin_attendu")}</dt><dd className="tabular-nums"><Amount value={subtotal} /></dd></div>
-                {investedThisMonth !== 0 && (
-                  <div className="flex justify-between text-muted"><dt>{msg("budget.inputClient.investi_ce_mois_ci")}</dt><dd className="tabular-nums"><Amount value={-investedThisMonth} /></dd></div>
+                {check.expectedEnd !== check.beforeInvest && (
+                  <div className="flex justify-between text-muted"><dt>{msg("budget.inputClient.investi_ce_mois_ci")}</dt><dd className="tabular-nums"><Amount value={check.expectedEnd - check.beforeInvest} /></dd></div>
                 )}
                 <div className="flex justify-between font-medium text-ink border-t border-line pt-1.5"><dt>{msg("budget.inputClient.solde_de_fin_attendu_2")}</dt><dd className="tabular-nums"><Amount value={expectedEndBalance} /></dd></div>
                 <div className="flex justify-between text-muted"><dt>{msg("budget.inputClient.solde_de_fin_saisi")}</dt><dd className="tabular-nums"><Amount value={Number(endBalance)} /></dd></div>
@@ -627,7 +648,7 @@ export default function InputClient() {
               <div className="flex justify-between border-t border-line pt-2 font-medium"><dt>{msg("budget.inputClient.revenus_depenses")}</dt><dd className="tabular-nums"><Amount value={totals.revenus - depensesThisMonth} /></dd></div>
             </dl>
             <div className="mt-5 pt-4 border-t border-line text-sm">
-              {hasBalances ? (
+              {check ? (
                 <p className={controlOk ? "text-positive" : "text-warning"}>
                   {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
                 </p>

@@ -5,6 +5,7 @@
 //    de l'épargne : variation des soldes + net investi) ; modifiable. Moins de 3 mois connus → inconnue (jamais 0).
 import type { MonthTotals } from "@/lib/finance/aggregate";
 import { DEFAULT_ASSUMPTIONS, type AssetKey, type Assumption } from "@/lib/finance/montecarlo";
+import { r2 } from "@/lib/num";
 
 export type StoredAssumptions = {
   assets?: Partial<Record<AssetKey, Assumption>>; inflationPct?: number; salaryGrowthPct?: number;
@@ -12,7 +13,6 @@ export type StoredAssumptions = {
 };
 export const ASSUMPTION_DEFAULTS = { assets: DEFAULT_ASSUMPTIONS, inflationPct: 2, salaryGrowthPct: 0 } as const;
 const ASSETS: AssetKey[] = ["equity", "bond", "cash", "real_estate"];
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** Épargne réelle moyenne des n derniers mois complets avant le mois courant (mois sans soldes ignorés). */
 export function averageRealSavings(months: Pick<MonthTotals, "year" | "month" | "epargne">[], today: Date, n = 6, min = 3) {
