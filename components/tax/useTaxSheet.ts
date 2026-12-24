@@ -4,6 +4,7 @@
 // automatiquement (moteur pur). Chaque nouveau résultat est comparé au dernier calcul enregistré
 // (journal « ce qui a changé »). Le profil est enregistré automatiquement (chiffré côté serveur).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { canAutosave, docLoadError, docLoadMessage, docLoadOf, type DocLoad } from "@/lib/docLoad";
 import { useDebounced } from "@/lib/hooks/useDebounced";
@@ -24,6 +25,7 @@ export type SaveState = "idle" | "saving" | "saved" | "error" | "nokey";
 const sentHash = new Map<number, string>();
 export function useTaxSheet(year: number) {
   const s = useWealthSnapshot();
+  const toast = useToast();
   // null = pas encore lu ; une lecture en échec est une erreur affichée (jamais « aucun intérêt »)
   const [interest, setInterest] = useState<InterestLine[] | null>(null);
   const [interestError, setInterestError] = useState<string | null>(null);
@@ -122,13 +124,24 @@ export function useTaxSheet(year: number) {
     const summary = summarize(result);
     lastHash.current = hash; sentHash.set(year, hash);
     sendJson("/api/tax/runs", "POST", { incomeYear: year, inputHash: hash, summary, changes })
-      .then((r) => r.json()).then((d) => { if (d.createdAt) { setLastRun({ at: new Date(d.createdAt), changes: prevRun.current ? changes : [] }); prevRun.current = { summary, changes, inputHash: hash }; } }).catch(() => {});
-  }, [result, linked, app, params, year, encryption]);
+      .then(async (r) => { if (!r.ok) throw new Error(await errorOf(r, "Erreur")); return r.json(); })
+      .then((d) => { if (d.createdAt) { setLastRun({ at: new Date(d.createdAt), changes: prevRun.current ? changes : [] }); prevRun.current = { summary, changes, inputHash: hash }; } })
+      .catch(() => {
+        // pas journalisé : sera renvoyé au prochain calcul, et signalé (le journal « ce qui a changé » serait incomplet)
+        lastHash.current = null; sentHash.delete(year);
+        toast("Journal des calculs non enregistré.", "error");
+      });
+  }, [result, linked, app, params, year, encryption]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOppState = useCallback(async (key: string, status: "done" | "ignored" | null) => {
-    setOppStates((x) => { const n = { ...x }; if (status) n[key] = status; else delete n[key]; return n; });
-    await sendJson("/api/tax/opportunities", "PUT", { incomeYear: year, key, status }).catch(() => {});
-  }, [year]);
+    let before: string | undefined;
+    setOppStates((x) => { before = x[key]; const n = { ...x }; if (status) n[key] = status; else delete n[key]; return n; });
+    const r = await sendJson("/api/tax/opportunities", "PUT", { incomeYear: year, key, status }).catch(() => null);
+    if (r?.ok) return;
+    // échec : statut précédent rétabli + message
+    setOppStates((x) => { const n = { ...x }; if (before) n[key] = before; else delete n[key]; return n; });
+    toast(await errorOf(r, "Statut non enregistré."), "error");
+  }, [year, toast]);
 
   return {
     snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error ?? docLoadMessage(load, "profil fiscal") ?? salary.loadError ?? s.taxParamsError ?? interestError,

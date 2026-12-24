@@ -165,3 +165,51 @@ describe("H3 — enregistrement du mois : les deux réponses sont vérifiées", 
   });
 });
 
+
+describe("L1 — préférences : un enregistrement en échec est annulé et signalé", () => {
+  it("usePreferences.update : 500 → valeur restaurée + message d'erreur", async () => {
+    api.getJson.mockResolvedValue({ includeUnvested: false });
+    api.sendJson.mockResolvedValue(resp(false));
+    const { usePreferences } = await import("@/lib/hooks/usePreferences");
+    const h = usePreferences();
+    await flush();
+    await h.update({ includeUnvested: true });
+    expect(usePreferences().prefs.includeUnvested).toBe(false);
+    expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+  });
+  it("usePreferences.update : deux modifications rapides des hypothèses ne s'écrasent pas", async () => {
+    api.getJson.mockResolvedValue({});
+    api.sendJson.mockResolvedValue(resp(true));
+    const { usePreferences } = await import("@/lib/hooks/usePreferences");
+    const h = usePreferences();
+    await flush();
+    // même fermeture (aucun nouveau rendu entre les deux), comme deux champs modifiés coup sur coup
+    const { useAssumptionsFrom } = await import("@/lib/hooks/useAssumptions");
+    const a = useAssumptionsFrom({ monthTotals: [] } as any);
+    await Promise.all([a.save({ inflationPct: 3 }), a.save({ salaryGrowthPct: 1 })]);
+    const st = usePreferences().prefs.assumptions ?? {};
+    expect(st.inflationPct).toBe(3);
+    expect(st.salaryGrowthPct).toBe(1);
+    void h;
+  });
+});
+
+describe("L2 — écritures ignorées", () => {
+  it("useAlerts.act : échec de l'enregistrement → état restauré + message", async () => {
+    api.getJson.mockResolvedValue([]);
+    api.sendJson.mockResolvedValue(resp(false));
+    const { useAlerts } = await import("@/lib/hooks/useAlerts");
+    const h = useAlerts({ loading: true }, {}, false);
+    await flush();
+    await h.act({ ruleKey: "r", subjectKey: "s" } as any, "dismiss");
+    expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+    expect(cells[0].v).toEqual([]);
+  });
+  it("import Excel : seule une réponse 409 signifie « catégorie déjà présente »", async () => {
+    const { categoryCreateOutcome } = await import("@/lib/budget/monthInput");
+    expect(categoryCreateOutcome(resp(true, 201))).toBe("created");
+    expect(categoryCreateOutcome(resp(false, 409))).toBe("exists");
+    expect(categoryCreateOutcome(resp(false, 500))).toBe("error");
+    expect(categoryCreateOutcome(null)).toBe("error");
+  });
+});

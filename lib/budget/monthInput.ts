@@ -36,3 +36,9 @@ export async function saveOutcome(entries: Response | null, balances: Response |
   if (!balances?.ok) return { ok: false, error: await err(balances, "Soldes") };
   return { ok: true };
 }
+
+/** Création d'une catégorie pendant l'import Excel : seul un 409 signifie « déjà présente ». */
+export function categoryCreateOutcome(r: Response | null): "created" | "exists" | "error" {
+  if (r?.ok) return "created";
+  return r?.status === 409 ? "exists" : "error";
+}

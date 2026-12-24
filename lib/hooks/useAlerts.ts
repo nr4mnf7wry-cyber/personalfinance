@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJson, sendJson } from "@/lib/api";
+import { useToast } from "@/components/ui/Toast";
+import { errorOf, getJson, sendJson } from "@/lib/api";
 import { allocate, driftFromTarget } from "@/lib/finance/allocation";
 import { concentrationPct } from "@/lib/finance/employerEquity";
 import { evaluateInsights, applyStates, InsightStateRow, Insight } from "@/lib/finance/insightsEngine";
@@ -53,10 +54,16 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
     return list;
   }, [s, prefs, prefsReady, now, plans, gd?.sources.avgFixed]); // eslint-disable-line react-hooks/exhaustive-deps
   const insights = useMemo(() => applyStates(all, states, now), [all, states, now]);
+  const toast = useToast();
   const act = useCallback(async (i: Insight, action: "dismiss" | "snooze") => {
-    setStates((x) => [...x.filter((r) => !(r.ruleKey === i.ruleKey && r.subjectKey === i.subjectKey)), { ruleKey: i.ruleKey, subjectKey: i.subjectKey, status: action === "dismiss" ? "dismissed" : "snoozed", snoozedUntil: action === "snooze" ? new Date(Date.now() + 7 * 86_400_000).toISOString() : null }]);
-    await sendJson("/api/insights/state", "POST", { ruleKey: i.ruleKey, subjectKey: i.subjectKey, action, days: 7 }).catch(() => {});
-  }, []);
+    let before: InsightStateRow[] = [];
+    setStates((x) => { before = x; return [...x.filter((r) => !(r.ruleKey === i.ruleKey && r.subjectKey === i.subjectKey)), { ruleKey: i.ruleKey, subjectKey: i.subjectKey, status: action === "dismiss" ? "dismissed" : "snoozed", snoozedUntil: action === "snooze" ? new Date(Date.now() + 7 * 86_400_000).toISOString() : null }]; });
+    const r = await sendJson("/api/insights/state", "POST", { ruleKey: i.ruleKey, subjectKey: i.subjectKey, action, days: 7 }).catch(() => null);
+    if (r?.ok) return;
+    // échec : l'alerte réapparaît tout de suite (et non à la prochaine visite), avec un message
+    setStates(before);
+    toast(await errorOf(r, "Alerte non mise à jour."), "error");
+  }, [toast]);
 
   // Les plus importantes d'abord (« action » avant « attention »), au plus `max`
   const top = useMemo(() => [...insights].sort((a, b) => (a.severity === "action" ? 0 : 1) - (b.severity === "action" ? 0 : 1)).slice(0, max), [insights, max]);

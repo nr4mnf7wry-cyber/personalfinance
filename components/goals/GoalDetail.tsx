@@ -291,7 +291,10 @@ function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
     const r = await sendJson(`/api/goals/${p.goal.id}/contributions`, "POST", { year: now.getFullYear(), month: now.getMonth() + 1, amount, source: "manual" }).catch(() => null);
     if (!r?.ok) { toast(await errorOf(r, "Ajout impossible"), "error"); return; } setAmount(null); onChange();
   }
-  async function del(cid: string) { await sendJson(`/api/goals/${p.goal.id}/contributions?cid=${cid}`, "DELETE").catch(() => null); onChange(); }
+  async function del(cid: string) {
+    const r = await sendJson(`/api/goals/${p.goal.id}/contributions?cid=${cid}`, "DELETE").catch(() => null);
+    if (!r?.ok) { toast(await errorOf(r, "Suppression impossible"), "error"); return; } onChange();
+  }
   const list = [...p.goal.contributions].reverse();
   const SRC: Record<string, string> = { plan: "Versement prévu", distribution: "Répartition du reste libre", manual: "Ajout manuel" };
   return (
