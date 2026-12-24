@@ -19,6 +19,9 @@ export const goalFields = {
   linkedCategory: z.string().max(80).nullable().optional(),
   debtId: z.string().nullable().optional(),
   archived: z.boolean().optional(),
+  // Planificateur : jour du versement mensuel (null = à planifier) et exceptions par mois
+  contributionDay: z.number().int().min(1).max(31).nullable().optional(),
+  contributionOverrides: z.record(z.string().regex(/^\d{4}-\d{2}$/), z.object({ day: z.number().int().min(1).max(31).optional(), unscheduled: z.boolean().optional() })).nullable().optional(),
 };
 export const lineSchema = z.object({ id: z.string().optional(), name: z.string().trim().min(1).max(60), budget: n.min(0).nullable().optional() });
 export const goalCreateSchema = z.object({ ...goalFields, lines: z.array(lineSchema).max(30).optional() });

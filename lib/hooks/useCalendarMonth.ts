@@ -6,10 +6,12 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { errorOf, getDataVersion, getJson, sendJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { computeCalendarMonth, type DayEntry, type MonthLine } from "@/lib/calendar/month";
+import type { Contribution, PlannedRow } from "@/lib/planner/model";
 
 export type MonthData = { days: (DayEntry & { year: number; month: number })[]; lines: (MonthLine & { projectId?: string | null })[]; fixedCosts: FixedCost[];
   flow: { expectedIncome: number | null; savingsGoal: number | null; startConfirmedAt: string | null; reflection: any; distributedAt?: string | null } | null;
-  balance: { endBalance: number | null; startBalance: number | null; accountBalances: Record<string, number> | null; confirmedAt: string | null } | null };
+  balance: { endBalance: number | null; startBalance: number | null; accountBalances: Record<string, number> | null; confirmedAt: string | null } | null;
+  planned?: PlannedRow[]; contributions?: Contribution[] };
 
 const cache = new Map<string, { v: number; data: MonthData }>();
 const inflight = new Map<string, Promise<MonthData>>();
@@ -18,7 +20,7 @@ const shift = (y: number, m: number, d: number) => { const i = y * 12 + (m - 1) 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-function fetchMonth(y: number, m: number, force = false): Promise<MonthData> {
+export function fetchMonth(y: number, m: number, force = false): Promise<MonthData> {
   const k = key(y, m); const c = cache.get(k);
   if (!force && c && c.v === getDataVersion()) return Promise.resolve(c.data);
   if (inflight.has(k)) return inflight.get(k)!;
@@ -27,11 +29,11 @@ function fetchMonth(y: number, m: number, force = false): Promise<MonthData> {
   inflight.set(k, p); return p;
 }
 /** Remplace le mois en cache sans attendre le serveur (mise à jour optimiste) ; la version suit les écritures. */
-function put(y: number, m: number, f: (d: MonthData) => MonthData) {
+export function put(y: number, m: number, f: (d: MonthData) => MonthData) {
   const k = key(y, m); const c = cache.get(k); if (!c) return;
   cache.set(k, { v: getDataVersion(), data: f(c.data) }); emit();
 }
-const addToLine = (lines: MonthData["lines"], e: { group: string; category: string; subCategory?: string }, delta: number) => {
+export const addToLine = (lines: MonthData["lines"], e: { group: string; category: string; subCategory?: string }, delta: number) => {
   const i = lines.findIndex((l) => l.group === e.group && l.category === e.category && (l.subCategory ?? "") === (e.subCategory ?? ""));
   if (i < 0) return delta > 0 ? [...lines, { group: e.group, category: e.category, subCategory: e.subCategory ?? "", amount: delta, undated: 0 }] : lines;
   const l = lines[i]; const undated = l.undated ?? l.amount;
@@ -56,7 +58,7 @@ export function useCalendarMonth(year: number, month: number, opts: { plannedSav
     return () => { live = false; };
   }, [year, month]);
 
-  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings }) : null),
+  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings, plannedItems: data.planned ?? [] }) : null),
     [data, year, month, opts.plannedSavings]);
 
   /** Ajout optimiste : visible tout de suite, enregistré ensuite. Renvoie l'erreur éventuelle. */

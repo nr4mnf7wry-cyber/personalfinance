@@ -1,10 +1,10 @@
 "use client";
-// Flux › Calendrier : le même calendrier que la Saisie (mode aperçu) — où j'en suis, ce qui arrive —
+// Plan › Ce mois : le même planificateur que la Saisie (ouvert sur l'aperçu) — où j'en suis, ce qui arrive —
 // plus le début de mois (Kakeibo), les piliers, l'épargne du mois et, en fin de mois, la répartition du reste.
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import AccountsClient from "@/components/budget/AccountsClient";
-import CalendarView, { PILLAR_COLOR } from "@/components/calendar/CalendarView";
+import Planner from "@/components/planner/Planner";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
@@ -13,20 +13,21 @@ import PageHeader from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
-import { pillarBreakdown, type MonthLine, type Pillar } from "@/lib/calendar/month";
+import { pillarBreakdown, type CalendarMonth, type MonthLine, type Pillar } from "@/lib/calendar/month";
 import { softLimitStatus, suggestedProjects } from "@/lib/flux/flow";
 import { num } from "@/lib/format";
-import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
-import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
 import { usePeriod } from "@/lib/hooks/usePeriod";
+import { usePlanner } from "@/lib/hooks/usePlanner";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { PILLAR_COLOR } from "@/lib/planner/colors";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
 
 export default function FluxClient() {
   const { year, month, setPeriod } = usePeriod();
-  const ctx = useCalendarContext();
-  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings });
+  const toast = useToast();
+  const c = usePlanner(year, month, toast);
+  const ctx = c.ctx;
   const s = useWealthSnapshot();
   const { prefs, update } = usePreferences();
   const now = new Date();
@@ -55,10 +56,10 @@ export default function FluxClient() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Flux" menu={[{ label: "Saisir", href: "/input" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
+      <PageHeader title="Ce mois" menu={[{ label: "Saisir", href: "/input" }, { label: "Analyse des dépenses", href: "/plan/analyse" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
         { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
       {c.cal && !complete && !c.data?.flow?.startConfirmedAt && <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} />}
-      <CalendarView mode="overview" year={year} month={month} onMonth={setPeriod} c={c} cats={cats} projects={ctx.projects} accounts={ctx.accounts} />
+      <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod} />
 
       {savings && (savings.savings != null || savings.reasons.length > 0) && (
         <section aria-label="Épargne du mois" className="card p-5 space-y-2">
@@ -126,11 +127,11 @@ export default function FluxClient() {
 }
 
 // Début de mois : revenus attendus − charges fixes − objectif d'épargne = disponible pour dépenser ; un geste pour confirmer
-function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: NonNullable<ReturnType<typeof useCalendarMonth>["cal"]>; avgIncome: number | null; planned: number | null; flow: any; onConfirm: (p: Record<string, unknown>) => Promise<string | null> }) {
+function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: CalendarMonth; avgIncome: number | null; planned: number | null; flow: any; onConfirm: (p: Record<string, unknown>) => Promise<string | null> }) {
   const toast = useToast();
   const [income, setIncome] = useState<number | null>(flow?.expectedIncome ?? (cal.totals.incomeReceived > 0 ? Math.max(cal.totals.incomeReceived, avgIncome ?? 0) : avgIncome));
   const [goal, setGoal] = useState<number | null>(flow?.savingsGoal ?? planned);
-  const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) : null;
+  const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) - cal.totals.plannedScheduled : null;
   return (
     <section aria-label="Début de mois" className="card p-5 space-y-3">
       <div className="grid sm:grid-cols-3 gap-3 items-end">

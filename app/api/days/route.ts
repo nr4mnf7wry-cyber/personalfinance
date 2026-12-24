@@ -16,18 +16,21 @@ export async function GET(req: Request) {
   // Charges fixes « payées automatiquement » dont la date est passée : enregistrées une fois (statut visible « auto »)
   const today = new Date().toISOString().slice(0, 10);
   const existing = await prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } });
-  const due = occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
+  const due = occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
   for (const o of due) {
     await prisma.dayEntry.create({ data: { userId, date: o.date, year: p.y, month: p.m, group: "fixes", category: o.category, amount: o.amount, fixedCostId: o.fixedCostId, note: "Payée automatiquement" } });
     await recomputeLine(prisma, { userId, year: p.y, month: p.m, group: "fixes", category: o.category, subCategory: "" });
   }
-  const [days, lines, flow, balance] = await Promise.all([
+  const goalIds = (await prisma.goal.findMany({ where: { userId }, select: { id: true } })).map((g) => g.id);
+  const [days, lines, flow, balance, planned, contributions] = await Promise.all([
     due.length ? prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } }) : Promise.resolve(existing),
     prisma.monthEntry.findMany({ where: { userId, year: p.y, month: p.m }, select: { group: true, category: true, subCategory: true, amount: true, undated: true, projectId: true } }),
     prisma.monthFlow.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
     prisma.monthBalance.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
+    prisma.plannedItem.findMany({ where: { userId, year: p.y, month: p.m } }),
+    goalIds.length ? prisma.goalContribution.findMany({ where: { goalId: { in: goalIds }, year: p.y, month: p.m } }) : Promise.resolve([]),
   ]);
-  return NextResponse.json({ days, lines, fixedCosts, flow, balance });
+  return NextResponse.json({ days, lines, fixedCosts, flow, balance, planned, contributions });
 }
 
 const createSchema = z.object({

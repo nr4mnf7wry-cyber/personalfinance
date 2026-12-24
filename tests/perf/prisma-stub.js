@@ -72,7 +72,7 @@ const G = { goal: [
 ], goalLine: [{ id: "l1", goalId: "g1", name: "Salle", budget: 5000, order: 0 }, { id: "l2", goalId: "g1", name: "Traiteur", budget: 6000, order: 1 }],
   goalContribution: [{ id: "c1", goalId: "g1", year: 2026, month: 9, amount: 3000, source: "manual", createdAt: D("2026-09-30") }, { id: "c2", goalId: "g1", year: 2026, month: 10, amount: 1800, source: "plan", createdAt: D("2026-10-31") }],
   monthFlow: [], salaryLedger: [],
-  dayEntry: [],
+  dayEntry: [], plannedItem: [],
   fixedCost: [
     { id: "fc1", userId: "demo-user", name: "Loyer", category: "Loyer", amount: 900, dayOfMonth: 5, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, debtId: null, autoPaid: false, provision: false, overrides: null, confirmed: true, archived: false },
     { id: "fc2", userId: "demo-user", name: "Internet", category: "Internet", amount: 45, dayOfMonth: 27, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, debtId: null, autoPaid: false, provision: false, overrides: null, confirmed: true, archived: false },

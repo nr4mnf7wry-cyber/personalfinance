@@ -3,7 +3,8 @@
 //  Charges fixes       = payées (saisies) + prévues non encore payées (charges fixes planifiées)
 //  Dépenses variables  = total du mois (sans date + datées) — le même total que toutes les analyses
 //  Objectif d'épargne  = confirmé en début de mois, sinon versements prévus des objectifs (marqué « estimé »)
-//  Reste à dépenser    = revenus − charges fixes − objectif d'épargne − dépenses variables
+//  Dépenses planifiées = dépenses prévues (planificateur) non encore payées — même règle que les charges fixes prévues
+//  Reste à dépenser    = revenus − charges fixes − objectif d'épargne − dépenses variables − dépenses planifiées
 //  Par jour restant    = reste ÷ jours restants (aujourd'hui compris) ; mois passé : sans objet
 //  Rythme              = variables ÷ (budget variable × part du mois écoulée) : ≤ 1 neutre, ≤ 1,2 ambre, au-delà rouge
 // Valeur inconnue → null, jamais 0 par défaut.
@@ -20,7 +21,7 @@ export type CalendarMonth = {
   undated: { group: string; category: string; amount: number }[];
   totals: {
     incomeReceived: number; incomeExpected: number | null; income: number | null; incomeSource: "confirmé" | "reçu" | "estimé" | null;
-    fixedPaid: number; fixedScheduled: number; fixed: number;
+    fixedPaid: number; fixedScheduled: number; fixed: number; plannedScheduled: number;
     variables: number;
     savingsGoal: number | null; savingsGoalSource: "confirmé" | "estimé" | null;
     reste: number | null; perDay: number | null; daysLeft: number | null; pace: "neutral" | "amber" | "red"; paceRatio: number | null;
@@ -32,7 +33,7 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function computeCalendarMonth(input: { year: number; month: number; dayEntries: DayEntry[]; monthLines: MonthLine[]; fixedCosts: FixedCost[]; flow: FlowRow;
-  plannedSavings: number | null; today?: Date }): CalendarMonth {
+  plannedSavings: number | null; today?: Date; plannedItems?: { group: string; amount: number; paidEntryId?: string | null }[] }): CalendarMonth {
   const { year, month } = input; const today = input.today ?? new Date();
   const n = daysIn(year, month);
   const occ = occurrencesIn(input.fixedCosts, year, month).map((o) => {
@@ -44,7 +45,7 @@ export function computeCalendarMonth(input: { year: number; month: number; dayEn
     const entries = input.dayEntries.filter((d) => d.date === date);
     const out = entries.filter((e) => e.group !== "revenus");
     return { date, entries, spent: r2(out.reduce((a, e) => a + e.amount, 0)), income: r2(entries.filter((e) => e.group === "revenus").reduce((a, e) => a + e.amount, 0)),
-      categories: Array.from(new Set(out.map((e) => e.category))), planned: occ.filter((o) => o.date === date) };
+      categories: Array.from(new Set(out.map((e) => e.category))), planned: occ.filter((o) => o.date === date && !o.unscheduled) };
   });
   // Totaux du mois : lignes mensuelles (qui incluent déjà les montants datés enregistrés) + saisies optimistes encore en cours
   const pending = input.dayEntries.filter((d) => d.pending);
@@ -63,17 +64,19 @@ export function computeCalendarMonth(input: { year: number; month: number; dayEn
   const savingsGoal = input.flow?.savingsGoal ?? input.plannedSavings;
   const savingsGoalSource = input.flow?.savingsGoal != null && confirmed ? "confirmé" : savingsGoal != null ? "estimé" : null;
   const fixed = r2(fixedPaid + fixedScheduled);
-  const reste = income != null ? r2(income - fixed - (savingsGoal ?? 0) - variables) : null;
+  // Dépenses prévues non payées (une fois payées, elles sont dans les dépenses réelles : jamais comptées deux fois)
+  const plannedScheduled = r2((input.plannedItems ?? []).filter((p) => p.group !== "revenus" && !p.paidEntryId).reduce((a, p) => a + p.amount, 0));
+  const reste = income != null ? r2(income - fixed - (savingsGoal ?? 0) - variables - plannedScheduled) : null;
   const cur = today.getFullYear() === year && today.getMonth() + 1 === month;
   const future = year * 12 + month > today.getFullYear() * 12 + today.getMonth() + 1;
   const daysLeft = cur ? n - today.getDate() + 1 : future ? n : null;
   const perDay = reste != null && daysLeft ? r2(reste / daysLeft) : null;
-  const budget = income != null ? income - fixed - (savingsGoal ?? 0) : null;
+  const budget = income != null ? income - fixed - (savingsGoal ?? 0) - plannedScheduled : null;
   const elapsed = cur ? today.getDate() / n : future ? 0 : 1;
   const paceRatio = budget != null && budget > 0 && elapsed > 0 ? variables / (budget * elapsed) : null;
   const pace = reste != null && reste < 0 ? "red" : paceRatio == null || paceRatio <= 1 ? "neutral" : paceRatio <= 1.2 ? "amber" : "red";
   return { year, month, days, undated, occurrences: occ,
-    totals: { incomeReceived, incomeExpected, income, incomeSource, fixedPaid, fixedScheduled, fixed, variables, savingsGoal, savingsGoalSource, reste, perDay, daysLeft, pace, paceRatio } };
+    totals: { incomeReceived, incomeExpected, income, incomeSource, fixedPaid, fixedScheduled, fixed, plannedScheduled, variables, savingsGoal, savingsGoalSource, reste, perDay, daysLeft, pace, paceRatio } };
 }
 
 /** Kakeibo : piliers des dépenses variables (les charges fixes forment leur propre groupe). */
