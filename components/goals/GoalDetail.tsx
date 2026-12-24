@@ -5,14 +5,14 @@ import { useMemo, useState } from "react";
 import { Line, LineChart, Area, ComposedChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
-import { PlanOptions, FeasBadge, FUNDING_LABEL, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import { FeasBadge, FUNDING_LABEL, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
-import { PrimaryKpi } from "@/components/ui/Kpi";
+import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import RowMenu from "@/components/ui/RowMenu";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
@@ -21,10 +21,11 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
 import { DEFAULT_ASSUMPTIONS, type McOutput } from "@/lib/finance/montecarlo";
-import { axisEuro } from "@/lib/format";
+import { axisEuro, num } from "@/lib/format";
 import { projectSpending } from "@/lib/goals/current";
 import { accelerate, projectTracking, valueAfter } from "@/lib/goals/plan";
 import type { GoalSource } from "@/lib/goals/sources";
+import { goalVerdict } from "@/lib/goals/verdict";
 import { useGoalProbability } from "@/lib/hooks/useGoalProbability";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
 import { GOLD, SLATE, VIZ } from "@/lib/theme";
@@ -70,19 +71,21 @@ export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: stri
 
       {g.closingSummary && <ClosingSummary s={g.closingSummary} />}
 
-      <section aria-label="Progression">
-        <PrimaryKpi label="Progression" value={plan.pct == null ? null : plan.pct * 100} isPct
-          note={<>{p.input.current == null ? "—" : <Amount value={p.input.current} digits={0} />} sur {p.input.target == null ? "—" : <Amount value={p.input.target} digits={0} />} · atteint au rythme prévu : {fmtMonth(plan.completion)}</>} />
-        <div className="mt-3 max-w-xl"><Progress pct={plan.pct} label="Progression" /></div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-small"><FeasBadge f={plan.feasibility} />
-          <span className="text-muted">Requis {plan.required == null ? "—" : <Amount value={plan.required} digits={0} />}/mois · prévu {g.monthlyPlanned == null ? "—" : <Amount value={g.monthlyPlanned} digits={0} />}/mois · {p.currentSource}</span></div>
-        {plan.options.length > 0 && <p className="mt-2 text-sm"><PlanOptions options={plan.options} /></p>}
-        {[...p.reasons, ...plan.reasons].length > 0 && <p className="mt-1 text-caption text-muted">{[...new Set([...p.reasons, ...plan.reasons])].join(" · ")}</p>}
+      <section aria-label="Progression" className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="statement-label">Progression</p>
+            <p className="statement-figure">{plan.pct == null ? "—" : `${num(plan.pct * 100, 1)} %`}</p>
+          </div>
+          <FeasBadge f={plan.feasibility} />
+        </div>
+        <Progress pct={plan.pct} label="Progression" />
+        <p className="text-small text-muted">{p.input.current == null ? "—" : <Amount value={p.input.current} digits={0} />} sur {p.input.target == null ? "—" : <Amount value={p.input.target} digits={0} />}</p>
+        <VerdictLine v={goalVerdict(plan, p.input, g.monthlyPlanned)} />
       </section>
 
       <SourcesSection p={p} d={d} onEdit={() => setEditing(true)} />
-      <p className="text-small"><button type="button" className="underline" onClick={onAssumptions}>Hypothèses utilisées</button>
-        <span className="text-muted"> · capacité {d.capacity.value == null ? "inconnue" : <Amount value={d.capacity.value} digits={0} />}/mois{p.returnSource ? ` · rendement ${p.input.expectedReturnPct ?? "?"} % (${p.returnSource})` : ""}</span></p>
+      <p className="text-caption text-muted"><button type="button" className="underline" onClick={onAssumptions}>Hypothèses</button> · capacité {d.capacity.value == null ? "inconnue" : <Amount value={d.capacity.value} digits={0} />}/mois{p.returnSource ? ` · rendement ${p.input.expectedReturnPct ?? "?"} %` : ""}</p>
       <Milestones plan={plan} />
       <Timeline p={p} />
       {g.type === "wealth" && <Probability p={p} d={d} />}
@@ -188,8 +191,12 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
   const al = p.allocation;
   return (
     <section aria-label="Sources" className="space-y-2">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D'où vient le montant actuel</h2><Button size="sm" onClick={onEdit}>Sources…</Button></div>
-      {!al ? (
+      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
+      {al && al.parts.length === 1 && al.contributionsAfter === 0 ? (
+        <p className="text-sm flex justify-between gap-3"><span>{al.parts[0].label}{al.parts[0].asOf && <span className="text-caption text-muted"> · au {new Date(al.parts[0].asOf).toLocaleDateString("fr-BE")}</span>}
+          {d.assumptions.allocationMode === "priority" && <InfoTip text="Source partagée : l'objectif le plus prioritaire se remplit d'abord jusqu'à sa cible, le suivant reçoit le reste." />}</span>
+          <span className="tabular-nums">{al.parts[0].amount == null ? "—" : <Amount value={al.parts[0].amount} digits={0} />}</span></p>
+      ) : !al ? (
         <p className="text-sm text-muted">{p.currentSource}. {p.goal.currentMode === "manual" ? "" : "Reliez un compte, un placement ou votre épargne totale pour un suivi automatique."}</p>
       ) : (
         <table className="w-full text-sm">
@@ -205,7 +212,7 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
           </tbody>
         </table>
       )}
-      {d.assumptions.allocationMode === "priority" && al && <p className="text-caption text-muted">Source partagée : l'objectif le plus prioritaire se remplit d'abord jusqu'à sa cible, le suivant reçoit le reste.</p>}
+      {d.assumptions.allocationMode === "priority" && al && (al.parts.length > 1 || al.contributionsAfter > 0) && <p className="text-caption text-muted">Source partagée : le plus prioritaire se remplit d&apos;abord.</p>}
     </section>
   );
 }
@@ -314,5 +321,24 @@ function ClosingSummary({ s }: { s: any }) {
       <p>Cible <Amount value={s.target} digits={0} /> · mis de côté <Amount value={s.setAside} digits={0} /> · dépensé <Amount value={s.spent} digits={0} />{s.budgetTotal != null && <> · budget des postes <Amount value={s.budgetTotal} digits={0} /></>}</p>
       {s.lines?.length > 0 && <ul className="text-muted">{s.lines.map((l: any) => <li key={l.name}>{l.name} : {l.budget == null ? "—" : <Amount value={l.budget} digits={0} />} prévu · <Amount value={l.spent} digits={0} /> réel</li>)}</ul>}
     </section>
+  );
+}
+
+// Une phrase de verdict, puis les choix possibles, chacun sur sa ligne (montants masquables)
+function VerdictLine({ v }: { v: ReturnType<typeof goalVerdict> }) {
+  const eta = (e: Date | null, m: number | null) => e ? <>Au rythme prévu{m != null && <> de <Amount value={m} digits={0} />/mois</>}, cible atteinte vers {fmtMonth(e)}.</> : m == null ? <>Indiquez un versement mensuel pour estimer la date.</> : null;
+  if (v.kind === "done") return <p className="text-small text-positive">Objectif atteint.</p>;
+  if (v.kind === "no_target") return <p className="text-small text-muted">Cible à définir.</p>;
+  if (v.kind === "no_current") return <p className="text-small text-muted">Montant actuel inconnu : reliez une source.</p>;
+  if (v.kind === "on_track" || v.kind === "incomplete") return <p className="text-small">{eta(v.eta, v.monthly)}</p>;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-small">{v.deadline && <>{v.passed ? "Échéance dépassée" : "En retard sur l'échéance"} ({fmtMonth(v.deadline)}). </>}{eta(v.eta, v.monthly)}</p>
+      {v.choices.length > 0 && (
+        <ul className="text-small text-muted space-y-0.5">
+          {v.choices.map((c) => <li key={c.kind}>→ {c.kind === "increase" ? <>Épargner <Amount value={c.value} digits={0} /> de plus par mois</> : c.kind === "delay" ? <>Repousser l&apos;échéance de {c.value} mois</> : <>Réduire la cible de <Amount value={c.value} digits={0} /></>}</li>)}
+        </ul>
+      )}
+    </div>
   );
 }

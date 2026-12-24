@@ -11,8 +11,18 @@ import { useTween } from "@/lib/hooks/useTween";
 export type Focus = "revenus" | "fixes" | "epargne" | "variables" | "planifiees" | null;
 const PACE = { neutral: "bg-ink", amber: "bg-warning", red: "bg-negative" } as const;
 
-function Term({ id, label, value, sign, focus, onFocus, sub }: { id: Exclude<Focus, null>; label: string; value: number | null; sign?: "−"; focus: Focus; onFocus: (f: Focus) => void; sub?: string }) {
+function Term({ id, label, value, sign, focus, onFocus, sub, still }: { id: Exclude<Focus, null>; label: string; value: number | null; sign?: "−"; focus: Focus; onFocus: (f: Focus) => void; sub?: string; still?: boolean }) {
   const on = focus === id;
+  // Terme sans postes dans le calendrier (épargne visée) : affiché, pas cliquable
+  if (still) return (
+    <>
+      {sign && <span className="statement-op" aria-hidden="true">{sign}</span>}
+      <span className="statement-term is-static">
+        <span className="statement-term-label">{label}{sub && <span className="sr-only"> ({sub})</span>}</span>
+        <span className="statement-term-value">{value == null ? "—" : <Amount value={value} digits={0} subtle />}</span>
+      </span>
+    </>
+  );
   return (
     <>
       {sign && <span className="statement-op" aria-hidden="true">{sign}</span>}
@@ -46,7 +56,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
     <section aria-label="Relevé du mois" className="statement">
       <div className="statement-hero">
         <div className="min-w-0">
-          <p className="statement-label">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − épargne prévue − dépenses variables − dépenses planifiées non payées." /></p>
+          <p className="statement-label">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − épargne visée − dépenses variables − dépenses planifiées non payées. L'épargne réelle se mesure en fin de mois avec vos soldes." /></p>
           {reste.shown == null
             ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à indiquer</p>
             : <p className={`statement-figure ${negative ? "text-negative" : ""}`} aria-live="polite"><Amount value={reste.shown} digits={0} subtle /></p>}
@@ -60,7 +70,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
       <div className="statement-equation" role="group" aria-label="Calcul du reste à dépenser">
         <Term id="revenus" label={t.incomeSource === "reçu" ? "Revenus reçus" : "Revenus"} value={t.income} focus={focus} onFocus={onFocus} sub={t.incomeSource ?? undefined} />
         <Term id="fixes" sign="−" label="Charges fixes" value={t.fixed} focus={focus} onFocus={onFocus} />
-        <Term id="epargne" sign="−" label="Épargne" value={t.savingsGoal} focus={focus} onFocus={onFocus} sub={t.savingsGoalSource === "estimé" ? "d'après vos objectifs" : undefined} />
+        <Term id="epargne" sign="−" label="Épargne visée" value={t.savingsGoal} focus={focus} onFocus={onFocus} still sub={t.savingsGoalSource === "estimé" ? "d'après vos objectifs" : undefined} />
         <Term id="variables" sign="−" label="Variables" value={t.variables} focus={focus} onFocus={onFocus} />
         {t.plannedScheduled > 0 && <Term id="planifiees" sign="−" label="Planifiées" value={t.plannedScheduled} focus={focus} onFocus={onFocus} />}
       </div>
