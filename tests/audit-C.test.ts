@@ -1,8 +1,15 @@
 // Tests de non-régression de l'audit (lot C) : prêts, fiscalité des placements, paramètres, taux de change historiques.
+import * as ReactNS from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
+import { Limits } from "@/components/tax/TaxDetail";
 import { computeLoanState, loanStateAt } from "@/lib/finance/loan";
 import { debtRemaining } from "@/lib/finance/metrics";
 import { buildAppData } from "@/lib/tax/appData";
+import { computeTax, emptyAppData } from "@/lib/tax/engine";
+import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
+import { emptyProfile } from "@/lib/tax/profile";
+import { loadTaxParams } from "./helpers/taxParams";
 
 const snap = (over: any = {}): any => ({ transactions: [], instruments: [], dividends: [], histories: {}, rates: { EUR: 1 }, debts: [], entries: [],
   employer: { instrumentIds: new Set() }, listedMarketValue: null, ...over });
@@ -61,8 +68,6 @@ describe("L13 — mensualité inférieure ou égale aux intérêts", () => {
   });
 });
 
-import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
-
 describe("H7 — avantage imposable et précompte de la fiche de paie : montants en EUR", () => {
   it("lot RSU en USD : 1 100 € saisis restent 1 100 € (pas de conversion par le taux USD)", () => {
     const tx: any[] = [{ id: "t1", date: "2026-03-10", instrumentId: "emp", ticker: "EMP", type: "achat", quantity: 10, amount: 0, currency: "USD",
@@ -84,5 +89,53 @@ describe("M20 — vente supérieure à la quantité détenue : produit proportio
     const r = capitalGains([], 2026, tx, [], {}, { EUR: 1 });
     expect(r.sales).toHaveLength(1);
     expect(r.sales[0].gain).toBeCloseTo(0, 6);
+  });
+});
+
+const taxParams = loadTaxParams();
+function single50k() {
+  const p = emptyProfile();
+  p.region = "VL"; p.municipality = "Gand"; p.municipalRate = 7; p.marital = "single"; p.propertiesConfirmed = true;
+  p.persons[0].birthYear = 1985;
+  Object.assign(p.persons[0].employee!, { grossTaxable: 50000, socialContrib: 6535, withholding: 11000, monthsCovered: 12 });
+  return p;
+}
+
+describe("M15 — données fiscales écartées sans signal", () => {
+  const interest = [{ incomeYear: 2026, holder: "Moi", isRegulated: true, grossInterest: 1500, withholdingTax: 72, institution: "Banque" }];
+  it("paramètre de l'épargne réglementée absent : ligne « manquant » et paramètre listé", () => {
+    const params = taxParams.filter((p) => !p.key.startsWith("savings.regulated"));
+    const a = buildAppData(snap(), interest, params, 2026);
+    const r = computeTax(single50k(), params, 2026, a);
+    const line = r.lines.find((l) => l.id.startsWith("regint"));
+    expect(line?.status).toBe("manquant");
+    expect(r.missingParams).toContain("savings.regulated_exemption");
+    expect(r.complete).toBe(false);
+  });
+  it("plus-values : vente sans cours de référence au 31/12/2025 → ligne « a_verifier », résultat incomplet", () => {
+    const tx = [
+      { date: "2025-03-01", ticker: "X", instrumentId: "x", type: "achat", quantity: 10, amount: 1000, currency: "EUR" },
+      { date: "2026-05-01", ticker: "X", instrumentId: "x", type: "vente", quantity: 10, amount: 30000, currency: "EUR" },
+    ];
+    const a = buildAppData(snap({ transactions: tx, instruments: [{ id: "x", name: "X" }] }), [], taxParams, 2026);
+    expect(a.cgt?.incomplete?.length).toBeGreaterThan(0);
+    const r = computeTax(single50k(), taxParams, 2026, a);
+    expect(r.lines.find((l) => l.id === "cgt")?.status).toBe("a_verifier");
+    expect(r.complete).toBe(false);
+  });
+  it("réduction d'impôt dont le paramètre manque : estimation incomplète", () => {
+    const p = single50k(); p.persons[0].deductions.donations = 500;
+    const params = taxParams.filter((x) => !x.key.startsWith("gifts."));
+    const r = computeTax(p, params, 2026, emptyAppData());
+    expect(r.lines.find((l) => l.id.startsWith("gifts"))?.amount).toBeNull();
+    expect(r.complete).toBe(false);
+  });
+});
+
+describe("L10 — exercice d'imposition = année de revenus sélectionnée + 1", () => {
+  it("revenus 2024 → exercice 2025", () => {
+    (globalThis as any).React = ReactNS; // JSX classique (tsconfig « preserve »)
+    const html = renderToStaticMarkup(ReactNS.createElement(Limits as any, { year: 2024 }));
+    expect(html).toContain("exercice 2025");
   });
 });

@@ -32,6 +32,11 @@ export function buildAppData(s: SnapshotLike, interest: InterestLine[], params: 
   // Intérêts
   const reg = regulatedSavings(params, year, interest);
   if (reg.ok) a.regulatedInterest = reg.perHolder.map((h) => ({ holder: h.holder, gross: h.gross, exempt: h.exempt, taxable: h.taxable, withheld: h.withheld }));
+  else {
+    // paramètre absent : les intérêts restent repris (montants saisis), signalés « manquant »
+    const regLines = interest.filter((i) => i.incomeYear === year && i.isRegulated);
+    if (regLines.length) a.regulatedInterestMissing = { gross: regLines.reduce((x, i) => x + i.grossInterest, 0), withheld: regLines.reduce((x, i) => x + i.withholdingTax, 0), reason: (reg as any).reason };
+  }
   const other = interest.filter((i) => i.incomeYear === year && !i.isRegulated);
   if (other.length) a.otherInterest = { gross: other.reduce((x, i) => x + i.grossInterest, 0), withheld: other.reduce((x, i) => x + i.withholdingTax, 0) };
 
@@ -49,7 +54,13 @@ export function buildAppData(s: SnapshotLike, interest: InterestLine[], params: 
   const hasSales = yearTx.some((t: any) => t.type === "vente");
   if (hasSales || cg.ok) {
     const rate = params.find((p) => p.key === "cgt.rate" && p.incomeYear === year)?.value ?? null;
-    a.cgt = { estimatedTax: cg.ok ? cg.estimatedTax : null, withheld: cg.withheld, net: cg.net, exemption: cg.ok ? cg.exemption : null, unusedExemption: cg.ok ? cg.unusedExemption : null, ratePct: rate, reason: cg.ok ? undefined : (cg as any).reason };
+    // ventes laissées hors du résultat net : le montant affiché est incomplet
+    const nameOf = (k: string) => inst(k)?.name ?? k;
+    const incomplete = [
+      ...cg.unknownReference.map((k) => `Cours du 31/12/2025 manquant : ventes de ${nameOf(k)} non estimées.`),
+      ...cg.employerBasisUnknown.map((k) => `Valeur d'acquisition des actions de l'employeur inconnue : ventes de ${nameOf(k)} non estimées.`),
+    ];
+    a.cgt = { estimatedTax: cg.ok ? cg.estimatedTax : null, withheld: cg.withheld, net: cg.net, exemption: cg.ok ? cg.exemption : null, unusedExemption: cg.ok ? cg.unusedExemption : null, ratePct: rate, reason: cg.ok ? undefined : (cg as any).reason, incomplete };
   }
   a.securitiesAccountValue = s.listedMarketValue ?? null;
   a.unrealizedGain = s.listedMarketValue != null && s.listedInvestedCapital != null ? s.listedMarketValue - s.listedInvestedCapital : null;
