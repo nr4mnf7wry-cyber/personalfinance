@@ -173,3 +173,101 @@ it("M22 a11y : le champ du code d'invitation a un libellé associé", async () =
   const id = /<input[^>]*?\sid="([^"]+)"[^>]*?value=\{joinCode\}/.exec(src)?.[1];
   expect(id && (src.includes(`htmlFor="${id}"`) || /aria-label/.test(src))).toBeTruthy();
 });
+
+// =====================================================================================
+// M23 / L14 — inscription : adresses admin réservées, réponse générique, limite par IP
+// =====================================================================================
+function attemptsDb(counts: Record<string, number> = {}) {
+  const rows: { id: string; email: string }[] = [];
+  h.db.loginAttempt = {
+    create: vi.fn(async ({ data }: any) => { await Promise.resolve(); const r = { id: `a${rows.length}`, email: data.email }; rows.push(r); return r; }),
+    count: vi.fn(async ({ where }: any) => { await Promise.resolve(); return (counts[where.email] ?? 0) + rows.filter((r) => r.email === where.email).length; }),
+    findMany: vi.fn(async ({ where }: any) => { await Promise.resolve(); return rows.filter((r) => r.email === where.email).map(() => ({ createdAt: new Date() })); }),
+    deleteMany: vi.fn(async () => ({ count: 0 })),
+    delete: vi.fn(async () => ({})),
+  };
+  return rows;
+}
+const registerReq = (body: unknown, ip = "203.0.113.9") => new Request("http://localhost/api/register", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
+
+describe("M23 L14 inscription", () => {
+  beforeEach(() => {
+    process.env.ADMIN_EMAILS = "boss@test.be";
+    process.env.EODHD_ALLOWED_EMAILS = "fund@test.be";
+    attemptsDb();
+    h.db.user = { findUnique: vi.fn(async () => null), create: vi.fn(async ({ data }: any) => ({ id: "new", email: data.email })) };
+  });
+
+  it("M23 une adresse admin ou EODHD sans compte ne peut pas être enregistrée", async () => {
+    const { POST } = await import("@/app/api/register/route");
+    for (const email of ["Boss@test.be", "fund@test.be"]) {
+      const res = await POST(registerReq({ email, password: "motdepasse1" }));
+      expect(res.status).toBe(400);
+    }
+    expect(h.db.user.create).not.toHaveBeenCalled();
+  });
+
+  it("L14 réponse identique pour une adresse déjà utilisée ou réservée", async () => {
+    const { POST } = await import("@/app/api/register/route");
+    const reserved = await (await POST(registerReq({ email: "boss@test.be", password: "motdepasse1" }))).json();
+    h.db.user.findUnique = vi.fn(async () => ({ id: "x" }));
+    const res = await POST(registerReq({ email: "taken@test.be", password: "motdepasse1" }));
+    const taken = await res.json();
+    expect(taken.error).toBe("Inscription impossible avec cette adresse.");
+    expect(reserved.error).toBe(taken.error);
+  });
+
+  it("L14 inscriptions limitées par adresse IP", async () => {
+    attemptsDb({ "register:203.0.113.9": 50 });
+    const { POST } = await import("@/app/api/register/route");
+    expect((await POST(registerReq({ email: "x@test.be", password: "motdepasse1" }))).status).toBe(429);
+  });
+});
+
+// =====================================================================================
+// L14 — connexion : limite atomique, limite par IP, temps constant, durée de session
+// =====================================================================================
+describe("L14 connexion", () => {
+  const authorize = async (email: string, password: string, ip = "198.51.100.7") => {
+    const { authOptions } = await import("@/lib/auth");
+    return (authOptions.providers[0] as any).options.authorize({ email, password }, { headers: { "x-forwarded-for": ip } });
+  };
+
+  it("L14 limite atomique : 20 tentatives simultanées ne vérifient pas plus de 8 mots de passe", async () => {
+    attemptsDb();
+    h.db.user = { findUnique: vi.fn(async () => null) };
+    await Promise.allSettled(Array.from({ length: 20 }, () => authorize("victim@test.be", "faux")));
+    expect(h.db.user.findUnique.mock.calls.length).toBeLessThanOrEqual(8);
+  });
+
+  it("L14 limite par adresse IP (pulvérisation sur plusieurs comptes)", async () => {
+    attemptsDb({ "loginIp:198.51.100.7": 100 });
+    h.db.user = { findUnique: vi.fn(async () => null) };
+    await expect(authorize("other@test.be", "faux")).rejects.toThrow("TOO_MANY_ATTEMPTS");
+  });
+
+  it("L14 adresse inconnue : bcrypt est quand même exécuté (pas d'écart de temps)", async () => {
+    attemptsDb();
+    h.db.user = { findUnique: vi.fn(async () => null) };
+    const bcrypt = (await import("bcryptjs")).default;
+    const spy = vi.spyOn(bcrypt, "compare");
+    expect(await authorize("nobody@test.be", "faux")).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("L14 session JWT de 7 jours, renouvelée chaque jour", async () => {
+    const { authOptions } = await import("@/lib/auth");
+    expect(authOptions.session?.maxAge).toBe(7 * 24 * 3600);
+    expect(authOptions.session?.updateAge).toBe(24 * 3600);
+  });
+
+  it("journaux : l'erreur Prisma brute n'est pas journalisée à la connexion", async () => {
+    const err = Object.assign(new Error("Invalid `prisma.user.findUnique()` invocation:\n\n  where: { email: \"secret@test.be\" }"), { code: "P2000" });
+    h.db.loginAttempt = { create: vi.fn(async () => { throw err; }), findMany: vi.fn(async () => { throw err; }), count: vi.fn(async () => { throw err; }) };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await authorize("secret@test.be", "x")).toBeNull();
+    const logged = spy.mock.calls.flat().map((x) => (typeof x === "string" ? x : JSON.stringify(x) ?? String(x))).join(" ");
+    expect(logged).not.toContain("secret@test.be");
+    expect(spy.mock.calls.flat().some((x) => x instanceof Error)).toBe(false);
+  });
+});
