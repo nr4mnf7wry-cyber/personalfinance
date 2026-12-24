@@ -201,3 +201,46 @@ describe("L11 L5 L4 : performance et variations", () => {
     expect(r.find((x) => x.category === "Courses")!.deltaPct).toBe(50);
   });
 });
+
+describe("M2 : cache des lectures et écritures concurrentes", () => {
+  test("M2 une lecture partie avant une écriture n'est ni mise en cache comme fraîche ni servie après", async () => {
+    vi.resetModules();
+    let serverDays: any[] = []; let hold = true;
+    const resolvers: (() => void)[] = [];
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("fetch", (url: string, init?: any) => {
+      if ((init?.method ?? "GET") === "GET") {
+        const snapshot = JSON.stringify({ days: serverDays, lines: [], fixedCosts: [], flow: null, balance: null });
+        const res = { ok: true, status: 200, json: async () => JSON.parse(snapshot) };
+        return hold ? new Promise((r) => resolvers.push(() => r(res))) : Promise.resolve(res);
+      }
+      serverDays = [...serverDays, { id: `e${serverDays.length + 1}`, date: "2026-12-10", group: "variables", category: "Courses", amount: 50 }];
+      return Promise.resolve({ ok: true, status: 200, json: async () => serverDays.at(-1) });
+    });
+    delete (globalThis as any).__ftWriteHook;
+    try {
+      const api = await import("@/lib/api");
+      const cm = await import("@/lib/hooks/useCalendarMonth");
+      const pending = cm.fetchMonth(2026, 12);                 // lecture en cours (montage, préchargement)
+      await api.sendJson("/api/days", "POST", { amount: 50 }); // écriture pendant la lecture
+      // lecture forcée après l'écriture : ne doit pas réutiliser la lecture d'avant
+      const forced = cm.fetchMonth(2026, 12, true);
+      resolvers.splice(0).forEach((r) => r());
+      await pending;
+      hold = false; resolvers.splice(0).forEach((r) => r());
+      expect((await forced).days).toHaveLength(1);
+      const again = await cm.fetchMonth(2026, 12);
+      expect(again.days).toHaveLength(1);
+
+      // getJson : une lecture demandée après une écriture ne reçoit pas la réponse d'avant l'écriture
+      hold = true;
+      const p1 = api.getJson("/api/entries-x");
+      await api.sendJson("/api/entries-x", "POST", {});
+      const p2 = api.getJson("/api/entries-x");
+      hold = false; resolvers.splice(0).forEach((r) => r());
+      const [a, b] = await Promise.all([p1, p2]);
+      expect(a).not.toBe(b);
+      expect((b as any).days).toHaveLength(2);
+    } finally { delete (globalThis as any).__ftWriteHook; vi.resetModules(); }
+  });
+});

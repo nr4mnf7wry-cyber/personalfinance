@@ -14,19 +14,24 @@ export type MonthData = { days: (DayEntry & { year: number; month: number })[]; 
   planned?: PlannedRow[]; contributions?: Contribution[] };
 
 const cache = new Map<string, { v: number; data: MonthData }>();
-const inflight = new Map<string, Promise<MonthData>>();
+const inflight = new Map<string, { v: number; p: Promise<MonthData> }>();
 const key = (y: number, m: number) => `${y}-${m}`;
 const shift = (y: number, m: number, d: number) => { const i = y * 12 + (m - 1) + d; return [Math.floor(i / 12), (i % 12) + 1] as const; };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+// Version capturée AVANT la lecture et estampillée sur le résultat : une écriture survenue pendant la lecture
+// rend celle-ci périmée. Lecture forcée ou version changée : la lecture en cours (état d'avant) n'est pas réutilisée.
 export function fetchMonth(y: number, m: number, force = false): Promise<MonthData> {
-  const k = key(y, m); const c = cache.get(k);
-  if (!force && c && c.v === getDataVersion()) return Promise.resolve(c.data);
-  if (inflight.has(k)) return inflight.get(k)!;
-  const p = getJson<MonthData>(`/api/days?annee=${y}&mois=${m}`).then((d) => { cache.set(k, { v: getDataVersion(), data: d }); inflight.delete(k); return d; })
-    .catch((e) => { inflight.delete(k); throw e; });
-  inflight.set(k, p); return p;
+  const k = key(y, m); const c = cache.get(k); const v = getDataVersion();
+  if (!force && c && c.v === v) return Promise.resolve(c.data);
+  const f = inflight.get(k);
+  if (!force && f && f.v === v) return f.p;
+  const done = () => { if (inflight.get(k)?.p === p) inflight.delete(k); };
+  const p: Promise<MonthData> = getJson<MonthData>(`/api/days?annee=${y}&mois=${m}`)
+    .then((d) => { if ((cache.get(k)?.v ?? -1) <= v) cache.set(k, { v, data: d }); done(); return d; })
+    .catch((e) => { done(); throw e; });
+  inflight.set(k, { v, p }); return p;
 }
 /** Remplace le mois en cache sans attendre le serveur (mise à jour optimiste) ; la version suit les écritures. */
 export function put(y: number, m: number, f: (d: MonthData) => MonthData) {
