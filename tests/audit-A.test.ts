@@ -85,3 +85,50 @@ describe("H8 M15 — instruments, dividendes, paramètres fiscaux : l'erreur rem
   });
 });
 
+
+describe("H1 — profil fiscal / salaire : une lecture en échec ou illisible n'est jamais « rien d'enregistré »", () => {
+  it("décision : absent / erreur / illisible, autosave bloqué sauf absent ou lu", async () => {
+    const { docLoadOf, docLoadError, canAutosave, docLoadMessage } = await import("@/lib/docLoad");
+    const absent = docLoadOf({ profile: null, updatedAt: null, encryption: true }, "profile");
+    const invalid = docLoadOf({ profile: null, invalid: true, encryption: true }, "profile");
+    const failed = docLoadError(new Error("Erreur 500"));
+    const ok = docLoadOf({ profile: { persons: [] }, invalid: false }, "profile");
+    expect([absent.status, invalid.status, failed.status, ok.status]).toEqual(["absent", "invalid", "error", "ok"]);
+    expect([canAutosave(absent), canAutosave(ok), canAutosave(invalid), canAutosave(failed), canAutosave({ status: "loading" })]).toEqual([true, true, false, false, false]);
+    expect(docLoadMessage(invalid, "le profil fiscal")).toMatch(/n'a pas pu être lu.*rien n'a été écrasé/i);
+    expect(docLoadMessage(failed, "le profil fiscal")).toMatch(/Erreur 500/);
+    expect(docLoadMessage(absent, "le profil fiscal")).toBeNull();
+  });
+
+  it("useSalaryLedger : après une lecture en échec, une modification n'envoie aucun PUT", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      api.getJson.mockRejectedValue(new Error("Erreur 500"));
+      api.sendJson.mockResolvedValue(resp(true));
+      const { useSalaryLedger } = await import("@/lib/hooks/useSalaryLedger");
+      const { emptyLedger } = await import("@/lib/tax/salary");
+      const h = useSalaryLedger(2026);
+      await vi.advanceTimersByTimeAsync(1);
+      h.update(emptyLedger());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(api.sendJson).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("useSalaryLedger : un document illisible (invalid) n'est pas remplacé par un registre vide", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      api.getJson.mockResolvedValue({ ledger: null, invalid: true, encryption: true });
+      api.sendJson.mockResolvedValue(resp(true));
+      const { useSalaryLedger } = await import("@/lib/hooks/useSalaryLedger");
+      const { emptyLedger } = await import("@/lib/tax/salary");
+      const h = useSalaryLedger(2026);
+      await vi.advanceTimersByTimeAsync(1);
+      h.update(emptyLedger());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(api.sendJson).not.toHaveBeenCalled();
+      expect(values()).toContainEqual(expect.objectContaining({ status: "invalid" }));
+    } finally { vi.useRealTimers(); }
+  });
+});
+

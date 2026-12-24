@@ -44,6 +44,8 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   const c = usePlanner(year, month, toast);
   const ctx = c.ctx;
   const salary = useSalaryLedger(year);
+  // Salaire mensuel illisible ou en échec : signalé (l'estimation en ligne reste masquée, rien n'est écrasé)
+  useEffect(() => { if (salary.loadError) toast(salary.loadError, "error", { label: "Réessayer", onClick: salary.reload }); }, [salary.loadError]); // eslint-disable-line react-hooks/exhaustive-deps
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
   const [params, setParams] = useState<TaxParam[]>([]);

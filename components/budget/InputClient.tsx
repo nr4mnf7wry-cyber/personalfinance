@@ -396,6 +396,9 @@ export default function InputClient() {
       <div className="grid lg:grid-cols-[minmax(0,760px)_1fr] gap-8 items-start">
         {/* ---------- Formulaire ---------- */}
         <div className="space-y-8 min-w-0">
+          {salary.loadError && (
+            <p role="alert" className="text-small text-warning">{salary.loadError} <button type="button" className="underline underline-offset-2" onClick={salary.reload}>Réessayer</button></p>
+          )}
           <section aria-label={msg("budget.inputClient.soldes_du_compte")} className="card p-5 grid grid-cols-2 gap-6">
             {balanceInput("Solde en début de mois", startBalance, setStartBalance, "Repris du solde de fin du mois précédent")}
             {balanceInput("Solde en fin de mois", endBalance, setEndBalance, "Nécessaire pour calculer l'épargne")}
