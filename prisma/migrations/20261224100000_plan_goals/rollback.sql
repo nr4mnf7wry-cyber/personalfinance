@@ -1,0 +1,1 @@
+ALTER TABLE "Goal" DROP COLUMN IF EXISTS "sources";

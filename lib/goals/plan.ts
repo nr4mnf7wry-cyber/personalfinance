@@ -130,3 +130,30 @@ export function projectTracking(p: { target: number | null; contributions: { amo
   return { setAside, spent, available: r2(setAside - spent), remainingToSave: p.target != null ? r2(Math.max(0, p.target - setAside)) : null, lines, unassigned, budgetTotal,
     overBudget: budgetTotal != null && spent > budgetTotal };
 }
+
+/** Contrôle d'ensemble : versements requis de tous les objectifs vs capacité d'épargne (Hypothèses), avec options chiffrées.
+ *  Options : augmenter la capacité ; ou, pour les objectifs les moins prioritaires sans financement complet en cascade,
+ *  décaler la date (au versement réellement disponible) ou réduire la cible (ce que ce versement atteint à la date prévue). */
+export function feasibilityCheck(goals: { id: string; name: string; priority: number; input: GoalInput; plan: Plan }[], capacity: number | null, today = new Date()) {
+  const live = goals.filter((g) => g.plan.feasibility !== "done" && g.plan.required != null && g.plan.required > 0);
+  const unknown = goals.filter((g) => g.plan.feasibility !== "done" && g.plan.required == null).map((g) => g.name);
+  const required = r2(live.reduce((a, g) => a + (g.plan.required ?? 0), 0));
+  if (capacity == null) return { required, capacity, gap: null, ok: null as boolean | null, options: [] as { kind: "capacity" | "delay" | "reduce"; goalId?: string; label: string; value: number }[], unknown };
+  const gap = r2(required - capacity);
+  const options: { kind: "capacity" | "delay" | "reduce"; goalId?: string; label: string; value: number }[] = [];
+  if (gap > 0.005) {
+    options.push({ kind: "capacity", label: `Épargner ${formatEur(Math.ceil(gap), 0)} de plus par mois`, value: Math.ceil(gap) });
+    const a = allocate(live.map((g) => ({ id: g.id, priority: g.priority, required: g.plan.required, monthlyPlanned: null })), capacity, "priority");
+    const now = new Date(today.getFullYear(), today.getMonth(), 1);
+    for (const l of [...a.lines].reverse()) {
+      if (l.shortfall <= 0.005) continue;
+      const g = live.find((x) => x.id === l.id)!; const i = g.input.type === "wealth" ? monthlyRate(g.input.expectedReturnPct) : 0;
+      if (g.input.target == null || g.input.current == null || g.plan.monthsLeft == null) continue;
+      const n = monthsToReach(g.input.target, g.input.current, l.amount, i);
+      if (n != null && n > g.plan.monthsLeft) options.push({ kind: "delay", goalId: g.id, label: `ou décaler « ${g.name} » de ${n - g.plan.monthsLeft} mois (${addMonths(now, n).toLocaleDateString("fr-BE", { month: "short", year: "numeric" })})`, value: n - g.plan.monthsLeft });
+      const reach = valueAfter(g.input.current, l.amount, g.plan.monthsLeft, i); const cut = Math.ceil(g.input.target - reach);
+      if (cut > 0 && cut < g.input.target) options.push({ kind: "reduce", goalId: g.id, label: `ou réduire la cible de « ${g.name} » de ${formatEur(cut, 0)}`, value: cut });
+    }
+  }
+  return { required, capacity, gap, ok: gap <= 0.005, options, unknown };
+}

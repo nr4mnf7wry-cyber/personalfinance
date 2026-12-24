@@ -70,14 +70,14 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       const months = g.current! / ctx.avgFixed;
       if (months < n) out.push({ ruleKey: "reserve_low", subjectKey: `${ym}:${g.id}`, severity: months < n / 2 ? "action" : "attention",
         title: `${g.name} : passé sous ${n} mois de charges`,
-        explanation: `${eur(g.current!)} couvrent ${num(months, 1)} mois de charges fixes moyennes (${eur(ctx.avgFixed)} par mois, 3 à 6 derniers mois saisis).`, href: `/plan/objectifs/${g.id}`, linkLabel: "Voir l'objectif" });
+        explanation: `${eur(g.current!)} couvrent ${num(months, 1)} mois de charges fixes moyennes (${eur(ctx.avgFixed)} par mois, 3 à 6 derniers mois saisis).`, href: `/plan/objectifs?objectif=${g.id}`, linkLabel: "Voir l'objectif" });
     }
   }
   if (cfg("goal_plan_risk").enabled) {
     for (const g of (ctx.goals ?? []).filter((x) => x.feasibility === "at_risk" || x.feasibility === "not_feasible")) {
       out.push({ ruleKey: "goal_plan_risk", subjectKey: `${ym}:${g.id}`, severity: g.feasibility === "not_feasible" ? "action" : "attention",
         title: `${g.name} : ${g.feasibility === "not_feasible" ? "hors de portée au rythme actuel" : "en retard sur le plan"}`,
-        explanation: `Versement requis ${g.required != null ? eur(g.required) : "—"} par mois, prévu ${g.planned != null ? eur(g.planned) : "—"}.`, href: `/plan/objectifs/${g.id}`, linkLabel: "Voir les options" });
+        explanation: `Versement requis ${g.required != null ? eur(g.required) : "—"} par mois, prévu ${g.planned != null ? eur(g.planned) : "—"}.`, href: `/plan/objectifs?objectif=${g.id}`, linkLabel: "Voir les options" });
     }
   }
 

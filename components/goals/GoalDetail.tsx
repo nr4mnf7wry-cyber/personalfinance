@@ -6,6 +6,7 @@ import { Line, LineChart, Area, ComposedChart, ReferenceLine, Tooltip, XAxis, YA
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import { PlanOptions, FeasBadge, FUNDING_LABEL, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
@@ -13,6 +14,7 @@ import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import { PrimaryKpi } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
+import RowMenu from "@/components/ui/RowMenu";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
@@ -22,21 +24,23 @@ import { DEFAULT_ASSUMPTIONS, type McOutput } from "@/lib/finance/montecarlo";
 import { axisEuro } from "@/lib/format";
 import { projectSpending } from "@/lib/goals/current";
 import { accelerate, projectTracking, valueAfter } from "@/lib/goals/plan";
-import { useGoalsData } from "@/lib/hooks/useGoalsData";
-import { useMonteCarlo } from "@/lib/hooks/useMonteCarlo";
+import type { GoalSource } from "@/lib/goals/sources";
+import { useGoalProbability } from "@/lib/hooks/useGoalProbability";
+import type { GoalsData } from "@/lib/hooks/useGoalsData";
 import { GOLD, SLATE, VIZ } from "@/lib/theme";
 
 const field = `${fieldBase} w-full px-3 py-2 mt-1`;
 const now = new Date();
 
-export default function GoalDetail({ id }: { id: string }) {
-  const d = useGoalsData(); const router = useRouter(); const toast = useToast(); const confirmDialog = useConfirm();
+// Détail d'un objectif — affiché dans un tiroir depuis Plan › Objectifs (jamais une page à part).
+export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: string; d: GoalsData; onClose: () => void; onAssumptions: () => void }) {
+  const toast = useToast(); const confirmDialog = useConfirm();
   const p = d.plans.find((x) => x.goal.id === id);
   const [editing, setEditing] = useState(false);
   const spending = useMemo(() => (p && p.goal.type === "project" ? projectSpending(d.snapshot.entriesAll as any[], p.goal) : []), [p, d.snapshot.entriesAll]);
   if (d.loading) return <PageSkeleton rows={5} />;
   if (d.error) return <ErrorState message={d.error} onRetry={d.reload} />;
-  if (!p) return <EmptyState title="Objectif introuvable" action={<Link href="/plan/objectifs" className="underline">Retour aux objectifs</Link>} />;
+  if (!p) return <EmptyState title="Objectif introuvable" action={<button type="button" className="underline" onClick={onClose}>Retour aux objectifs</button>} />;
   const g = p.goal; const plan = p.plan;
 
   async function patch(body: Record<string, unknown>, ok = "Enregistré") {
@@ -47,19 +51,22 @@ export default function GoalDetail({ id }: { id: string }) {
   async function remove() {
     if (!(await confirmDialog({ title: `Supprimer « ${g.name} » ?`, message: "Les dépenses saisies restent dans votre historique ; seul le lien au projet est retiré.", confirmLabel: "Supprimer", danger: true }))) return;
     const r = await sendJson(`/api/goals/${g.id}`, "DELETE").catch(() => null);
-    if (r?.ok) { await d.reload(); router.push("/plan/objectifs"); } else toast(await errorOf(r, "Suppression impossible"), "error");
+    if (r?.ok) { await d.reload(); onClose(); } else toast(await errorOf(r, "Suppression impossible"), "error");
   }
   const track = g.type === "project" ? projectTracking({ target: p.input.target, contributions: g.contributions, lines: g.lines, spending }) : null;
 
   return (
     <div className="space-y-8">
-      <PageHeader title={g.name} subtitle={`${TYPE_LABEL[g.type]} · ${STATUS_LABEL[g.status] ?? g.status}`} menu={[
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-small text-muted flex items-center gap-2"><TypeIcon type={g.type} />{TYPE_LABEL[g.type]} · {STATUS_LABEL[g.status] ?? g.status} · priorité {g.priority}</p>
+        <RowMenu label="Actions sur l'objectif" actions={[
         { label: editing ? "Fermer la modification" : "Modifier", onClick: () => setEditing((e) => !e) },
         ...(g.type === "project" && g.status !== "closed" ? [{ label: "Clôturer le projet", onClick: async () => {
           if (await confirmDialog({ title: "Clôturer ce projet ?", message: "Le prévu et le réel sont figés, puis le projet est archivé. Les dépenses restent dans l'historique.", confirmLabel: "Clôturer" })) patch({ status: "closed" }, "Projet clôturé");
         } }] : []),
         { label: "Supprimer", onClick: remove },
       ]} />
+      </div>
 
       {g.closingSummary && <ClosingSummary s={g.closingSummary} />}
 
@@ -73,11 +80,14 @@ export default function GoalDetail({ id }: { id: string }) {
         {[...p.reasons, ...plan.reasons].length > 0 && <p className="mt-1 text-caption text-muted">{[...new Set([...p.reasons, ...plan.reasons])].join(" · ")}</p>}
       </section>
 
+      <SourcesSection p={p} d={d} onEdit={() => setEditing(true)} />
+      <p className="text-small"><button type="button" className="underline" onClick={onAssumptions}>Hypothèses utilisées</button>
+        <span className="text-muted"> · capacité {d.capacity.value == null ? "inconnue" : <Amount value={d.capacity.value} digits={0} />}/mois{p.returnSource ? ` · rendement ${p.input.expectedReturnPct ?? "?"} % (${p.returnSource})` : ""}</span></p>
       <Milestones plan={plan} />
       <Timeline p={p} />
-      {g.type === "wealth" && <Probability p={p} />}
+      {g.type === "wealth" && <Probability p={p} d={d} />}
       {g.monthlyPlanned != null && p.input.target != null && <Accelerate p={p} />}
-      {editing && <EditForm p={p} onSave={async (b) => { if (await patch(b)) setEditing(false); }} sources={d.sources} cats={d.snapshot.categories as any[]} />}
+      {editing && <EditForm p={p} d={d} onSave={async (b) => { if (await patch(b)) setEditing(false); }} sources={d.sources} cats={d.snapshot.categories as any[]} />}
 
       {track && (
         <section aria-label="Budget du projet" className="space-y-3">
@@ -124,7 +134,7 @@ function Timeline({ p }: { p: any }) {
     }
     else if (cur != null) pts.push({ label: "Auj.", Réel: Math.round(cur) });
     if (cur == null || t == null) return { pts, t };
-    const n = Math.min(120, Math.max(6, p.plan.monthsLeft ?? 24)); const i = g.type === "wealth" && g.expectedReturnPct ? Math.pow(1 + g.expectedReturnPct / 100, 1 / 12) - 1 : 0;
+    const n = Math.min(120, Math.max(6, p.plan.monthsLeft ?? 24)); const i = g.type === "wealth" && p.input.expectedReturnPct ? Math.pow(1 + p.input.expectedReturnPct / 100, 1 / 12) - 1 : 0;
     if (pts.length) pts[pts.length - 1].Prévu = Math.round(cur);
     for (let k = 1; k <= n; k += Math.max(1, Math.round(n / 24))) { const dt = new Date(now.getFullYear(), now.getMonth() + k, 1); pts.push({ label: `${MONTH_SHORT[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`, Prévu: Math.round(valueAfter(cur, g.monthlyPlanned ?? 0, k, i)) }); }
     return { pts, t };
@@ -147,26 +157,15 @@ function Timeline({ p }: { p: any }) {
   );
 }
 
-// Probabilité Monte Carlo (Web Worker) — hypothèse : 100 % actions, rendement = votre hypothèse, volatilité par défaut du simulateur
-function Probability({ p }: { p: any }) {
-  const run = useMonteCarlo(); const [out, setOut] = useState<McOutput | null>(null); const [busy, setBusy] = useState(false);
-  const years = p.plan.monthsLeft != null ? Math.max(1, Math.ceil(p.plan.monthsLeft / 12)) : null;
-  const can = years != null && p.input.target != null && p.input.current != null && p.goal.expectedReturnPct != null;
-  async function go() {
-    setBusy(true);
-    try {
-      setOut(await run({ startValue: p.input.current, monthlySavings: p.goal.monthlyPlanned ?? 0, savingsGrowthPct: 0, years: years!, allocation: { equity: 100, bond: 0, cash: 0, real_estate: 0 },
-        assumptions: { ...DEFAULT_ASSUMPTIONS, equity: { expectedReturnPct: p.goal.expectedReturnPct, volatilityPct: DEFAULT_ASSUMPTIONS.equity.volatilityPct } },
-        inflationPct: 0, annualCostPct: 0, events: [], goals: [{ name: p.goal.name, target: p.input.target, yearOffset: years! }], runs: 2000, seed: 42 }));
-    } finally { setBusy(false); }
-  }
-  const fan = out ? out.years.map((y, k) => ({ label: `+${y} an${y > 1 ? "s" : ""}`, bas: Math.round(out.nominal.p10[k]), median: Math.round(out.nominal.p50[k]), haut: Math.round(out.nominal.p90[k]) })) : [];
+// Probabilité Monte Carlo (Web Worker), calculée à l'ouverture : hypothèses du Plan, allocation actuelle de vos placements
+function Probability({ p, d }: { p: any; d: GoalsData }) {
+  const pr = useGoalProbability(p, d);
+  const fan = pr.out ? pr.out.years.map((y, k) => ({ label: `+${y} an${y > 1 ? "s" : ""}`, bas: Math.round(pr.out!.nominal.p10[k]), median: Math.round(pr.out!.nominal.p50[k]), haut: Math.round(pr.out!.nominal.p90[k]) })) : [];
   return (
     <section aria-label="Probabilité d'atteinte" className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-h3">Probabilité d'atteinte <StatusBadge status="simulation" /></h2>
-        <Button onClick={go} disabled={!can || busy}>{busy ? "Calcul…" : out ? "Recalculer" : "Calculer"}</Button></div>
-      {!can && <p className="text-caption text-muted">Date cible, montant actuel et rendement attendu requis.</p>}
-      {out && <p className="text-sm"><strong>{Math.round(out.goals[0].probability * 100)} %</strong> des 2 000 scénarios atteignent la cible (euros courants ; volatilité {DEFAULT_ASSUMPTIONS.equity.volatilityPct} %, hypothèse modifiable dans le Simulateur).</p>}
+      <h2 className="text-h3">Probabilité d'atteinte <StatusBadge status="simulation" /></h2>
+      {pr.reason ? <p className="text-caption text-muted">{pr.reason}</p> : pr.probability == null ? <p className="text-caption text-muted">Calcul…</p> :
+        <p className="text-sm"><strong>{Math.round(pr.probability * 100)} %</strong> des {pr.runs.toLocaleString("fr-BE")} scénarios atteignent la cible à la date prévue (euros courants, hypothèses du Plan, allocation actuelle).</p>}
       {fan.length > 1 && (
         <LazyChart height={200}>
           <ComposedChart data={fan} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -184,6 +183,33 @@ function Probability({ p }: { p: any }) {
   );
 }
 
+// Sources du montant actuel : détail transparent de la répartition (jamais de montant saisi à la main)
+function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => void }) {
+  const al = p.allocation;
+  return (
+    <section aria-label="Sources" className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D'où vient le montant actuel</h2><Button size="sm" onClick={onEdit}>Sources…</Button></div>
+      {!al ? (
+        <p className="text-sm text-muted">{p.currentSource}. {p.goal.currentMode === "manual" ? "" : "Reliez un compte, un placement ou votre épargne totale pour un suivi automatique."}</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead><tr className="text-caption text-muted"><th scope="col" className="text-left font-normal py-1">Source</th><th scope="col" className="text-right font-normal">Valeur</th><th scope="col" className="text-right font-normal">{d.assumptions.allocationMode === "fixed" ? "Part" : "Rang"}</th><th scope="col" className="text-right font-normal">Pour cet objectif</th></tr></thead>
+          <tbody className="divide-y divide-line">
+            {al.parts.map((x: any) => (
+              <tr key={x.key}><td className="py-1.5">{x.label}{x.asOf && <span className="text-caption text-muted"> · au {new Date(x.asOf).toLocaleDateString("fr-BE")}</span>}</td>
+                <td className="text-right tabular-nums">{x.sourceValue == null ? "—" : <Amount value={x.sourceValue} digits={0} />}</td>
+                <td className="text-right tabular-nums text-muted">{x.pct != null ? `${x.pct} %` : x.rank != null ? `${x.rank}${x.rank === 1 ? "er" : "e"}` : "—"}</td>
+                <td className="text-right tabular-nums">{x.amount == null ? "—" : <Amount value={x.amount} digits={0} />}</td></tr>))}
+            {al.contributionsAfter > 0 && <tr><td className="py-1.5">Versements payés depuis (Plan › Ce mois)</td><td /><td /><td className="text-right tabular-nums"><Amount value={al.contributionsAfter} digits={0} /></td></tr>}
+            <tr className="font-medium"><td className="py-1.5">Montant actuel</td><td /><td /><td className="text-right tabular-nums">{al.current == null ? "—" : <Amount value={al.current} digits={0} />}</td></tr>
+          </tbody>
+        </table>
+      )}
+      {d.assumptions.allocationMode === "priority" && al && <p className="text-caption text-muted">Source partagée : l'objectif le plus prioritaire se remplit d'abord jusqu'à sa cible, le suivant reçoit le reste.</p>}
+    </section>
+  );
+}
+
 function Accelerate({ p }: { p: any }) {
   const base = p.goal.monthlyPlanned ?? 0; const [extra, setExtra] = useState(50);
   const d = accelerate(p.input, base + extra);
@@ -195,11 +221,12 @@ function Accelerate({ p }: { p: any }) {
   );
 }
 
-function EditForm({ p, onSave, sources, cats }: { p: any; onSave: (b: Record<string, unknown>) => void; sources: any; cats: any[] }) {
+function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSave: (b: Record<string, unknown>) => void; sources: any; cats: any[] }) {
   const g = p.goal;
   const [v, setV] = useState({ name: g.name, targetAmount: g.targetMode === "fixed" ? g.targetAmount : null, targetDate: g.targetDate ? String(g.targetDate).slice(0, 7) : "", period: g.period ?? "",
-    monthlyPlanned: g.monthlyPlanned, priority: g.priority, fundingSource: g.fundingSource ?? "", currentMode: g.currentMode, currentAmount: g.currentAmount, status: g.status,
-    expectedReturnPct: g.expectedReturnPct, reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "" });
+    monthlyPlanned: g.monthlyPlanned, priority: g.priority, fundingSource: g.fundingSource ?? "", status: g.status,
+    expectedReturnPct: g.expectedReturnPct, reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "",
+    contributionDay: g.contributionDay ?? null, sources: (g.sources ?? []) as GoalSource[] });
   const set = (x: Partial<typeof v>) => setV((o) => ({ ...o, ...x }));
   return (
     <form className="card p-5 grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); onSave({ ...v, targetDate: v.targetDate ? `${v.targetDate}-01` : null, period: v.period || null, fundingSource: v.fundingSource || null,
@@ -213,9 +240,9 @@ function EditForm({ p, onSave, sources, cats }: { p: any; onSave: (b: Record<str
       <CurrencyInput label="Versement mensuel prévu" value={v.monthlyPlanned} onChange={(x) => set({ monthlyPlanned: x })} />
       <label className="text-small"><span className="text-muted">Priorité</span><select className={field} value={v.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Financé par</span><select className={field} value={v.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}><option value="">—</option>{Object.entries(FUNDING_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label className="text-small"><span className="text-muted">Montant actuel</span><select className={field} value={v.currentMode} onChange={(e) => set({ currentMode: e.target.value })}><option value="auto">Automatique ({p.currentSource})</option><option value="manual">Saisi à la main</option></select></label>
-      {v.currentMode === "manual" && <CurrencyInput label="Montant actuel" value={v.currentAmount} onChange={(x) => set({ currentAmount: x })} />}
-      {g.type === "wealth" && <label className="text-small"><span className="text-muted">Rendement attendu (%)</span><input type="number" step={0.5} className={field} value={v.expectedReturnPct ?? ""} onChange={(e) => set({ expectedReturnPct: e.target.value === "" ? null : Number(e.target.value) })} /></label>}
+      <label className="text-small"><span className="text-muted">Jour du versement (Plan › Ce mois)</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+      <div className="sm:col-span-2"><SourcesEditor value={v.sources} onChange={(x) => set({ sources: x })} d={d} /></div>
+      {g.type === "wealth" && <label className="text-small"><span className="text-muted">Rendement propre (%) — vide = Hypothèses</span><input type="number" step={0.5} className={field} value={v.expectedReturnPct ?? ""} onChange={(e) => set({ expectedReturnPct: e.target.value === "" ? null : Number(e.target.value) })} /></label>}
       {g.type === "project" && <>
         <label className="text-small"><span className="text-muted">Statut</span><select className={field} value={v.status} onChange={(e) => set({ status: e.target.value })}>{["preparation", "funding", "spending"].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>
         <label className="text-small"><span className="text-muted">Catégorie liée</span><select className={field} value={v.linkedCategory} onChange={(e) => set({ linkedCategory: e.target.value })}><option value="">—</option>{cats.filter((c) => c.group !== "revenus").map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select></label>
@@ -258,7 +285,7 @@ function Lines({ g, track, onSave }: { g: any; track: NonNullable<ReturnType<typ
 
 function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
   const toast = useToast(); const [amount, setAmount] = useState<number | null>(null);
-  if (p.goal.type !== "project" && p.goal.currentMode !== "manual") return (
+  if (p.goal.type !== "project" && !p.allocation && p.goal.currentMode !== "manual") return (
     <section aria-label="Versements" className="text-sm text-muted"><h2 className="text-h3 text-ink mb-1">Versements</h2>Montant actuel lu automatiquement : {p.currentSource}.</section>);
   async function add() {
     const r = await sendJson(`/api/goals/${p.goal.id}/contributions`, "POST", { year: now.getFullYear(), month: now.getMonth() + 1, amount, source: "manual" }).catch(() => null);

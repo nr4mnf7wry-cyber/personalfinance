@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getJson, sendJson } from "@/lib/api";
 
 export type Preferences = {
+  assumptions?: import("@/lib/plan/assumptions").StoredAssumptions;
   dashboard?: { id: string; visible: boolean }[];
   onboardingDismissed?: boolean;
   targetAllocation?: Record<string, number>;

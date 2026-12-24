@@ -4,10 +4,10 @@ import DashboardSimulator from "@/components/planning/DashboardSimulator";
 import MonteCarloClient from "@/components/planning/MonteCarloClient";
 import { msg } from "@/lib/i18n/planning";
 
-// Le simulateur existant est conservé (projection simple) ; Monte Carlo l'étend.
+// Projection probabiliste (éventail, jalons) par défaut ; la projection simple reste disponible.
 export default function SimulatorTabs() {
-  const [mode, setMode] = useState<"simple" | "mc">("simple");
-  useEffect(() => { if (new URLSearchParams(window.location.search).get("mode") === "probabiliste") setMode("mc"); }, []);
+  const [mode, setMode] = useState<"simple" | "mc">("mc");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("mode") === "simple") setMode("simple"); }, []);
   const pick = (m: "simple" | "mc") => {
     setMode(m);
     const u = new URL(window.location.href); u.searchParams.set("mode", m === "mc" ? "probabiliste" : "simple"); window.history.replaceState(window.history.state, "", u.toString());

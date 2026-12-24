@@ -109,12 +109,12 @@ export default function DashboardGeneral() {
         <section className="card p-5 space-y-2" aria-label={msg("dashboard.dashboardGeneral.objectif_principal")}>
           <h2 className="text-small text-muted">{msg("dashboard.dashboardGeneral.objectif_principal")}</h2>
           {main ? (
-            <Link href={`/plan/objectifs/${main.goal.id}`} className="block space-y-2 group">
+            <Link href={`/plan/objectifs?objectif=${main.goal.id}`} className="block space-y-2 group">
               <div className="flex items-center justify-between gap-2"><span className="font-medium truncate group-hover:underline">{main.goal.name}</span><FeasBadge f={main.plan.feasibility} /></div>
               <Progress pct={main.plan.pct} label={`Progression de ${main.goal.name}`} />
               <p className="text-small text-muted tabular-nums">{main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />} / {main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />} · {main.plan.pct === 1 ? "atteint" : `vers ${fmtMonth(main.plan.completion)}`}</p>
             </Link>
-          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/objectifs/nouveau" className="underline">Créer un objectif</Link></p>}
+          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/objectifs?nouveau=1" className="underline">Créer un objectif</Link></p>}
         </section>
       </div>
       {!s.balances.some((b: any) => b.endBalance != null) && !prefs.onboardingDismissed && (

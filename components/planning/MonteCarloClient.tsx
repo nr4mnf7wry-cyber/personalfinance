@@ -1,8 +1,9 @@
 "use client";
 
 
-import { useEffect, useMemo, useState, cloneElement, useId } from "react";
-import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, cloneElement, useId } from "react";
+import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend , ReferenceDot } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import { Note } from "@/components/help/Help";
@@ -16,6 +17,7 @@ import { errorOf, getJson, sendJson } from "@/lib/api";
 import { ASSET_LABEL, AssetKey, DEFAULT_ASSUMPTIONS, McInput, McOutput, pensionAdvanceTax } from "@/lib/finance/montecarlo";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { formatEur, formatNumber, formatPctSmart } from "@/lib/format";
+import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useMonteCarlo } from "@/lib/hooks/useMonteCarlo";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
@@ -23,7 +25,7 @@ import { ScenarioParams } from "@/lib/schemas/scenarioSchema";
 import { getParam } from "@/lib/tax/params";
 import { INK, GOLD, SLATE, GRID, TOOLTIP_STYLE, axisEuro } from "@/lib/theme";
 
-type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null };
+type Goal = { id: string; name: string; targetAmount: number; targetDate: string | null; type?: string };
 type Saved = { id: string; name: string; params: ScenarioParams };
 const KEYS: AssetKey[] = ["equity", "bond", "cash", "real_estate"];
 const NOW_Y = new Date().getFullYear();
@@ -42,6 +44,8 @@ function F({ t, tip, children }: { t: string; tip?: string; children: React.Reac
 
 export default function MonteCarloClient() {
   const s = useWealthSnapshot();
+  // Hypothèses (rendement, volatilité, inflation, capacité, hausse des salaires) : le jeu UNIQUE du Plan, partagé avec Objectifs
+  const gd = useGoalsDataFrom(s); const A = gd.assumptions; const router = useRouter();
   const run = useMonteCarlo();
   const confirmDialog = useConfirm();
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -57,7 +61,7 @@ export default function MonteCarloClient() {
   const [name, setName] = useState("");
 
   useEffect(() => {
-    getJson("/api/goals", []).then((gs: any[]) => setGoals(gs.filter((g) => !g.archived && g.status !== "closed" && g.targetAmount > 0 && (g.type ?? "project") !== "debt"))).catch(() => {}).finally(() => setGoalsReady(true));
+    setGoalsReady(false);
     getJson("/api/scenarios", []).then(setSaved).catch(() => {});
   }, []);
 
@@ -76,12 +80,23 @@ export default function MonteCarloClient() {
     const diff = 100 - KEYS.reduce((a, k) => a + alloc[k], 0);
     const big = KEYS.reduce((a, k) => (alloc[k] > alloc[a] ? k : a), "cash" as AssetKey); alloc[big] += diff;
     return {
-      startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(s.avgMonthlySavings), savingsGrowthPct: 0, years: 30,
-      allocation: alloc, assumptions: DEFAULT_ASSUMPTIONS, inflationPct: 2, annualCostPct: 0.3, events: [],
+      startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(A.savingsCapacity ?? s.avgMonthlySavings), savingsGrowthPct: A.salaryGrowthPct, years: 30,
+      allocation: alloc, assumptions: A.assets, inflationPct: A.inflationPct, annualCostPct: 0.3, events: [],
       birthYear: null, retirementAge: 65, includePensionTax: true, runs: 5000, seed: 20261220, fixedSeed: true,
     };
-  }, [s.loading, s.liquidBalance, s.privateInvestedValue, s.portfolio, s.instruments, s.totalWealth, s.avgMonthlySavings]);
+  }, [s.loading, s.liquidBalance, s.privateInvestedValue, s.portfolio, s.instruments, s.totalWealth, s.avgMonthlySavings, A.savingsCapacity, A.salaryGrowthPct]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (defaults && !p) setP(defaults); }, [defaults, p]);
+  // Objectifs : cibles calculées par le Plan (cible fixe ou calculée), jalons de la projection
+  useEffect(() => {
+    if (gd.loading) return;
+    setGoals(gd.plans.filter((x) => !x.goal.archived && x.goal.status !== "closed" && x.goal.type !== "debt" && (x.input.target ?? 0) > 0)
+      .map((x) => ({ id: x.goal.id, name: x.goal.name, targetAmount: x.input.target!, targetDate: x.goal.targetDate, type: x.goal.type })));
+    setGoalsReady(true);
+  }, [gd.loading, gd.plans]);
+  // Hypothèses modifiées (ici ou dans Objectifs) : la projection est relancée
+  const aKey = JSON.stringify([A.assets, A.inflationPct]);
+  const firstA = useRef(true);
+  useEffect(() => { if (firstA.current) { firstA.current = false; return; } if (p && out) simulate(p); }, [aKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Paramètres → entrée du moteur (objectifs, taxe anticipative issue du module fiscal)
   function toInput(sp: ScenarioParams): { input: McInput; notes: string[] } {
@@ -107,8 +122,8 @@ export default function MonteCarloClient() {
         }
       } else if (ids.size) notes.push("Indiquez votre année de naissance pour simuler la taxe anticipative sur l'épargne-pension.");
     }
-    return { input: { startValue, monthlySavings: sp.monthlySavings, savingsGrowthPct: sp.savingsGrowthPct, years: sp.years, allocation: sp.allocation, assumptions: sp.assumptions,
-      inflationPct: sp.inflationPct, annualCostPct: sp.annualCostPct, events: sp.events, goals: mcGoals, pensionTax, runs: sp.runs,
+    return { input: { startValue, monthlySavings: sp.monthlySavings, savingsGrowthPct: sp.savingsGrowthPct, years: sp.years, allocation: sp.allocation, assumptions: A.assets,
+      inflationPct: A.inflationPct, annualCostPct: sp.annualCostPct, events: sp.events, goals: mcGoals, pensionTax, runs: sp.runs,
       employerPlan: sp.planMonthlyOwn && sp.planMatchingPct ? { monthlyOwn: sp.planMonthlyOwn, matchingRatioPct: sp.planMatchingPct } : null,
       seed: sp.fixedSeed ? sp.seed : Math.floor(Math.random() * 2 ** 31) }, notes };
   }
@@ -173,7 +188,7 @@ export default function MonteCarloClient() {
             <F t="Épargne / mois" tip={msg("planning.monteCarloClient.par_defaut_votre_epargne")}><input type="number" className={inputClass} value={p.monthlySavings} onChange={(e) => set({ monthlySavings: Number(e.target.value) || 0 })} /></F>
             <F t="Hausse annuelle %"><input type="number" step="0.5" className={inputClass} value={p.savingsGrowthPct} onChange={(e) => set({ savingsGrowthPct: Number(e.target.value) || 0 })} /></F>
             <F t="Horizon (ans)"><input type="number" min="1" max="70" className={inputClass} value={p.years} onChange={(e) => set({ years: Math.max(1, Math.min(70, Number(e.target.value) || 1)) })} /></F>
-            <F t="Inflation % / an"><input type="number" step="0.1" className={inputClass} value={p.inflationPct} onChange={(e) => set({ inflationPct: Number(e.target.value) || 0 })} /></F>
+            <F t="Inflation % / an" tip="Hypothèse partagée avec vos objectifs (Plan › Hypothèses)."><input type="number" step="0.1" className={inputClass} defaultValue={A.inflationPct} key={`inf${A.inflationPct}`} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== A.inflationPct) A.save({ inflationPct: v }); }} /></F>
             <F t="Frais courants % / an" tip={msg("planning.monteCarloClient.frais_des_fonds_et")}><input type="number" step="0.05" min="0" className={inputClass} value={p.annualCostPct} onChange={(e) => set({ annualCostPct: Math.max(0, Number(e.target.value) || 0) })} /></F>
             <F t="Année de naissance"><input type="number" className={inputClass} value={p.birthYear ?? ""} placeholder={msg("planning.monteCarloClient.ex_1990")} onChange={(e) => set({ birthYear: e.target.value ? Number(e.target.value) : null })} /></F>
           </div>
@@ -194,8 +209,8 @@ export default function MonteCarloClient() {
                 <div key={k} className="contents">
                   <span className="text-sm">{ASSET_LABEL[k]}</span>
                   <input aria-label={`Poids ${ASSET_LABEL[k]}`} type="number" min="0" max="100" className={`${inputClass} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.allocation[k]} onChange={(e) => set({ allocation: { ...p.allocation, [k]: Number(e.target.value) || 0 } })} />
-                  <input aria-label={`Rendement ${ASSET_LABEL[k]}`} type="number" step="0.5" className={`${inputClass} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.assumptions[k].expectedReturnPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], expectedReturnPct: Number(e.target.value) || 0 } } })} />
-                  <input aria-label={`Volatilité ${ASSET_LABEL[k]}`} type="number" step="0.5" min="0" className={`${inputClass} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} value={p.assumptions[k].volatilityPct} onChange={(e) => set({ assumptions: { ...p.assumptions, [k]: { ...p.assumptions[k], volatilityPct: Math.max(0, Number(e.target.value) || 0) } } })} />
+                  <input aria-label={`Rendement ${ASSET_LABEL[k]}`} type="number" step="0.5" className={`${inputClass} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} defaultValue={A.assets[k].expectedReturnPct} key={`r${k}${A.assets[k].expectedReturnPct}`} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== A.assets[k].expectedReturnPct) A.save({ assets: { ...(A.stored.assets ?? {}), [k]: { ...A.assets[k], expectedReturnPct: v } } }); }} />
+                  <input aria-label={`Volatilité ${ASSET_LABEL[k]}`} type="number" step="0.5" min="0" className={`${inputClass} text-right px-1.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} defaultValue={A.assets[k].volatilityPct} key={`v${k}${A.assets[k].volatilityPct}`} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0 && v !== A.assets[k].volatilityPct) A.save({ assets: { ...(A.stored.assets ?? {}), [k]: { ...A.assets[k], volatilityPct: v } } }); }} />
                 </div>
               ))}
             </div>
@@ -258,6 +273,11 @@ export default function MonteCarloClient() {
                     <Area dataKey="band" name="Fourchette P10–P90" stroke="none" fill={GOLD} fillOpacity={0.18} isAnimationActive={false} />
                     <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} />
                     <Line dataKey="Déterministe" name="Sans volatilité" stroke={SLATE} strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />
+                    {/* Jalons : objectifs à leur date (cible en euros d'aujourd'hui) — clic : ouvre l'objectif */}
+                    {view === "real" && goals.filter((g) => g.targetDate && new Date(g.targetDate).getFullYear() - NOW_Y <= p.years).map((g) => (
+                      <ReferenceDot key={g.id} x={String(Math.max(NOW_Y, new Date(g.targetDate!).getFullYear()))} y={g.targetAmount} r={6} fill={GOLD} stroke="#fff" strokeWidth={2}
+                        style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/objectifs?objectif=${g.id}`)}
+                        label={{ value: g.name, position: "top", fontSize: 10, fill: SLATE }} />))}
                   </ComposedChart>
                 </LazyChart>
               </div>
@@ -267,8 +287,8 @@ export default function MonteCarloClient() {
                   <h3 className="text-sm font-semibold mb-3">{msg("planning.monteCarloClient.probabilite_d_atteindre_vos")}<InfoTip text={msg("planning.monteCarloClient.part_des_simulations_ou")} /></h3>
                   {out.goals.length === 0 ? <p className="text-sm text-muted">{msg("planning.monteCarloClient.aucun_objectif_defini_projeter")}</p> : (
                     <ul className="space-y-3">
-                      {out.goals.map((g) => (
-                        <li key={g.name}>
+                      {out.goals.map((g, gi) => (
+                        <li key={g.name} className="cursor-pointer" onClick={() => { const id = goals[gi]?.id; if (id) router.push(`/plan/objectifs?objectif=${id}`); }}>
                           <div className="flex justify-between text-sm"><span>{g.name} <span className="text-muted text-xs"><span className="money">{eur0(g.target)}</span> en {NOW_Y + g.yearOffset}</span></span><span className="font-semibold tabular-nums">{Math.round(g.probability * 100)} %</span></div>
                           <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1" aria-hidden="true"><div className="h-full bg-ink" style={{ width: `${g.probability * 100}%` }} /></div>
                         </li>
@@ -280,8 +300,8 @@ export default function MonteCarloClient() {
                 <div className="card p-5 text-xs text-muted space-y-1.5">
                   <h3 className="text-sm font-semibold text-ink mb-2">{msg("planning.monteCarloClient.hypotheses_utilisees")}</h3>
                   <p>{msg("planning.monteCarloClient.depart")}<span className="money">{eur0(toInput(p).input.startValue)}</span>{msg("planning.monteCarloClient.epargne")}<span className="money">{eur0(p.monthlySavings)}</span>/mois{p.savingsGrowthPct ? ` (+${formatPctSmart(p.savingsGrowthPct, 2)}/an)` : ""} · horizon {p.years} ans</p>
-                  <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${formatPctSmart(p.allocation[k], 1)} (${formatPctSmart(p.assumptions[k].expectedReturnPct, 2)} ± ${formatPctSmart(p.assumptions[k].volatilityPct, 2)})`).join(" · ")}</p>
-                  <p>Inflation {formatPctSmart(p.inflationPct, 2)} · frais {formatPctSmart(p.annualCostPct, 2)}/an · rééquilibrage mensuel · {formatNumber(out.runs)} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
+                  <p>{KEYS.filter((k) => p.allocation[k] > 0).map((k) => `${ASSET_LABEL[k]} ${formatPctSmart(p.allocation[k], 1)} (${formatPctSmart(A.assets[k].expectedReturnPct, 2)} ± ${formatPctSmart(A.assets[k].volatilityPct, 2)})`).join(" · ")}</p>
+                  <p>Inflation {formatPctSmart(A.inflationPct, 2)} · frais {formatPctSmart(p.annualCostPct, 2)}/an · rééquilibrage mensuel · {formatNumber(out.runs)} simulations{p.fixedSeed ? ` · graine ${p.seed}` : ""}</p>
                   {!!p.planMonthlyOwn && !!p.planMatchingPct && <p>Plan d'entreprise : <span className="money">{eur0(p.planMonthlyOwn)}</span>/mois de votre épargne via le plan + matching {formatPctSmart(p.planMatchingPct, 2)} (apport de l'employeur, <span className="money">{eur0(out.employerContributionsTotal)}</span>{msg("planning.monteCarloClient.sur_la_duree_hors")}</p>}
                   {p.events.length > 0 && <p className="money">Événements : {p.events.map((e) => `${e.label} ${e.amount > 0 ? "+" : ""}${eur0(e.amount)} dans ${e.yearOffset} ans`).join(" ; ")}</p>}
                   {notes.map((n) => <p key={n} className={/€/.test(n) ? "money" : undefined}>{n}</p>)}

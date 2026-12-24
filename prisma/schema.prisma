@@ -376,6 +376,8 @@ model Goal {
   // { "AAAA-MM": { day?: number, unscheduled?: boolean } }
   contributionDay       Int?
   contributionOverrides Json?
+  // Sources du montant actuel : [{ kind: account|position|pension|savings, ref?, pct? }] (montant toujours calculé)
+  sources               Json?
   debtId        String?
   closedAt      DateTime?
   closingSummary Json?    // prévu vs réel figé à la clôture
