@@ -1,8 +1,10 @@
 // Audit (branche fix/B) : patrimoine net daté, épargne totale, ratios, actions de l'employeur.
 import { describe, it, expect } from "vitest";
+import { employerPriceEur, ownMoneyReturn, employerOwnTotals } from "@/lib/finance/employerEquity";
+import { buildLots } from "@/lib/finance/lots";
 import { debtRemaining, privateValue, privateValueAt } from "@/lib/finance/metrics";
 import { computeIncomeAllocation, computeRatios } from "@/lib/finance/ratios";
-import { computeWealthEvolution, headlineWealth, memberWealth, netWorthOfMonth, type WealthData } from "@/lib/finance/wealth";
+import { computeWealthEvolution, employerShareOfNetWorth, headlineWealth, memberWealth, netWorthOfMonth, type WealthData } from "@/lib/finance/wealth";
 import { wealthChange } from "@/lib/finance/wealthKpi";
 import { latestSavingsStock, marketEffect, monthSavings, valueAt } from "@/lib/savings/savings";
 
@@ -153,5 +155,36 @@ describe("M9 L12 L4 : ratios sur les mêmes mois", () => {
   it("L4 : sans revenu, répartition non calculable (null), pas 0 %", () => {
     const r = computeIncomeAllocation([MT({ fixes: 900, depenses: 900 })]);
     expect(r.fixedPct).toBeNull(); expect(r.cashSavingsPct).toBeNull();
+  });
+});
+
+describe("M8 : actions de l'employeur, taux de change manquant", () => {
+  const tx = [{ date: "2025-01-10", ticker: "EMP", instrumentId: "emp", type: "achat", quantity: 10, amount: 1000, currency: "USD", acquisitionType: "plan_purchase", fmvAtAcquisition: 120 }];
+  it("prix en EUR null (pas 0) quand le taux manque", () => {
+    const items = [{ key: "emp", status: "missing_rate", valueEur: null, costEur: null, price: { date: "2026-12-20", price: 150, currency: "USD", source: "live" } }];
+    expect(employerPriceEur(items as any, { EUR: 1 })("emp")).toBeNull();
+    expect(employerPriceEur(items as any, { EUR: 1, USD: 0.9 })("emp")).toBeCloseTo(135);
+  });
+  it("rendement sur l'argent propre : inconnu, jamais « Reçu gratuitement »", () => {
+    const { lots } = buildLots(tx as any);
+    const r = ownMoneyReturn(lots, 135, { EUR: 1 });
+    expect(r.value).toBeNull(); expect(r.ownPaid).toBeNull(); expect(r.gain).toBeNull(); expect(r.received).toBe(false);
+    const t = employerOwnTotals(lots, new Set(["emp"]), () => null, { EUR: 1 } as any);
+    expect(t.value).toBeNull(); expect(t.ownPaid).toBeNull(); expect(t.gain).toBeNull();
+  });
+});
+
+describe("L8 : concentration employeur ÷ patrimoine net en valeur de marché (hors non acquis)", () => {
+  it("indépendante de la base choisie : 2 000 ÷ 10 000 = 20 %", () => {
+    const d = data({
+      balances: [{ year: 2026, month: 11, endBalance: 8000 }],
+      transactions: [{ date: "2025-01-10", ticker: "EMP", instrumentId: "emp", type: "achat", quantity: 10, amount: 1000, currency: "EUR", acquisitionType: "plan_purchase", fmvAtAcquisition: 100 },
+        { date: "2027-03-01", ticker: "EMP", instrumentId: "emp", type: "achat", quantity: 10, amount: 0, currency: "EUR", acquisitionType: "rsu_vest", fmvAtAcquisition: 200 }] as any,
+      instruments: [{ id: "emp", type: "share", currency: "EUR", priceFrequency: "live", name: "Emp", isEmployer: true }],
+      histories: { emp: [{ date: "2026-11-27", price: 200, currency: "EUR", source: "live" }] },
+    });
+    const h = headlineWealth(d, NOV_END, NOW);
+    expect(h.netWorthCost).toBe(9000);
+    expect(employerShareOfNetWorth(h)).toBeCloseTo(20, 6);
   });
 });

@@ -7,7 +7,7 @@ import { employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
 import { holdings, investedCapital } from "@/lib/finance/metrics";
 import { portfolioAt } from "@/lib/finance/valuation";
-import { headlineWealth, netWorthOfMonth, netWorthOn, type WealthData } from "@/lib/finance/wealth";
+import { employerShareOfNetWorth, headlineWealth, netWorthOfMonth, netWorthOn, type WealthData } from "@/lib/finance/wealth";
 import { currenciesOf } from "@/lib/fx/rates";
 import { useInvestmentData } from "@/lib/hooks/useInvestmentData";
 import { usePreferences } from "@/lib/hooks/usePreferences";
@@ -148,7 +148,7 @@ export function useWealthSnapshot() {
 
   return {
     loading, error, refresh, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
-    liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded,
+    liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
     priceErrors: inv.priceErrors, taxParams: inv.taxParams, refreshPrices: inv.refresh,
     valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,

@@ -3,7 +3,7 @@
 // non coté, dettes). Le chiffre principal est daté du dernier solde de fin de mois connu (jamais un mélange entre un
 // solde de fin de mois et des positions ou des dettes « à aujourd'hui », qui compterait deux fois l'argent investi
 // depuis). Montants en devise convertis au taux du jour — une approximation : pas de taux de change historique.
-import { employerEquitySummary } from "@/lib/finance/employerEquity";
+import { concentrationPct, employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
 import {
   debtRemaining, holdings, investedCapital, liquidBalanceAt, liquidBalanceOfMonth, netWorth, privateValueAt,
@@ -114,3 +114,7 @@ export function memberWealth(data: { balances?: BalanceLike[]; transactions?: Tx
   return { liquid: w.liquid, asOf: w.liquidAsOf ? w.asOf : null, invested: w.listedCost + w.unlisted, debtRemaining: w.debts, wealth: w.netWorthCost,
     excluded: [...w.costExcluded, ...w.unlistedExcluded] };
 }
+
+/** Part (en %) des actions de l'employeur acquises dans le patrimoine net en valeur de marché (hors lots non acquis),
+ *  les deux à la même date — indépendante de la base de valorisation choisie. */
+export const employerShareOfNetWorth = (h: HeadlineWealth) => concentrationPct(h.employerVested, h.netWorthMarket);
