@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => {
   const db: Record<string, any> = {};
   const auth = { userId: "u1", email: "u1@test.be" as string | null };
-  return { db, auth };
+  const session = { email: "boss@test.be" as string | null };
+  return { db, auth, session };
 });
+vi.mock("next-auth", async (orig) => ({ ...(await orig<any>()), getServerSession: async () => (h.session.email ? { user: { email: h.session.email } } : null) }));
 vi.mock("@/lib/prisma", () => ({ prisma: h.db }));
 vi.mock("@/lib/server/api", async () => {
   const { NextResponse } = await import("next/server");
@@ -269,5 +271,31 @@ describe("L14 connexion", () => {
     const logged = spy.mock.calls.flat().map((x) => (typeof x === "string" ? x : JSON.stringify(x) ?? String(x))).join(" ");
     expect(logged).not.toContain("secret@test.be");
     expect(spy.mock.calls.flat().some((x) => x instanceof Error)).toBe(false);
+  });
+});
+
+// =====================================================================================
+// M24 — statistiques admin : agrégats uniquement, jamais de liste par utilisateur
+// =====================================================================================
+describe("M24 statistiques admin", () => {
+  it("M24 la réponse ne contient ni liste d'utilisateurs, ni e-mail, ni nom", async () => {
+    process.env.ADMIN_EMAILS = "boss@test.be";
+    const users = [
+      { id: "u1", name: "Alice Martin", email: "alice@test.be", createdAt: new Date(), _count: { entries: 3, transactions: 1, debts: 0, bankAccounts: 1, goals: 0, privateInvestments: 0 }, entries: [{ updatedAt: new Date(), year: 2026, month: 11 }] },
+      { id: "u2", name: "Bob", email: "bob@test.be", createdAt: new Date(Date.now() - 40 * 86400_000), _count: { entries: 0, transactions: 0, debts: 0, bankAccounts: 0, goals: 0, privateInvestments: 0 }, entries: [] },
+    ];
+    h.db.user = { count: vi.fn(async () => 2), findMany: vi.fn(async (a: any) => users.map((u) => pick(u, a?.select))) };
+    h.db.monthEntry = { count: vi.fn(async () => 3) };
+    h.db.transaction = { count: vi.fn(async () => 1) };
+    h.db.household = { count: vi.fn(async () => 0) };
+    const { GET } = await import("@/app/api/admin/stats/route");
+    const body = await (await GET()).json();
+    const text = JSON.stringify(body);
+    expect(body.users).toBeUndefined();
+    expect(text).not.toMatch(/alice|bob|Martin|"u1"|"u2"/);
+    expect(body.totalUsers).toBe(2);
+    expect(body.activeUsersLast30Days).toBe(1);
+    expect(body.usersWithNoData).toBe(1);
+    expect(body.signupsByMonth.reduce((s: number, m: any) => s + m.count, 0)).toBe(2);
   });
 });
