@@ -5,14 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().min(1).max(200).optional(),
   type: z.enum(["car", "house", "personal", "real_estate_investment", "other"]).optional(),
-  startDate: z.string().optional(),
+  startDate: z.string().max(40).optional(),
   amount: z.number().optional(),
   interestRatePct: z.number().optional(),
   durationMonths: z.number().int().positive().optional(),
   monthlyPayment: z.number().optional(),
-  notes: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 // PATCH /api/debts/:id -> modifie la dette et resynchronise la catégorie liée

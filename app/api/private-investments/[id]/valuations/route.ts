@@ -4,9 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  date: z.string().optional(), // par défaut : maintenant
+  date: z.string().max(40).optional(), // par défaut : maintenant
   estimatedValue: z.number(),
-  note: z.string().optional(),
+  note: z.string().max(2000).optional(),
 });
 
 // POST /api/private-investments/:id/valuations -> ajoute un point de réévaluation

@@ -4,13 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().min(1).max(200).optional(),
   amountInvested: z.number().optional(),
-  currency: z.string().optional(),
-  startDate: z.string().optional(),
+  currency: z.string().max(10).optional(),
+  startDate: z.string().max(40).optional(),
   expectedReturnPct: z.number().nullable().optional(),
-  notes: z.string().optional(),
-  closedAt: z.string().nullable().optional(),
+  notes: z.string().max(2000).optional(),
+  closedAt: z.string().max(40).nullable().optional(),
   closedAmount: z.number().nullable().optional(),
 });
 

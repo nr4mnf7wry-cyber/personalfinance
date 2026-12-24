@@ -451,3 +451,76 @@ describe("L15 en-têtes et entrées", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+// =====================================================================================
+// L16 — identifiants étrangers vérifiés (compte, ligne de projet, dette) ; tailles bornées
+// =====================================================================================
+describe("L16 appartenance et tailles", () => {
+  const mine = (owner = "u1") => vi.fn(async ({ where }: any) => {
+    if (where.goal) return where.goal.userId === owner && where.goalId === "g1" && !String(where.id).startsWith("other") ? { id: where.id } : null;
+    return where.userId === owner && !String(where.id).startsWith("other") ? { id: where.id } : null;
+  });
+  function db() {
+    h.db.goal = { findFirst: mine(), findUnique: vi.fn(async () => ({ id: "g1", userId: "u1", status: "funding", lines: [], contributions: [] })), update: vi.fn(async () => ({})), create: vi.fn(async () => ({ id: "g2" })) };
+    h.db.goalLine = { findFirst: mine() };
+    h.db.bankAccount = { findFirst: mine() };
+    h.db.debt = { findFirst: mine() };
+    h.db.fixedCost = { findFirst: mine(), findUnique: vi.fn(async () => ({ id: "f1", userId: "u1", startYear: 2025, startMonth: 1 })), update: vi.fn(async () => ({ id: "f1" })) };
+    h.db.dayEntry = { create: vi.fn(async ({ data }: any) => ({ id: "d1", ...data })) };
+    h.db.monthEntry = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null), upsert: vi.fn(async () => ({})), deleteMany: vi.fn(async () => ({})), update: vi.fn(async () => ({})), create: vi.fn(async () => ({})), findUnique: vi.fn(async () => null) };
+    h.db.category = { findMany: vi.fn(async () => []) };
+    h.db.$transaction = vi.fn(async (x: any) => (typeof x === "function" ? x(h.db) : Promise.all(x)));
+  }
+  vi.mock("@/lib/server/days", () => ({ recomputeLine: vi.fn(async () => {}) }));
+  const day = (extra: object) => json({ date: "2026-12-01", group: "variables", category: "Courses", amount: 10, ...extra });
+
+  it("L16 saisie datée : compte d'un autre utilisateur refusé", async () => {
+    db();
+    const { POST } = await import("@/app/api/days/route");
+    expect((await POST(day({ accountId: "other-acc" }))).status).toBe(404);
+    expect(h.db.dayEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("L16 saisie datée : ligne de sous-budget d'un autre projet refusée", async () => {
+    db();
+    const { POST } = await import("@/app/api/days/route");
+    expect((await POST(day({ projectId: "g1", projectLineId: "other-line" }))).status).toBe(404);
+    h.db.goalLine.findFirst = vi.fn(async () => null);
+    expect((await POST(day({ projectId: "g1", projectLineId: "line-of-g9" }))).status).toBe(404);
+  });
+
+  it("L16 charge fixe : dette d'un autre utilisateur refusée", async () => {
+    db();
+    const { PATCH } = await import("@/app/api/fixed-costs/[id]/route");
+    const res = await PATCH(json({ debtId: "other-debt" }), { params: { id: "f1" } });
+    expect(res.status).toBe(404);
+    expect(h.db.fixedCost.update).not.toHaveBeenCalled();
+  });
+
+  it("L16 objectif : dette d'un autre utilisateur refusée (création et modification)", async () => {
+    db();
+    const { POST } = await import("@/app/api/goals/route");
+    expect((await POST(json({ name: "Rembourser", type: "debt", debtId: "other-debt" }))).status).toBe(404);
+    const { PATCH } = await import("@/app/api/goals/[id]/route");
+    expect((await PATCH(json({ debtId: "other-debt" }), { params: { id: "g1" } })).status).toBe(404);
+    expect(h.db.goal.update).not.toHaveBeenCalled();
+  });
+
+  it("L16 saisie mensuelle : plus de 500 lignes ou de 20 tags refusés", async () => {
+    db();
+    const { POST } = await import("@/app/api/entries/route");
+    const line = { group: "variables", category: "Courses", amount: 1 };
+    expect((await POST(json({ year: 2026, month: 1, lines: Array.from({ length: 501 }, () => line) }))).status).toBe(400);
+    expect((await POST(json({ year: 2026, month: 1, lines: [{ ...line, tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }] }))).status).toBe(400);
+    expect((await POST(json({ year: 2026, month: 1, lines: [{ ...line, category: "x".repeat(201) }] }))).status).toBe(400);
+  });
+
+  it("L16 textes libres bornés (nom 200, notes 2000)", async () => {
+    h.db.debt = { create: vi.fn(async () => ({ id: "d" })) };
+    h.db.category = { create: vi.fn(async () => ({ id: "c" })), findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) };
+    const { POST } = await import("@/app/api/debts/route");
+    const base = { name: "Auto", type: "car", startDate: "2026-01-01", amount: 1000, interestRatePct: 2, durationMonths: 12, monthlyPayment: 90 };
+    expect((await POST(json({ ...base, notes: "n".repeat(2001) }))).status).toBe(400);
+    expect((await POST(json({ ...base, name: "n".repeat(201) }))).status).toBe(400);
+  });
+});

@@ -6,14 +6,14 @@ import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  date: z.string().optional(),
-  ticker: z.string().min(1).optional(),
-  label: z.string().optional(),
+  date: z.string().max(40).optional(),
+  ticker: z.string().min(1).max(40).optional(),
+  label: z.string().max(200).optional(),
   type: z.enum(["achat", "vente"]).optional(),
   quantity: z.number().optional(),
   unitPrice: z.number().min(0).optional(),
-  currency: z.string().optional(),
-  sector: z.string().optional(),
+  currency: z.string().max(10).optional(),
+  sector: z.string().max(200).optional(),
   fees: z.number().min(0).optional(),
   tob: z.number().min(0).optional(),
   otherTaxes: z.number().min(0).optional(),

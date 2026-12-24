@@ -4,12 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().min(1).max(200).optional(),
   group: z.enum(["revenus", "fixes", "variables", "epargne"]).optional(),
-  expiresAt: z.string().nullable().optional(),
+  expiresAt: z.string().max(40).nullable().optional(),
   isInvestment: z.boolean().optional(),
   isAdjustment: z.boolean().optional(),
-  parentGroup: z.string().nullable().optional(),
+  parentGroup: z.string().max(40).nullable().optional(),
   order: z.number().optional(),
   monthlyBudget: z.number().min(0).nullable().optional(),
   softLimit: z.number().min(0).nullable().optional(),

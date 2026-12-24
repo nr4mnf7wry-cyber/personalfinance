@@ -4,8 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  name: z.string().min(1).optional(),
-  categoryIds: z.array(z.string()).optional(),
+  name: z.string().min(1).max(200).optional(),
+  categoryIds: z.array(z.string().max(200)).max(500).optional(),
   balance: z.number().optional(),
   allocationPct: z.number().nullable().optional(),
   monthlyBudget: z.number().nullable().optional(),

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { fixedCostFields } from "@/lib/calendar/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { foreignIdProblem } from "@/lib/server/ownership";
 
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
 const patchSchema = z.object({
@@ -24,6 +25,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
   const { scope, year, month, skip, unscheduled, override, ...d } = p.data as any;
   if (scope !== "all" && (year == null || month == null)) return NextResponse.json({ error: "Mois requis" }, { status: 400 });
+  const foreign = await foreignIdProblem(auth.userId, { debtId: d.debtId });
+  if (foreign) return NextResponse.json({ error: foreign }, { status: 404 });
   if (scope === "month") {
     const o = { ...((f.overrides as any) ?? {}) }; const k = ym(year, month);
     if (override !== undefined) { if (override === null) delete o[k]; else o[k] = override; }

@@ -4,9 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
 const schema = z.object({
-  date: z.string().optional(),
+  date: z.string().max(40).optional(),
   amount: z.number().positive(),
-  note: z.string().optional(),
+  note: z.string().max(2000).optional(),
   closeDebt: z.boolean().optional(), // si true, solde la dette : la catégorie liée s'arrête ce mois-ci
 });
 

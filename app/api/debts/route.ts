@@ -21,14 +21,14 @@ export async function GET() {
 }
 
 const schema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(200),
   type: z.enum(["car", "house", "personal", "real_estate_investment", "other"]),
-  startDate: z.string(),
+  startDate: z.string().max(40),
   amount: z.number(),
   interestRatePct: z.number(),
   durationMonths: z.number().int().positive(),
   monthlyPayment: z.number(),
-  notes: z.string().optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 // POST /api/debts -> crée la dette + une catégorie "fixes" liée (active jusqu'à la

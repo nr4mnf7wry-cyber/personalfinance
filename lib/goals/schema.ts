@@ -6,7 +6,7 @@ export const goalFields = {
   type: z.enum(["project", "reserve", "wealth", "debt"]).optional(),
   targetMode: z.enum(["fixed", "calculated"]).optional(),
   targetAmount: n.min(0).nullable().optional(),
-  targetDate: z.string().nullable().optional(),
+  targetDate: z.string().max(40).nullable().optional(),
   reserveMonths: n.min(0).max(36).nullable().optional(),
   period: z.string().max(40).nullable().optional(),
   priority: z.number().int().min(1).max(9).optional(),
@@ -17,7 +17,7 @@ export const goalFields = {
   expectedReturnPct: n.min(-20).max(30).nullable().optional(),
   status: z.enum(["preparation", "funding", "spending", "closed"]).optional(),
   linkedCategory: z.string().max(80).nullable().optional(),
-  debtId: z.string().nullable().optional(),
+  debtId: z.string().max(64).nullable().optional(), // appartenance vérifiée par la route (lib/server/ownership)
   archived: z.boolean().optional(),
   // Planificateur : jour du versement mensuel (null = à planifier) et exceptions par mois
   contributionDay: z.number().int().min(1).max(31).nullable().optional(),

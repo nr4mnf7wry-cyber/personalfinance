@@ -21,8 +21,8 @@ export async function GET() {
 
 const schema = z.object({
   group: z.enum(["revenus", "fixes", "variables", "epargne"]),
-  name: z.string().min(1),
-  expiresAt: z.string().nullable().optional(), // ISO, pour un frais fixe temporaire
+  name: z.string().min(1).max(200),
+  expiresAt: z.string().max(40).nullable().optional(), // ISO, pour un frais fixe temporaire
   isInvestment: z.boolean().optional(),
   isAdjustment: z.boolean().optional(),
 });
