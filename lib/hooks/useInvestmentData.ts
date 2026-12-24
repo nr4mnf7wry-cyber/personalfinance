@@ -21,6 +21,15 @@ const TTL = 5 * 60_000;
 let shared: { at: number; version: number; promise: Promise<Data> } | null = null;
 let resolved: { at: number; version: number; data: Data } | null = null;
 const fresh = () => (resolved && resolved.version === getDataVersion() && Date.now() - resolved.at < TTL ? resolved.data : null);
+/** Mise à jour des cours en échec (refreshedAt null) : l'historique déjà enregistré est relu (GET, sans appel
+ *  externe) et l'erreur est signalée globalement dans `priceErrors._global` — jamais tout un portefeuille
+ *  « sans prix » sans cause. */
+export async function withStoredPrices<T extends Pick<Data, "histories" | "priceErrors" | "refreshedAt">>(d: T): Promise<T> {
+  if (d.refreshedAt != null) return d;
+  const stored = await getJson<{ histories?: Record<string, PricePoint[]> }>("/api/prices").catch(() => null);
+  return { ...d, histories: stored?.histories ?? d.histories,
+    priceErrors: { ...d.priceErrors, _global: stored ? "Mise à jour des cours impossible : derniers cours enregistrés affichés." : "Cours indisponibles (erreur technique) : positions valorisées au prix d'acquisition." } };
+}
 function load(force: boolean): Promise<Data> {
   if (!force && shared && shared.version === getDataVersion() && Date.now() - shared.at < TTL) return shared.promise;
   const j = (r: Response) => (r.ok ? r.json() : Promise.reject(new Error(r.url)));
@@ -33,7 +42,7 @@ function load(force: boolean): Promise<Data> {
   ]).then(([instruments, dividends, prices, tax]) => ({
     instruments, dividends: dividends.map((d: any) => ({ ...d, date: String(d.date).slice(0, 10) })),
     histories: prices.histories ?? {}, priceErrors: prices.errors ?? {}, taxParams: tax.list, taxParamsError: tax.error, refreshedAt: prices.refreshedAt ?? null,
-  }));
+  })).then(withStoredPrices);
   const at = Date.now(), version = getDataVersion();
   shared = { at, version, promise };
   promise.then((data) => { resolved = { at, version, data }; }).catch(() => {});

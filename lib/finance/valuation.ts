@@ -1,3 +1,4 @@
+import { dayKey } from "@/lib/dates";
 import { lotMethods } from "@/lib/finance/lots";
 import { holdings, Position, Tx } from "@/lib/finance/metrics";
 import { formatDate } from "@/lib/format";
@@ -18,15 +19,8 @@ export const TYPE_LABEL: Record<InstrumentType, string> = {
   pension_insurance: "Assurance épargne-pension", bond: "Obligation", cash: "Liquidités", unclassified: "À classer",
 };
 
-// Jour calendaire AAAA-MM-JJ. Une date à minuit UTC pile est un « jour » interne ; toute autre
-// date est lue dans le fuseau local (sinon minuit à Bruxelles deviendrait la veille en UTC).
-export function dayKey(d: string | Date): string {
-  if (typeof d === "string") return d.slice(0, 10);
-  const utcMidnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
-  if (utcMidnight) return d.toISOString().slice(0, 10);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+// Jour calendaire : défini une seule fois dans lib/dates.ts (réexporté pour les appelants existants).
+export { dayKey };
 const day = dayKey;
 
 /** Dernier prix connu à une date (incluse). Historique dans n'importe quel ordre. */

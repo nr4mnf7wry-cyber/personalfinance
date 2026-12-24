@@ -1,4 +1,5 @@
 import { Group } from "@/lib/budget/categories";
+import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
 import { eurAmountOf } from "@/lib/fx/historical";
 import { rateOf, type Rates } from "@/lib/fx/rates";
@@ -87,9 +88,10 @@ export function computeMonthTotals(
   // l'employeur (prix payé 0) et les dividendes réinvestis ne passent pas par votre compte.
   const investedByMonth = new Map<string, number>();
   const employerByMonth = new Map<string, { value: number; incomplete: boolean }>();
-  const nowMs = Date.now();
+  const today = localToday();
   for (const tx of transactions) {
-    if (Date.parse(tx.date) > nowMs || tx.lotStatus === "forfeited") continue; // lots non encore acquis ou perdus
+    // lots non encore acquis (jour postérieur à aujourd'hui, Bruxelles) ou perdus
+    if (dayKey(tx.date) > today || tx.lotStatus === "forfeited") continue;
     const d = new Date(tx.date);
     const key = monthKey(d.getFullYear(), d.getMonth() + 1);
     const acq = asAcq(tx.acquisitionType);
@@ -219,7 +221,8 @@ export function yoyByCategory(entries: Entry[], year: number, month: number) {
     .map((category) => {
       const cur = total(current, category);
       const prev = total(previous, category);
-      const deltaPct = prev !== 0 ? ((cur - prev) / prev) * 100 : cur !== 0 ? 100 : 0;
+      // pas de base l'an passé : variation non définie (null = « nouveau »), jamais +100 %
+      const deltaPct: number | null = prev !== 0 ? ((cur - prev) / prev) * 100 : null;
       return { category, current: cur, previous: prev, deltaPct };
     })
     .filter((r) => r.current !== 0 || r.previous !== 0)

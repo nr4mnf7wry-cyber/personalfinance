@@ -7,6 +7,7 @@ import { useConfirm } from "@/components/ui/Dialog";
 import { inputClass } from "@/components/ui/Field";
 import InfoTip from "@/components/ui/InfoTip";
 import { errorOf, sendJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import { annualFundCosts, feeDrag } from "@/lib/finance/costs";
 import type { HoldingValue } from "@/lib/finance/valuation";
 import { formatDate, num } from "@/lib/format";
@@ -19,7 +20,7 @@ function F({ t, children }: { t: string; children: React.ReactNode }) {
 
 export default function IncomeCostsPanel({ snapshot: s, items, onChanged }: { snapshot: any; items: HoldingValue[]; onChanged: () => void }) {
   const confirmDialog = useConfirm();
-  const [form, setForm] = useState({ instrumentId: "", date: new Date().toISOString().slice(0, 10), gross: "", withholdingTax: "", currency: "EUR" });
+  const [form, setForm] = useState({ instrumentId: "", date: localToday(), gross: "", withholdingTax: "", currency: "EUR" });
   const [err, setErr] = useState<string | null>(null);
   const [proj, setProj] = useState({ years: 20, monthly: 200, ret: 6 });
 

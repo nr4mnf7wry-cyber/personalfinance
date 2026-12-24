@@ -10,19 +10,24 @@ const inflight = new Map<string, Promise<unknown>>();
 // Réponse JSON non typée par défaut (comme Response.json)
 // Les GET identiques lancés en même temps (plusieurs composants d'une même page) partagent une
 // seule requête réseau : aucune donnée n'est gardée au-delà de la réponse, donc jamais de valeur périmée.
-const pendingGets = new Map<string, Promise<{ ok: boolean; status: number; body: unknown }>>();
+const pendingGets = new Map<string, { v: number; p: Promise<{ ok: boolean; status: number; body: unknown }> }>();
 let dataVersion = 0;
 /** Version des données : augmente à chaque écriture (sendJson) ; sert de clé aux caches de résultats dérivés. */
 export const getDataVersion = () => dataVersion;
 // Toute écriture vers l'API (même par un fetch direct) fait avancer la version : les caches de données
-// et de résultats dérivés sont alors relus. Installé une seule fois, côté navigateur uniquement.
+// et de résultats dérivés sont alors relus. La version avance au DÉBUT de l'écriture puis à nouveau à sa FIN :
+// une lecture partie pendant l'écriture (état d'avant) n'est jamais tenue pour fraîche ensuite.
+// Installé une seule fois, côté navigateur uniquement.
 if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
   (window as any).__ftWriteHook = true;
   const orig = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
-    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews")) dataVersion++;
+    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews")) {
+      dataVersion++;
+      return orig(input, init).finally(() => { dataVersion++; });
+    }
     return orig(input, init);
   };
 }
@@ -31,15 +36,17 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
 // Au-delà de 60 s, la copie est encore servie et une relecture part en arrière-plan (données du foyer, cours…).
 const responses = new Map<string, { v: number; at: number; r: { ok: boolean; status: number; body: unknown } }>();
 const FRESH = 60_000, MAX_AGE = 10 * 60_000;
+// Version capturée AVANT la requête : la réponse est estampillée avec elle (une écriture survenue entre-temps la
+// rend aussitôt périmée). Une lecture en cours n'est partagée qu'avec des lecteurs de la même version.
 function load(url: string) {
-  let p = pendingGets.get(url);
-  if (!p) {
-    const v = dataVersion;
-    p = fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
-    p.then((r) => { if (r.ok) responses.set(url, { v, at: Date.now(), r }); }).catch(() => {});
-    pendingGets.set(url, p);
-    p.finally(() => pendingGets.delete(url)).catch(() => {});
-  }
+  const cur = pendingGets.get(url);
+  if (cur && cur.v === dataVersion) return cur.p;
+  const v = dataVersion;
+  const p = fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+  p.then((r) => { if (r.ok && (responses.get(url)?.v ?? -1) <= v) responses.set(url, { v, at: Date.now(), r }); }).catch(() => {});
+  const entry = { v, p };
+  pendingGets.set(url, entry);
+  p.finally(() => { if (pendingGets.get(url) === entry) pendingGets.delete(url); }).catch(() => {});
   return p;
 }
 /** Copie en cache d'une réponse (lecture synchrone, pour afficher sans attendre) ; undefined si absente ou périmée. */

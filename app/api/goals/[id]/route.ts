@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { projectSpending } from "@/lib/goals/current";
 import { projectTracking } from "@/lib/goals/plan";
-import { goalPatchSchema, goalData } from "@/lib/goals/schema";
+import { goalPatchSchema, goalData, targetAmountError } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 
@@ -17,6 +17,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const parsed = goalPatchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   const d = parsed.data as Record<string, any>;
+  const targetErr = targetAmountError(d, existing.targetMode);
+  if (targetErr) return NextResponse.json({ error: targetErr }, { status: 400 });
   const data = goalData(d) as any;
   // Clôture : prévu vs réel figé (mis de côté, dépensé, par ligne), puis archivage
   if (d.status === "closed" && existing.status !== "closed") {

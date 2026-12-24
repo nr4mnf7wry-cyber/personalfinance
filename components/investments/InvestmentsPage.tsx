@@ -24,7 +24,7 @@ import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import PrivateInvestments from "@/components/wealth/PrivateInvestments";
 import { MONTH_SHORT } from "@/lib/budget/categories";
 import { capitalSplit } from "@/lib/finance/employerEquity";
-import { lotParts } from "@/lib/finance/lots";
+import { netContributionsUntil } from "@/lib/finance/lots";
 import { periodStart, PeriodKey, PERIOD_LABEL } from "@/lib/finance/performance";
 import { computePerformance } from "@/lib/finance/portfolioPerformance";
 import { portfolioAt, DEFAULT_STALE_DAYS } from "@/lib/finance/valuation";
@@ -99,10 +99,8 @@ export default function InvestmentsPage() {
     while (d <= now) {
       const v = portfolioAt(txIn, s.instruments, s.histories, s.rates, d, thresholds);
       // apports nets = votre argent seulement (achats, frais compris − ventes) : les actions reçues de l'employeur n'y sont pas
-      const contributed = txIn.filter((t) => new Date(t.date) <= d && t.lotStatus !== "forfeited").reduce((sum, t) => {
-        const r = rateOf(s.rates, t.currency);
-        return sum + (t.type === "vente" ? -t.amount : lotParts(t).own) * r;
-      }, 0);
+      // comparaison par jour (achat du dernier jour inclus, comme la valeur) ; ventes nettes de frais et taxes
+      const contributed = netContributionsUntil(txIn, (c) => rateOf(s.rates, c), d);
       out.push({ label: `${MONTH_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, "Valeur de marché": v.complete ? Math.round(v.marketValue) : null, "Apports nets": Math.round(contributed) });
       d.setDate(1); d.setMonth(d.getMonth() + 2); d.setDate(0);
     }

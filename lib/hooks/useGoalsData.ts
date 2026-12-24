@@ -5,10 +5,11 @@
 // Capacité d'épargne : celle des Hypothèses (par défaut, épargne réelle moyenne des 6 derniers mois).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
+import { localToday } from "@/lib/dates";
 import type { Entry } from "@/lib/finance/aggregate";
 import { debtRemaining } from "@/lib/finance/metrics";
 import { computeMonthFlow, type MonthFlowRow } from "@/lib/flux/flow";
-import { resolveGoal, type GoalRow, type Sources } from "@/lib/goals/current";
+import { allocGoalOf, resolveGoal, type GoalRow, type Sources } from "@/lib/goals/current";
 import { planGoal } from "@/lib/goals/plan";
 import { allocateGoals, type GoalSource, type SourceValue } from "@/lib/goals/sources";
 import { useAssumptionsFrom } from "@/lib/hooks/useAssumptions";
@@ -17,7 +18,7 @@ import { blendedReturn } from "@/lib/plan/assumptions";
 import { latestSavingsStock } from "@/lib/savings/savings";
 
 const endOfMonth = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localToday();
 
 export function avgFixedCharges(entries: Entry[], year: number, month: number, n = 6, min = 3) {
   const vals: number[] = [];
@@ -82,8 +83,8 @@ export function useGoalsDataFrom(s: ReturnType<typeof useWealthSnapshot>) {
   const capacity = useMemo(() => ({ value: assumptions.savingsCapacity, months: assumptions.autoCapacity.months, source: assumptions.capacitySource }), [assumptions.savingsCapacity, assumptions.autoCapacity.months, assumptions.capacitySource]);
   const active = useMemo(() => (goals ?? []).filter((g) => !g.archived && g.status !== "closed"), [goals]);
   const allocation = useMemo(() => allocateGoals((goals ?? []).filter((g) => !g.archived && g.status !== "closed" && Array.isArray(g.sources) && g.sources.length)
-    .map((g) => ({ id: g.id, name: g.name, priority: g.priority, target: g.targetMode === "fixed" ? g.targetAmount : null, createdAt: g.createdAt, sources: g.sources as GoalSource[], contributions: g.contributions })),
-    sourceValues, assumptions.allocationMode), [goals, sourceValues, assumptions.allocationMode]);
+    .map((g) => allocGoalOf(g, sources)),
+    sourceValues, assumptions.allocationMode), [goals, sources, sourceValues, assumptions.allocationMode]);
   const portfolioReturn = useMemo(() => {
     const v = { equity: 0, bond: 0, cash: 0, real_estate: 0 } as Record<string, number>;
     for (const it of (s.portfolio?.items ?? []) as any[]) { const cls = (s.instruments as any[]).find((i) => i.id === it.key)?.assetClass; const val = it.valueEur ?? it.costEur ?? 0;
