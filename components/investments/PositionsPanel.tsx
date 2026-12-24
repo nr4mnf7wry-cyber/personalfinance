@@ -61,7 +61,7 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
                   </p>
                 </div>
                 <span className="text-muted lg:text-ink lg:text-right tabular-nums">{i?.type === "pension_insurance" ? "—" : formatNumber(p?.quantity, 4)}<span className="lg:hidden">{msg("investments.positionsPanel.parts")}</span></span>
-                <span className="text-right tabular-nums">{own ? <><Amount value={own.ownPaid} /><span className="block text-caption text-muted">payé par vous</span></> : it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
+                <span className="text-right tabular-nums">{own ? (own.ownPaid == null ? "—" : <><Amount value={own.ownPaid} /><span className="block text-caption text-muted">payé par vous</span></>) : it.costEur != null ? <Amount value={it.costEur} /> : "—"}</span>
                 <span className="col-span-2 lg:col-span-1 text-xs text-muted">
                   {it.price ? <>{formatNumber(it.price.price, 4)} {it.price.currency} · <span title={SOURCE_LABEL[it.price.source] ?? it.price.source}>{SOURCE_LABEL[it.price.source] ?? it.price.source}</span> </> : null}
                   <StatusBadge status={statusFromValuation(it.status, it.price?.source, i?.priceFrequency)} date={it.price?.date} className="ml-0.5" />

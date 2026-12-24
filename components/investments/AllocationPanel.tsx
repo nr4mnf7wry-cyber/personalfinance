@@ -27,7 +27,8 @@ const colorOf = (bucket: string, i: number) => bucket === "Non renseigné" ? UNK
 /** Indicateur de concentration : part des actions de l'employeur (seuil = règle de signal « Concentration sur l'employeur »). */
 export function EmployerConcentration({ s, valuedTotal, prefs }: { s: any; valuedTotal: number | null; prefs: Preferences }) {
   const t = ruleConfig("employer_concentration", prefs.insightRules as any).threshold ?? 10;
-  const ofWealth = concentrationPct(s.employer.vestedValue, s.totalWealth);
+  // ÷ patrimoine net en valeur de marché, hors lots non acquis, à la même date (indépendant de la base choisie)
+  const ofWealth = s.employerShareOfNetWorth ?? null;
   const ofPortfolio = concentrationPct(s.employer.vestedValue, valuedTotal);
   const over = ofWealth != null && ofWealth > t;
   return (

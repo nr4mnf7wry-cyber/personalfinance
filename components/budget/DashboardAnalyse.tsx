@@ -263,7 +263,7 @@ export default function DashboardAnalyse() {
     { label: msg("budget.dashboardAnalyse.investi"), pct: incomeAllocation.investedPct, color: VIZ[7] },
     { label: msg("budget.dashboardAnalyse.epargne_sur_compte"), pct: incomeAllocation.cashSavingsPct, color: VIZ[2] },
     { label: msg("budget.dashboardAnalyse.ecart_non_explique"), pct: incomeAllocation.remainderPct, color: UNKNOWN },
-  ];
+  ].flatMap((x) => (x.pct == null ? [] : [{ ...x, pct: x.pct }])); // null = aucun revenu : la répartition n'est pas affichée
 
   if (loading) return <PageSkeleton />;
   if (error) return <ErrorState message={error} onRetry={refresh} />;

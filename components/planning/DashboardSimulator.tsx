@@ -31,7 +31,7 @@ function projectWealth(start: number, monthlySavings: number, annualReturnPct: n
 }
 
 export default function DashboardSimulator() {
-  const snap = useWealthSnapshot(); const { loading, grossAssets, avgMonthlySavings } = snap;
+  const snap = useWealthSnapshot(); const { loading, grossAssets, avgMonthlySavings, liquidBalance } = snap;
   // Valeurs de départ tirées des Hypothèses du Plan (capacité d'épargne, rendement pondéré par votre allocation actuelle)
   const gd = useGoalsDataFrom(snap); const A = gd.assumptions;
   const alloc = portfolioAllocation(gd); const blended = alloc ? blendedReturn(A.assets, alloc) : null;
@@ -46,7 +46,9 @@ export default function DashboardSimulator() {
   useEffect(() => {
     if (!loading && !gd.loading && !initialized) {
       setStartWealth(Math.round(grossAssets));
-      setMonthlySavings(Math.round(A.savingsCapacity ?? avgMonthlySavings));
+      // Épargne inconnue (aucun mois avec soldes) : champ laissé vide, jamais un 0 présenté comme vos données
+      const cap = A.savingsCapacity ?? avgMonthlySavings;
+      setMonthlySavings(cap == null ? "" : Math.round(cap));
       if (blended != null) setReturnRate(blended);
       setInitialized(true);
     }
@@ -88,6 +90,7 @@ export default function DashboardSimulator() {
             onChange={(e) => setStartWealth(e.target.value === "" ? "" : Number(e.target.value))}
             className={`${fieldBase} px-3 py-2 w-full tabular-nums`}
           />
+          {liquidBalance == null && <p className="text-caption text-muted mt-1">Solde non saisi : liquidités non comptées</p>}
         </div>
         <div>
           <label className="text-xs text-gray-500 block mb-1">{msg("planning.dashboardSimulator.epargne_mensuelle")}</label>
@@ -97,6 +100,7 @@ export default function DashboardSimulator() {
             onChange={(e) => setMonthlySavings(e.target.value === "" ? "" : Number(e.target.value))}
             className={`${fieldBase} px-3 py-2 w-full tabular-nums`}
           />
+          {monthlySavings === "" && A.savingsCapacity == null && avgMonthlySavings == null && <p className="text-caption text-muted mt-1">Aucun mois avec soldes : saisissez un montant</p>}
         </div>
         <div>
           <label className="text-xs text-gray-500 block mb-1">{msg("planning.dashboardSimulator.rendement_annuel_vise")}</label>

@@ -19,24 +19,25 @@ export default function ValuationSwitch({ basis, size = "md" }: { basis: Valuati
   );
 }
 
-/** « Données au … » : dates de référence de chaque composante, avec statut. */
+/** « Données au … » : date de valeur UNIQUE du patrimoine net (toutes composantes à la fin du mois du dernier solde), avec statut. */
 export function DataAsOf({ s }: { s: any }) {
   const fmt = (d: Date) => formatDate(d);
-  const liq = s.liquidAsOf ? new Date(s.liquidAsOf.year, s.liquidAsOf.month, 0) : null;
-  const oldestPrice: string | null = s.portfolio.items.map((i: any) => i.price?.date).filter(Boolean).sort()[0] ?? null;
+  const asOf: Date | null = s.liquidBalance != null ? s.wealthAsOf ?? null : null;
+  const items: any[] = s.wealth?.portfolio?.items ?? s.portfolio.items;
+  const oldestPrice: string | null = items.map((i: any) => i.price?.date).filter(Boolean).sort()[0] ?? null;
   const stale = s.marketValueInfo.stale.length, missing = s.marketValueInfo.unpriced.length + s.marketValueInfo.excluded.length;
   const Badge = ({ tone, children }: { tone: "ok" | "warn" | "bad"; children: React.ReactNode }) => (
     <span className={clsx("ml-1 rounded px-1.5 py-0.5 text-caption", tone === "ok" ? "bg-gray-100 text-gray-600" : tone === "warn" ? "bg-warning-soft text-warning" : "bg-negative-soft text-negative")}>{children}</span>
   );
   return (
     <p className="text-small text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="font-medium text-gray-700">{msg("wealth.valuationSwitch.donnees_au")}</span>
-      <span>Liquidités {liq ? fmt(liq) : "—"}{liq ? <Badge tone="ok">{msg("wealth.valuationSwitch.fin_de_mois")}</Badge> : <Badge tone="bad">{msg("wealth.valuationSwitch.non_saisies")}</Badge>}</span>
+      <span className="font-medium text-gray-700">{asOf ? `Patrimoine au ${fmt(asOf)}` : msg("wealth.valuationSwitch.donnees_au")}</span>
+      <span>Liquidités {asOf ? <Badge tone="ok">{msg("wealth.valuationSwitch.fin_de_mois")}</Badge> : <Badge tone="bad">solde non saisi</Badge>}</span>
       <span aria-hidden="true">·</span>
       <span>Investissements {s.valuationBasis === "market" ? (oldestPrice ? `cours au ${fmt(new Date(oldestPrice))}` : "—") : "au prix d'acquisition"}
         {s.valuationBasis === "market" && (missing ? <Badge tone="bad">{missing} sans prix</Badge> : stale ? <Badge tone="warn">{stale} périmé{stale > 1 ? "s" : ""}</Badge> : <Badge tone="ok">{msg("wealth.valuationSwitch.a_jour")}</Badge>)}</span>
       <span aria-hidden="true">·</span>
-      <span>Dettes {fmt(new Date())}<Badge tone="ok">{msg("wealth.valuationSwitch.calculees")}</Badge></span>
+      <span>Dettes {fmt(asOf ?? s.wealthAsOf ?? new Date())}<Badge tone="ok">{msg("wealth.valuationSwitch.calculees")}</Badge></span>
     </p>
   );
 }

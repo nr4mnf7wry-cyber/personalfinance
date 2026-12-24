@@ -48,8 +48,8 @@ describe("patrimoine à une date", () => {
       { amountInvested: 500, startDate: "2026-11-15T00:00:00.000Z" },
       { amountInvested: 700, startDate: "2025-01-01T00:00:00.000Z", closedAt: "2026-03-01T00:00:00.000Z" },
     ];
-    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-10-31T23:00:00Z"))).toBe(1200);
-    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-02-01T00:00:00Z"))).toBe(1000 + 700);
+    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-10-31T23:00:00Z")).total).toBe(1200);
+    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-02-01T00:00:00Z")).total).toBe(1000 + 700);
   });
 });
 
