@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import {
+  foldCosts, SHARED_ACCOUNT_SELECT, SHARED_BALANCE_SELECT, SHARED_DEBT_SELECT, SHARED_ENTRY_SELECT, SHARED_ENTRY_WHERE_GROUP,
+  SHARED_GOAL_SELECT, SHARED_PRIVATE_SELECT, SHARED_TX_SELECT, TX_COST_SELECT,
+} from "@/lib/server/householdShare";
 
 // GET /api/household/shared-data
 // Renvoie, pour chaque AUTRE membre du foyer, uniquement les modules qu'il/elle a
@@ -28,27 +32,27 @@ export async function GET() {
 
     const data: Record<string, any> = {};
 
+    // Listes blanches (lib/server/householdShare.ts) : jamais de salaire ni de donnée fiscale ou de paie
+    const where = { userId: member.id };
     if (visible.has("entries")) {
-      data.entries = await prisma.monthEntry.findMany({ where: { userId: member.id } });
-      data.balances = await prisma.monthBalance.findMany({ where: { userId: member.id } });
+      data.entries = await prisma.monthEntry.findMany({ where: { ...where, group: SHARED_ENTRY_WHERE_GROUP }, select: SHARED_ENTRY_SELECT });
+      data.balances = await prisma.monthBalance.findMany({ where, select: SHARED_BALANCE_SELECT });
     }
     if (visible.has("investments")) {
-      data.transactions = await prisma.transaction.findMany({ where: { userId: member.id } });
+      const txs = await prisma.transaction.findMany({ where, select: { ...SHARED_TX_SELECT, ...TX_COST_SELECT } });
+      data.transactions = txs.map(foldCosts);
     }
     if (visible.has("private_investments")) {
-      data.privateInvestments = await prisma.privateInvestment.findMany({
-        where: { userId: member.id },
-        include: { valuations: true },
-      });
+      data.privateInvestments = await prisma.privateInvestment.findMany({ where, select: SHARED_PRIVATE_SELECT });
     }
     if (visible.has("debts")) {
-      data.debts = await prisma.debt.findMany({ where: { userId: member.id }, include: { prepayments: true } });
+      data.debts = await prisma.debt.findMany({ where, select: SHARED_DEBT_SELECT });
     }
     if (visible.has("accounts")) {
-      data.accounts = await prisma.bankAccount.findMany({ where: { userId: member.id } });
+      data.accounts = await prisma.bankAccount.findMany({ where, select: SHARED_ACCOUNT_SELECT });
     }
     if (visible.has("goals")) {
-      data.goals = await prisma.goal.findMany({ where: { userId: member.id } });
+      data.goals = await prisma.goal.findMany({ where, select: SHARED_GOAL_SELECT });
     }
 
     result.push({

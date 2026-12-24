@@ -39,7 +39,7 @@ export const fr = {
   "settings.householdSettings.ces_reglages_sont_enregistres": "Ces réglages sont enregistrés dès maintenant. L'affichage effectif des données partagées dans chaque page arrive dans une prochaine mise à jour.",
   "settings.householdSettings.creer_un_foyer": "Créer un foyer",
   "settings.householdSettings.decide_toi_meme_module": "Décide toi-même, module par module, ce que les autres membres peuvent voir. Tout est privé par défaut. Ce réglage ne concerne que la visibilité — chacun reste seul maître de ses propres saisies.",
-  "settings.householdSettings.ex_a1b2c3d4": "Ex: A1B2C3D4",
+  "settings.householdSettings.ex_a1b2c3d4": "Ex. : K7Q2MZX4…",
   "settings.householdSettings.generer_un_code_d": "+ Générer un code d'invitation",
   "settings.householdSettings.membres_du_foyer": "Membres du foyer",
   "settings.householdSettings.ou_rejoindre_un_foyer": "Ou rejoindre un foyer existant avec un code d'invitation",
