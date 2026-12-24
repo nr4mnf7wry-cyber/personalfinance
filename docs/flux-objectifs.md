@@ -16,8 +16,9 @@ Un terme inconnu rend le résultat inconnu (affiché « — » avec la raison) :
 « + Saisie » reste le seul endroit où l'on saisit des montants réels. Un mois passé et non réparti propose :
 « Il vous reste X €. Répartir vers : [objectifs] / Laisser sur le compte » → montants mis de côté (source « répartition »).
 
-**Capacité mensuelle** (faisabilité des objectifs) = moyenne de (revenus − fixes − variables − épargne) sur les 3 à 6
-derniers mois complets ayant revenus et charges fixes saisis. Moins de 3 mois → inconnue (« À compléter »).
+**Capacité d'épargne** (faisabilité des objectifs) = valeur saisie dans Hypothèses, sinon épargne réelle moyenne
+(variation des soldes + net investi) des 6 derniers mois complets avec soldes (`averageRealSavings`, lib/plan/assumptions.ts).
+Moins de 3 mois connus → inconnue.
 
 **Limites indicatives** : facultatives, catégories variables uniquement, simple barre (« Proche du repère », « Au-delà du repère »).
 

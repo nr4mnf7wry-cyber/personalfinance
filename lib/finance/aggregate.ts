@@ -54,8 +54,8 @@ export function investmentCashFlowEur(t: { type: string; amount: number; currenc
 // dépensé : il change seulement de forme.
 // Le solde de début manquant est repris du solde de fin du mois précédent.
 // Sans soldes, l'épargne est INCONNUE (null) : elle est exclue des moyennes et des
-// taux, et signalée comme telle — l'ancienne estimation par catégories « épargne »
-// n'est plus utilisée, pour qu'une seule définition existe dans toute l'application.
+// taux, et signalée comme telle. L'ancienne estimation par catégories « épargne » n'entre
+// dans aucun total ni taux : elle n'apparaît que comme note « Historique » (savings.monthSavings).
 export function computeMonthTotals(
   entries: Entry[],
   balances: Balance[] = [],

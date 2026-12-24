@@ -1,5 +1,5 @@
 // Données reprises des autres modules pour la fiche fiscale. Réutilise les calculs existants
-// (lib/belgianTax.ts, lib/valuation.ts, lib/loan.ts) : une seule source de vérité par règle.
+// (lib/tax/investments.ts, lib/finance/valuation.ts, lib/finance/loan.ts) : une seule source de vérité par règle.
 import { loanTimeline } from "@/lib/finance/loan";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { rateOf, type Rates } from "@/lib/fx/rates";

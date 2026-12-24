@@ -1,4 +1,4 @@
-// Épargne automatique — DÉFINITIONS UNIQUES (docs/epargne.md), à partir de ce qui est réellement détenu.
+// Épargne automatique — DÉFINITIONS UNIQUES (ce commentaire fait foi ; résumé dans docs/simplification.md), à partir de ce qui est réellement détenu.
 //  Épargne totale (stock) = liquidités (soldes de fin de mois) + investissements (valeur de marché)
 //                           + épargne-pension (valeur) [+ actions employeur acquises, bloquées incluses ou non].
 //  Épargne du mois (flux) = Δ liquidités + argent propre net investi (achats − ventes) — voir aggregate.computeMonthTotals.

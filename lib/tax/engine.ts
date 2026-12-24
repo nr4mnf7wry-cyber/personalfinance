@@ -32,7 +32,7 @@ export type Line = {
 };
 
 export type AppTaxData = {
-  // Placements (calculés par lib/belgianTax.ts — source unique)
+  // Placements (calculés par lib/tax/investments.ts — source unique)
   pensionSavingsFromInvestments: number | null;   // versements épargne-pension de l'année (personne 1)
   dividends: { gross: number; withheld: number; recoverable: number | null; reason?: string } | null;
   regulatedInterest: { holder: string; gross: number; exempt: number; taxable: number; withheld: number }[];

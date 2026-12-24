@@ -16,7 +16,6 @@ export function formatEur(v: number, digits = 2, currency = "EUR"): string {
   return nf(`c${digits}${currency}`, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(r).replace(/^-/, "−");
 }
 
-/** 12,5 % ; signed → +12,5 % */
 /** Pourcentage sans décimale inutile : 0 % (pas « 0,00 % »), 12,5 %. */
 export function formatPctSmart(v: number, maxDigits = 1): string {
   const r = Math.round(v * 10 ** maxDigits) / 10 ** maxDigits;
@@ -31,6 +30,7 @@ export function formatPt(v: number, digits = 1, signed = true): string {
   return (v < 0 ? "−" : signed ? "+" : "") + s;
 }
 
+/** 12,5 % ; signed → +12,5 % */
 export function formatPct(v: number, digits = 1, signed = false): string {
   const s = nf(`p${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v)) + " %";
   if (!signed) return (v < 0 ? "−" : "") + s;

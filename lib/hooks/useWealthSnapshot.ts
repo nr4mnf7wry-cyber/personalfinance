@@ -18,9 +18,10 @@ import { useValuationBasis } from "@/lib/hooks/useValuationBasis";
 const CURRENT_YEAR = new Date().getFullYear();
 const CURRENT_MONTH = new Date().getMonth() + 1;
 
-// Dernier jour du mois précédent : on cherche le dernier solde de fin de mois connu jusqu'à ce mois clos.
-// Le patrimoine net est ensuite valorisé ENTIÈREMENT à la fin du mois de ce solde (placements, non coté,
-// dettes : lib/finance/wealth.headlineWealth) — jamais un mélange avec les positions ou les dettes du jour.
+// Dernier jour du mois précédent (calculé au chargement du module) : on cherche le dernier solde de fin de mois
+// connu jusqu'à ce mois clos. Le patrimoine net est ensuite valorisé ENTIÈREMENT à la fin du mois de ce solde
+// (`wealthAsOf` : placements, non coté, dettes — lib/finance/wealth.headlineWealth), jamais un mélange avec les
+// positions ou les dettes du jour.
 const now = new Date();
 const referenceDate = new Date(now.getFullYear(), now.getMonth(), 0);
 
@@ -108,7 +109,8 @@ export function useWealthSnapshot() {
   );
   const monthTotals = useSharedMemo("ws.monthTotals", () => computeMonthTotals(entries, balancesCapped, transactions, rates), [entries, balancesCapped, transactions, rates]);
 
-  // ---- Positions du jour (pages Investissements, Fiscalité) : calculs délégués à lib/metrics ----
+  // ---- Positions du jour (pages Investissements, Fiscalité) : calculs délégués à lib/finance/metrics ----
+  // Ces valeurs sont « à aujourd'hui » : elles ne servent PAS au patrimoine net (daté `wealthAsOf`, plus bas).
   const positions = useSharedMemo("ws.positions", () => holdings(transactions, undefined, lotMethods(inv.instruments)), [transactions, inv.instruments]);
   const pricesReady = inv.ready;
 
@@ -122,6 +124,7 @@ export function useWealthSnapshot() {
   const includeUnvested = !!prefs.includeUnvested;
   // Actions de l'employeur (lots) : acquis au cours du jour, non acquis à part (valeur indicative)
   const employer = useSharedMemo("ws.employer", () => employerEquitySummary({ transactions, instruments: inv.instruments, histories: inv.histories, rates }), [transactions, inv.instruments, inv.histories, rates]);
+  // Positions du jour (Fiscalité : valeur du compte-titres, plus-value latente) — pas la date du patrimoine net
   const listedInvestedCapital = invested.total;
   const listedMarketValue = portfolio.marketValue + portfolio.costOfUnvalued;
 
@@ -148,12 +151,13 @@ export function useWealthSnapshot() {
 
   // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements (sur la base choisie)
   // + non coté − dettes, tout à la fin du mois de ce solde (`wealthAsOf`).
-  // Sans solde saisi : liquidités comptées 0 et signalées (`liquidBalance` null → « solde non saisi »).
+  // Sans aucun solde saisi : composantes valorisées à aujourd'hui, liquidités comptées 0 et signalées
+  // (`liquidBalance` null → « solde non saisi »).
   // Lots non acquis : exclus par défaut ; inclus seulement si l'utilisateur l'a choisi (libellé dans l'interface)
   const totalWealth = netWorthOn(wealth, valuationBasis) + unvestedIncluded;
   const netWorthCost = wealth.netWorthCost;
   const netWorthMarket = wealth.netWorthMarket;
-  // Actifs (hors dettes) — utilisés par les objectifs et le simulateur
+  // Actifs (hors dettes) à la même date `wealthAsOf` — utilisés par les objectifs et le simulateur
   const grossAssets = (liquidBalance ?? 0) + portfolioValue;
 
   // Patrimoine net en fin d'un mois donné — MÊME fonction que totalWealth (lib/finance/wealth.netWorthOfMonth).

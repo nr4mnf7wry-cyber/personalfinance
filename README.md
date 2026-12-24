@@ -130,7 +130,7 @@ les colonnes et tables ajoutées sont ignorées par l'ancienne version, aucune d
 
 Aperçu par année de revenus, exportable en CSV : épargne-pension, intérêts d'épargne réglementée
 (par titulaire), dividendes (exonération pour les actions uniquement), TOB payée vs attendue,
-taxe Reynders retenue, estimation des plus-values (depuis 2026). Moteur : `lib/belgianTax.ts`.
+taxe Reynders retenue, estimation des plus-values (depuis 2026). Moteur : `lib/tax/investments.ts` (placements) et `lib/tax/engine.ts` (impôt).
 Hypothèses non vérifiées affichées en clair (méthode d'identification des parts vendues).
 Non couvert : épargne à long terme (dépend des revenus et de règles régionales), calcul de la
 taxe Reynders (exige le TIS publié par chaque fonds — seul le montant retenu est repris).
