@@ -13,7 +13,7 @@ import { preloadRouteData } from "@/lib/routeData";
 // Gabarit commun des pages connectées : navigation + zone de contenu (+ en-tête optionnel).
 // Gère aussi le mouvement commun : en-tête condensé au défilement, apparitions des sections,
 // transitions de page (View Transitions API quand elle existe, sinon passage instantané).
-const SKELETON_AFTER = 50; // ms : en dessous, la nouvelle page arrive directement (pas de squelette clignotant)
+const SKELETON_AFTER = 40; // ms : en dessous, la nouvelle page arrive directement (pas de squelette clignotant)
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const main = useRef<HTMLElement>(null);

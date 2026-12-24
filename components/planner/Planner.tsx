@@ -134,7 +134,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, render
           <Button variant="ghost" aria-label="Mois suivant" onClick={() => nav(1)}>›</Button>
           {header}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="planner-seg" role="radiogroup" aria-label="Affichage">
             {(["calendrier", "liste"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => chooseView(v)}>{v === "calendrier" ? "Calendrier" : "Liste"}</button>)}
           </div>

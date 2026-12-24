@@ -45,14 +45,14 @@ export default function AssumptionsPanel({ a, compact = false }: { a: Assumption
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Rendement et volatilité par classe d'actifs{a.isDefault.assets && <span className="ml-2 text-caption font-normal text-muted">valeurs par défaut (illustratives)</span>}</h3>
-        <table className="text-small">
+        <div className="overflow-x-auto"><table className="text-small">
           <thead><tr className="text-caption text-muted"><th scope="col" className="text-left font-normal pr-4">Classe</th><th scope="col" className="text-left font-normal pr-4">Rendement annuel</th><th scope="col" className="text-left font-normal">Volatilité</th></tr></thead>
           <tbody>{KEYS.map((k) => (
             <tr key={k}><th scope="row" className="text-left font-normal pr-4 py-1">{ASSET_LABEL[k]}</th>
               <td className="pr-4"><Pct label={`Rendement ${ASSET_LABEL[k]}`} value={a.assets[k].expectedReturnPct} onCommit={(v) => a.save({ assets: { ...(a.stored.assets ?? {}), [k]: { ...a.assets[k], expectedReturnPct: v } } })} /></td>
               <td><Pct label={`Volatilité ${ASSET_LABEL[k]}`} min={0} max={80} value={a.assets[k].volatilityPct} onCommit={(v) => a.save({ assets: { ...(a.stored.assets ?? {}), [k]: { ...a.assets[k], volatilityPct: v } } })} /></td></tr>))}
           </tbody>
-        </table>
+        </table></div>
         {!a.isDefault.assets && <Button size="sm" variant="ghost" onClick={() => a.reset(["assets"])}>Valeurs par défaut</Button>}
       </div>
 
