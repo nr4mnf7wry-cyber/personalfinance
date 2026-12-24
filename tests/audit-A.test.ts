@@ -132,3 +132,36 @@ describe("H1 — profil fiscal / salaire : une lecture en échec ou illisible n'
   });
 });
 
+
+describe("H2 — ajustement automatique et contrôle du mois : une seule équation", () => {
+  // sb 10 000, eb 9 500, revenus 3 000 (base du contrôle : revenus du mois précédent, ici identiques), fixes 1 200,
+  // variables 800, investi 500. Avant : ajustement 1 500 (investi ignoré) et écart de contrôle 500.
+  const f = { startBalance: 10000, endBalance: 9500, revenue: 3000, revenueBase: 3000, fixes: 1200, variables: 800, invested: 500 };
+  it("ajustement = 1 000 et écart de contrôle = 0", async () => {
+    const { adjustmentOf, monthCheck } = await import("@/lib/budget/monthInput");
+    const adj = adjustmentOf(f);
+    expect(adj).toBe(1000);
+    expect(monthCheck(f, adj)?.gap).toBe(0);
+  });
+  it("ajustement null tant qu'un solde manque (jamais calculé avec un solde à 0)", async () => {
+    const { adjustmentOf } = await import("@/lib/budget/monthInput");
+    expect(adjustmentOf({ ...f, endBalance: null })).toBeNull();
+    expect(adjustmentOf({ ...f, startBalance: null })).toBeNull();
+  });
+  it("ajustement null tant que le montant investi du mois est inconnu", async () => {
+    const { adjustmentOf } = await import("@/lib/budget/monthInput");
+    expect(adjustmentOf({ ...f, invested: null })).toBeNull();
+  });
+});
+
+describe("H3 — enregistrement du mois : les deux réponses sont vérifiées", () => {
+  it("montants enregistrés mais soldes en échec → erreur, jamais « enregistré »", async () => {
+    const { saveOutcome } = await import("@/lib/budget/monthInput");
+    const out = await saveOutcome(resp(true), resp(false));
+    expect(out.ok).toBe(false);
+    expect(out.ok ? "" : out.error).toMatch(/solde/i);
+    expect((await saveOutcome(resp(true), resp(true))).ok).toBe(true);
+    expect((await saveOutcome(null, resp(true))).ok).toBe(false);
+  });
+});
+
