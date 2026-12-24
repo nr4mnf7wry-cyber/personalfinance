@@ -524,3 +524,20 @@ describe("L16 appartenance et tailles", () => {
     expect((await POST(json({ ...base, name: "n".repeat(201) }))).status).toBe(400);
   });
 });
+
+// =====================================================================================
+// À vérifier (journaux) — les écritures ne journalisent plus l'objet d'erreur Prisma brut
+// =====================================================================================
+describe("journaux des routes d'écriture", () => {
+  it("journaux : POST /api/accounts en erreur ne journalise ni l'objet brut ni les arguments", async () => {
+    const err = Object.assign(new Error("Invalid `prisma.bankAccount.create()` invocation:\n\n  data: { name: \"Compte secret\", balance: 98765 }"), { code: "P2000" });
+    h.db.bankAccount = { create: vi.fn(async () => { throw err; }), findMany: vi.fn(async () => []), count: vi.fn(async () => 0), aggregate: vi.fn(async () => ({ _max: { order: 0 } })) };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await import("@/app/api/accounts/route");
+    const res = await POST(json({ name: "Compte secret", balance: 98765 }));
+    expect(res.status).toBe(500);
+    const logged = spy.mock.calls.flat();
+    expect(logged.some((x) => x instanceof Error)).toBe(false);
+    expect(logged.map(String).join(" ")).not.toMatch(/98765|Compte secret/);
+  });
+});

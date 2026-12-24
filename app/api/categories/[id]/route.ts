@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { logRouteError } from "@/lib/server/logError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -73,7 +74,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de ce nom existe déjà dans ce groupe" }, { status: 409 });
     }
-    console.error("Erreur DB /api/categories PATCH:", err);
+    logRouteError("/api/categories PATCH", err);
     return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }
 }

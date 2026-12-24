@@ -3,6 +3,7 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { logRouteError } from "@/lib/server/logError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de dépense fixe porte déjà ce nom" }, { status: 409 });
     }
-    console.error("Erreur DB /api/debts POST:", err);
+    logRouteError("/api/debts POST", err);
     return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
   }
 }
