@@ -34,16 +34,28 @@ const responses = new Map<string, { v: number; at: number; r: { ok: boolean; sta
 const FRESH = 60_000, MAX_AGE = 10 * 60_000;
 // Version capturée AVANT la requête : la réponse est estampillée avec elle (une écriture survenue entre-temps la
 // rend aussitôt périmée). Une lecture en cours n'est partagée qu'avec des lecteurs de la même version.
+const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
 function load(url: string) {
   const cur = pendingGets.get(url);
   if (cur && cur.v === dataVersion) return cur.p;
   const v = dataVersion;
-  const p = fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+  const once = () => fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+  // Une lecture qui échoue côté serveur (5xx : base momentanément saturée, fonction froide…) ou réseau est
+  // retentée une fois après une courte pause avant d'être signalée. Les 4xx ne sont jamais retentées.
+  const p = once().then((r) => (r.status >= 500 ? wait(600).then(once) : r), () => wait(600).then(once));
   p.then((r) => { if (r.ok && (responses.get(url)?.v ?? -1) <= v) responses.set(url, { v, at: Date.now(), r }); }).catch(() => {});
   const entry = { v, p };
   pendingGets.set(url, entry);
   p.finally(() => { if (pendingGets.get(url) === entry) pendingGets.delete(url); }).catch(() => {});
   return p;
+}
+/** Erreur de lecture avec le statut HTTP et le code technique (ex. P2024) : affichés en petit pour le diagnostic, jamais de donnée. */
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code: string | null, public url?: string) { super(message); }
+}
+/** « /api/debts · 500 · P2024 » — détail technique d'une lecture en échec, sans aucune donnée. */
+export function errorDetail(e: unknown): string | null {
+  return e instanceof ApiError ? [e.url, String(e.status), e.code].filter(Boolean).join(" · ") : null;
 }
 export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
   const c = responses.get(url);
@@ -51,10 +63,11 @@ export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
     if (Date.now() - c.at > FRESH) load(url);
     return c.r.body as T;
   }
-  return finish(await load(url), fallback);
+  try { return finish(await load(url), fallback); }
+  catch (e) { if (e instanceof ApiError) e.url = url.split("?")[0]; throw e; }
 }
 function finish<T>(r: { ok: boolean; status: number; body: unknown }, fallback?: T): T {
-  if (!r.ok) { if (fallback !== undefined) return fallback; throw new Error((r.body as any)?.error ?? `Erreur ${r.status}`); }
+  if (!r.ok) { if (fallback !== undefined) return fallback; throw new ApiError((r.body as any)?.error ?? `Erreur ${r.status}`, r.status, (r.body as any)?.code ?? null); }
   return r.body as T;
 }
 /** POST / PUT / PATCH / DELETE avec un corps JSON. Renvoie la réponse brute (statut + message). */
