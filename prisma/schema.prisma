@@ -235,6 +235,9 @@ model Transaction {
   taxableBenefit     Float?    // avantage imposable reconnu (fiche de paie / 281.10), en EUR (jamais converti)
   benefitTaxYear     Int?
   payrollTaxWithheld Float?    // impôt / cotisations retenus via la paie sur cet avantage, en EUR
+  // Les trois champs ci-dessus sont chiffrés ensemble dans lotTaxEnc (JSON, lib/server/lotTaxStore.ts) ;
+  // colonnes en clair conservées pour les anciennes lignes, vidées dès que la ligne est chiffrée.
+  lotTaxEnc          String?
 
   monthEntry  MonthEntry?
 

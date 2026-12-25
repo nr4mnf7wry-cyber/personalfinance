@@ -6,6 +6,7 @@ import { buildLots, lotParts } from "@/lib/finance/lots";
 import { holdings, investedCapital } from "@/lib/finance/metrics";
 import { computePerformance } from "@/lib/finance/portfolioPerformance";
 import { capitalGains, employerEquityTax } from "@/lib/tax/investments";
+import { loadTaxParams } from "./helpers/taxParams";
 
 const P = (date: string, price: number) => ({ date, price, currency: "EUR", source: "market" });
 const inst = [{ id: "ACME", type: "share", currency: "EUR", priceFrequency: "live", name: "Acme", isEmployer: true }];
@@ -76,7 +77,8 @@ describe("actions de l'employeur : définitions", () => {
     expect(r.lots[0].estimateReason).toMatch(/absent/);
     const sale = { id: "s", date: "2026-03-01T12:00:00.000Z", ticker: "ACME", instrumentId: "ACME", type: "vente", quantity: 5, amount: 700, currency: "EUR" };
     // lot reçu en 2026 (après la date de référence du 31/12/2025)
-    const cgt = capitalGains([], 2026, [{ ...match, date: "2026-01-10T12:00:00.000Z" }, sale], inst, {}, { EUR: 1 });
+    const cgtDates = loadTaxParams().filter((p) => p.key === "cgt.start_date" || p.key === "cgt.reference_date");
+    const cgt = capitalGains(cgtDates, 2026, [{ ...match, date: "2026-01-10T12:00:00.000Z" }, sale], inst, {}, { EUR: 1 });
     expect(cgt.employerBasisUnknown).toEqual(["ACME"]);
     expect(cgt.sales).toEqual([]);
   });

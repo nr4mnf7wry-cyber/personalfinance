@@ -5,6 +5,11 @@ import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
+import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, openLotTax, providedLotTax, readLotTax, sealLotTax, type LotTax } from "@/lib/server/lotTaxStore";
+import { NO_KEY } from "@/lib/server/taxAuth";
+
+// Colonne lotTaxEnc (migration 20261225010000_lot_tax_encrypted) absente du client Prisma non régénéré.
+const table = () => prisma.transaction as any;
 
 const schema = z.object({
   date: z.string().max(40).optional(),
@@ -28,7 +33,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
-  const existing = await prisma.transaction.findUnique({ where: { id: params.id } });
+  const existing = await table().findUnique({ where: { id: params.id } });
   if (!existing || existing.userId !== userId) {
     return NextResponse.json({ error: "Transaction introuvable" }, { status: 404 });
   }
@@ -42,6 +47,18 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     fmvAtAcquisition: d.fmvAtAcquisition !== undefined ? d.fmvAtAcquisition : existing.fmvAtAcquisition, date: d.date ?? existing.date.toISOString() });
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
+  // Données fiscales de paie : valeurs actuelles (déchiffrées) fusionnées avec celles fournies, puis
+  // rechiffrées ensemble ; jamais écrites en clair (refus sans clé, comme le profil fiscal)
+  const provided = providedLotTax(d);
+  let tax: LotTax;
+  try {
+    tax = provided && Object.keys(provided).length === 3 ? (provided as LotTax) : { ...readLotTax(existing), ...provided };
+  } catch (err) {
+    if (err instanceof LotTaxUnreadable) return err.noKey ? NO_KEY() : NextResponse.json({ error: LOT_TAX_UNREADABLE_MSG }, { status: 500 });
+    throw err;
+  }
+  if (provided && lotTaxNeedsKey(tax) && !encryptionAvailable()) return NO_KEY();
+
   const quantity = d.quantity ?? existing.quantity;
   const unitPrice = d.unitPrice ?? existing.unitPrice;
 
@@ -49,7 +66,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const fxChanged = (d.date !== undefined && d.date.slice(0, 10) !== fxDay(existing.date)) || (d.currency !== undefined && d.currency.toUpperCase() !== existing.currency);
   const fxRateToEur = fxChanged ? await fetchEcbRateToEur(d.currency ?? existing.currency, fxDay(d.date ?? existing.date)) : undefined;
 
-  const updated = await prisma.transaction.update({
+  const updated = await table().update({
     where: { id: params.id },
     data: {
       ...(fxRateToEur !== undefined ? ({ fxRateToEur } as {}) : {}),
@@ -67,12 +84,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       ...(d.reyndersTax !== undefined ? { reyndersTax: d.reyndersTax } : {}),
       ...(d.cgtWithheld !== undefined ? { cgtWithheld: d.cgtWithheld } : {}),
       ...lotData(d),
+      ...(provided ? sealLotTax(userId, tax) : {}),
       amount: quantity * unitPrice,
     },
   });
   if (d.acquisitionType && EMPLOYER_ACQ.has(d.acquisitionType) && updated.instrumentId) await prisma.instrument.update({ where: { id: updated.instrumentId }, data: { isEmployer: true } });
 
-  return NextResponse.json(updated);
+  return NextResponse.json(openLotTax(updated, tax));
 }
 
 // DELETE /api/investments/:id -> supprimer une transaction

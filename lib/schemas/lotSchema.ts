@@ -25,11 +25,14 @@ export function lotProblem(d: { type?: string; acquisitionType?: string; fmvAtAc
   return null;
 }
 
-/** Données Prisma pour les champs de lot présents dans la requête. */
+/** Champs fiscaux de paie : jamais écrits en clair (chiffrés par lib/server/lotTaxStore.ts). */
+const LOT_TAX_FIELDS = new Set(["taxableBenefit", "benefitTaxYear", "payrollTaxWithheld"]);
+
+/** Données Prisma pour les champs de lot présents dans la requête (hors champs fiscaux de paie). */
 export function lotData(d: Record<string, any>) {
   const out: Record<string, any> = {};
   for (const k of Object.keys(lotFields)) {
-    if (d[k] === undefined) continue;
+    if (d[k] === undefined || LOT_TAX_FIELDS.has(k)) continue;
     out[k] = (k === "grantDate" || k === "lockUntil") ? (d[k] ? new Date(d[k]) : null) : d[k];
   }
   return out;
