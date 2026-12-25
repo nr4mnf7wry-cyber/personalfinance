@@ -9,5 +9,6 @@ export function readFailed(route: string, err: unknown, error = "Lecture impossi
   const e = err as { code?: unknown; name?: unknown } | null;
   const code = typeof e?.code === "string" ? e.code : typeof e?.name === "string" ? e.name : "inconnue";
   console.error(`Erreur DB ${route} GET : ${code}`);
-  return NextResponse.json({ error }, { status: 500 });
+  // Le code technique (ex. P2024 = délai de connexion dépassé) part avec la réponse pour le diagnostic : jamais de donnée
+  return NextResponse.json({ error, code }, { status: 500 });
 }

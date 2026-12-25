@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getJson, getDataVersion, sendJson } from "@/lib/api";
+import { errorDetail, getJson, getDataVersion, sendJson } from "@/lib/api";
 import { Entry, computeMonthTotals, capToCurrentMonth, Balance, savingsSummary } from "@/lib/finance/aggregate";
 import { employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
@@ -68,7 +68,7 @@ export function useWealthSnapshot() {
     return loadAll(force).then(([e, b, t, pi, d, c]) => {
       setEntriesRaw(e); setBalances(b); setTransactions(t); setPrivateInvestments(pi); setDebts(d); setCategories(c);
       setError(null);
-    }).catch(() => setError("Impossible de charger vos données. Vérifiez votre connexion puis réessayez."))
+    }).catch((e) => { const d = errorDetail(e); setError(`Impossible de charger vos données. Réessayez dans un instant.${d ? ` (détail : ${d})` : ""}`); })
       .finally(() => setDataLoading(false));
   }, []);
 

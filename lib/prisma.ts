@@ -1,11 +1,12 @@
 import { PrismaClient } from "@prisma/client";
+import { withReadRetry } from "@/lib/server/readRetry";
 
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
+function create() {
+  return new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"] })
+    .$extends({ query: { $allModels: { $allOperations({ operation, args, query }) { return withReadRetry(operation, () => query(args)); } } } });
+}
 
-export const prisma =
-  globalForPrisma.prisma ||
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+const globalForPrisma = global as unknown as { prisma?: ReturnType<typeof create> };
+// Un seul client par instance (aussi en production : une fonction réutilisée garde son pool au lieu d'en ouvrir un autre)
+export const prisma = globalForPrisma.prisma ?? create();
+globalForPrisma.prisma = prisma;
