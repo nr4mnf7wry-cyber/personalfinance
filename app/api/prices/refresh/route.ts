@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { fetchPrices } from "@/lib/server/priceProviders";
-import { readHistories } from "../histories";
 import { safeRoute } from "@/lib/server/readError";
+import { readHistories } from "../histories";
 
 // POST /api/prices/refresh -> met à jour les prix de tous les instruments de l'utilisateur,
 // enregistre l'historique, puis renvoie l'historique complet par instrument.

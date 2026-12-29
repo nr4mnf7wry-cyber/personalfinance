@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
 import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, openLotTax, providedLotTax, readLotTax, sealLotTax, type LotTax } from "@/lib/server/lotTaxStore";
-import { NO_KEY } from "@/lib/server/taxAuth";
 import { safeRoute } from "@/lib/server/readError";
+import { NO_KEY } from "@/lib/server/taxAuth";
 
 // Colonne lotTaxEnc (migration 20261225010000_lot_tax_encrypted) absente du client Prisma non régénéré.
 const table = () => prisma.transaction as any;
