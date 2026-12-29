@@ -1,9 +1,10 @@
 "use client";
 // Vue d'ensemble — uniquement : patrimoine net, épargne totale (épargne vs effet marché), reste à dépenser ce mois,
 // objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
+// Plan actif de l'année : une bande « Plan vs réel » depuis janvier (capacité d'épargne et charges, mois complets).
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FeasBadge, fmtYear, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -15,9 +16,12 @@ import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
 import ValuationSwitch from "@/components/wealth/ValuationSwitch";
-import { MONTH_LABELS } from "@/lib/budget/categories";
+import { getJson } from "@/lib/api";
+import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
 import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
 import { formatDate, num } from "@/lib/format";
+import type { DayRow } from "@/lib/fplan/adapters";
+import { useActivePlan } from "@/lib/hooks/useActivePlan";
 import { useAlerts } from "@/lib/hooks/useAlerts";
 import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
@@ -26,6 +30,7 @@ import { EMPTY_PLAN_GOALS, planGoalsLoader, useGoalViews, type PlanGoals } from 
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/dashboard";
+import { entriesActualGroups, planMonth, planVsActual, planYtd, type PlanVsActualRow } from "@/lib/plan/planVersions";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
 
 // Courbe du patrimoine : chargée à part (graphiques) pour ne pas alourdir le premier affichage
@@ -42,7 +47,10 @@ export default function DashboardGeneral() {
   const views = useGoalViews(gd.plans, plan);
   const { alerts, act } = useAlerts(s, prefs, prefsReady, gd, 2, plan.result ? views : undefined);
   const ctx = useCalendarContext();
-  const cm = useCalendarMonth(CY, CM, { plannedSavings: ctx.plannedSavings });
+  const active = useActivePlan(CY);
+  const planSavings = useMemo(() => (active.version ? planMonth(active.version, CY, CM).capacity : null), [active.version]);
+  const cm = useCalendarMonth(CY, CM, { plannedSavings: ctx.plannedSavings, planSavings });
+  const ytd = usePlanYtd(active.version, s);
 
   // Épargne totale : dernier mois dont le solde de fin est connu (stock), avec sa variation séparée en épargne / effet marché
   const savings = useMemo(() => {
@@ -84,6 +92,8 @@ export default function DashboardGeneral() {
       </Statement>
 
       <WealthTrend s={s} />
+
+      {ytd && <PlanBand rows={ytd.rows} upto={ytd.upto} label={ytd.label} />}
 
       <div className="overview-band">
         <section className="space-y-2" aria-label="Épargne totale">
@@ -133,5 +143,37 @@ export default function DashboardGeneral() {
         <p className="text-small text-muted">Pour commencer : ajoutez vos dépenses dans la <Link href="/input" className="underline">Saisie</Link> et confirmez le solde de fin de mois. <Button variant="ghost" size="sm" onClick={() => update({ onboardingDismissed: true })}>Masquer</Button></p>
       )}
     </div>
+  );
+}
+
+// Plan vs réel depuis janvier (mois complets) : plan = répartition de la version active, réel = mêmes règles que le plan
+function usePlanYtd(version: ReturnType<typeof useActivePlan>["version"], s: ReturnType<typeof useWealthSnapshot>) {
+  const upto = CM - 1;
+  const [days, setDays] = useState<DayRow[] | null>(null);
+  useEffect(() => {
+    if (!version || upto < 1) return;
+    let live = true;
+    getJson<{ days: DayRow[] }>(`/api/fplan/inputs?from=${CY}-01&to=${CY}-${String(upto).padStart(2, "0")}`).then((r) => { if (live) setDays(r.days); }).catch(() => { if (live) setDays(null); });
+    return () => { live = false; };
+  }, [version, upto]);
+  return useMemo(() => {
+    if (!version || upto < 1 || !days || s.loading) return null;
+    const months = Array.from({ length: upto }, (_, i) => i + 1);
+    const actual = entriesActualGroups((s.entriesAll as any[]).filter((e) => e.year === CY && e.month <= upto), days, CY, months);
+    return { rows: planVsActual(planYtd(version, CY, upto), actual), upto, label: version.label };
+  }, [version, upto, days, s.loading, s.entriesAll]);
+}
+
+const BAND: [PlanVsActualRow["key"], string][] = [["capacity", "Capacité d'épargne"], ["fixes", "Fixes"], ["variables", "Variables"], ["projets", "Projets"]];
+function PlanBand({ rows, upto, label }: { rows: PlanVsActualRow[]; upto: number; label: string }) {
+  const period = upto === 1 ? MONTH_SHORT[0] : `${MONTH_SHORT[0]}–${MONTH_SHORT[upto - 1]}`;
+  return (
+    <section aria-label="Plan vs réel depuis janvier" className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-y border-line py-3 text-small">
+      <Link href="/plan" className="text-muted hover:text-ink">{label} · {period}<InfoTip text="Réel des mois complets face au plan actif (répartition mensuelle). Écart = réel − plan." /></Link>
+      {BAND.map(([k, l]) => { const r = rows.find((x) => x.key === k)!; return (
+        <span key={k} className="tabular-nums"><span className="text-muted">{l} </span>{r.actual == null ? "—" : <Amount value={r.actual} digits={0} />}
+          <span className="text-muted"> / {r.plan == null ? "—" : <Amount value={r.plan} digits={0} />}</span>
+          {r.delta != null && Math.abs(r.delta) >= 1 && <span className={r.adverse ? "text-warning" : "text-muted"}> ({r.delta > 0 ? "+" : ""}<Amount value={r.delta} digits={0} />)</span>}</span>); })}
+    </section>
   );
 }
