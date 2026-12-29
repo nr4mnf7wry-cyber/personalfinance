@@ -1,8 +1,10 @@
 import { PrismaClient } from "@prisma/client";
+import { serverlessUrl } from "@/lib/server/dbUrl";
 import { withReadRetry } from "@/lib/server/readRetry";
 
 function create() {
-  return new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"] })
+  const url = serverlessUrl(process.env.DATABASE_URL, !!process.env.VERCEL);
+  return new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"], ...(url ? { datasources: { db: { url } } } : {}) })
     .$extends({ query: { $allModels: { $allOperations({ operation, args, query }) { return withReadRetry(operation, () => query(args)); } } } });
 }
 

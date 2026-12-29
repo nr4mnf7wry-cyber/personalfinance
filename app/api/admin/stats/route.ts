@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { computeMonthTotals } from "@/lib/finance/aggregate";
 import { computeLoanState } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
+import { safeGet } from "@/lib/server/readError";
 
 // Nombre minimum d'utilisateurs actifs avant d'afficher quoi que ce soit d'agrégé sur
 // les finances — en dessous, une moyenne ou un histogramme redevient trop proche d'un
@@ -27,7 +28,7 @@ function bucketize(values: number[], edges: number[], labels: string[]) {
 // GET /api/admin/stats -> statistiques d'usage agrégées et anonymisées (pas les
 // montants financiers des utilisateurs — juste des indicateurs d'activité). Jamais de ligne
 // par utilisateur : comptes, pourcentages et histogrammes seulement.
-export async function GET() {
+async function getHandler() {
   const session = await getServerSession(authOptions);
   if (!isAdminEmail(session?.user?.email)) {
     return NextResponse.json({ error: "Accès réservé" }, { status: 403 });
@@ -192,3 +193,5 @@ export async function GET() {
     // Aucune liste par utilisateur (nom, e-mail, activité individuelle) : agrégats uniquement
   });
 }
+
+export const GET = safeGet("/api/admin/stats", getHandler);

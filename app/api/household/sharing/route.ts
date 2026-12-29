@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeGet } from "@/lib/server/readError";
 import { SHARING_MODULES } from "@/lib/sharing";
 
 // GET /api/household/sharing -> mes paramètres de partage, avec valeur par défaut
 // (false = privé) pour les modules que je n'ai pas encore configurés explicitement
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -42,3 +43,5 @@ export async function PATCH(req: Request) {
 
   return NextResponse.json(setting);
 }
+
+export const GET = safeGet("/api/household/sharing", getHandler);
