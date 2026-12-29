@@ -270,3 +270,37 @@ describe("Foyer : module « plan » (privé par défaut, salaire net planifié s
     expect(r?.salary[0].annual).toBeNull();
   });
 });
+
+describe("Hooks client : fusion des réglages, édition des hypothèses, version active", async () => {
+  const { mergeSettings, setDriver } = await import("@/lib/hooks/usePlanSettings");
+  const { activeVersion } = await import("@/lib/hooks/usePlanData");
+  it("mergeSettings fusionne allocation et méthodes clé par clé", () => {
+    const m = mergeSettings(defaultPlanSettings(), { allocation: { reserveMonths: 6 }, defaultMethod: { variables: "run_rate" } });
+    expect(m.allocation).toMatchObject({ reserveMonths: 6, order: ["reserve", "pension", "goals", "investments"] });
+    expect(m.defaultMethod).toMatchObject({ variables: "run_rate", salary: "schedule" });
+  });
+  it("setDriver : valeur modifiée → source externe retirée ; mois seul → source gardée ; optionnelle vidée → retirée", () => {
+    const src = { label: "BFP", url: "https://www.plan.be/x", date: "2026-06-12" };
+    const list = [{ type: "inflation" as const, year: 2027, value: 2.9, month: null, target: null, source: src }];
+    expect(setDriver(list, { type: "inflation", year: 2027, target: null }, { value: 3.1 })[0]).toMatchObject({ value: 3.1, source: null });
+    expect(setDriver(list, { type: "inflation", year: 2027, target: null }, { month: 1 })[0].source).toEqual(src);
+    const withRaise = setDriver(list, { type: "raise", year: 2027, target: null }, { value: 2 }, true);
+    expect(withRaise).toHaveLength(2);
+    expect(setDriver(withRaise, { type: "raise", year: 2027, target: null }, { value: null }, true)).toHaveLength(1);
+  });
+  it("activeVersion : la version active de l'année et du type demandés", () => {
+    const v = (id: string, over: any) => ({ id, label: id, type: "plan", status: "active", baseYear: 2027, horizon: 5, asOf: { year: 2026, month: 11 }, createdAt: "2026-12-01", checks: [], ...over });
+    const list = [v("a", { status: "archived" }), v("b", {}), v("c", { type: "reforecast" }), v("d", { baseYear: 2028 })];
+    expect(activeVersion(list as any, 2027)?.id).toBe("b");
+    expect(activeVersion(list as any, 2027, "reforecast")?.id).toBe("c");
+    expect(activeVersion(list as any, 2029)).toBeNull();
+  });
+  it("le code client du plan n'embarque pas zod (imports de settingsSchema en type seulement)", async () => {
+    const fs = await import("node:fs");
+    for (const f of ["components/settings/PlanSettings.tsx", "components/settings/PlanAllocation.tsx", "components/settings/PlanDrivers.tsx", "lib/hooks/usePlanSettings.ts", "lib/hooks/usePlanData.ts"]) {
+      const src = fs.readFileSync(f, "utf8");
+      expect(src).not.toMatch(/from "zod"/);
+      expect(src).not.toMatch(/^import \{(?![^}]*\btype\b)[^}]*\} from "@\/lib\/fplan\/settingsSchema"/m);
+    }
+  });
+});

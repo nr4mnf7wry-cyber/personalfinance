@@ -175,6 +175,7 @@ function AccountMenu({ isAdmin }: { isAdmin: boolean }) {
           <Link role="menuitem" href="/parametres" className={item} onClick={() => setOpen(false)}>{msg("layout.taxLines.parametres")}</Link>
           <Link role="menuitem" href="/parametres/categories" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.categories")}</Link>
           <Link role="menuitem" href="/parametres/charges-fixes" className={item} onClick={() => setOpen(false)}>Charges fixes</Link>
+          <Link role="menuitem" href="/parametres/planification" className={item} onClick={() => setOpen(false)}>Planification</Link>
           <Link role="menuitem" href="/parametres/foyer" className={item} onClick={() => setOpen(false)}>Ménage</Link>
           <Link role="menuitem" href="/parametres/fiscalite" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.parametres_fiscaux")}</Link>
           <Link role="menuitem" href="/parametres/export" className={item} onClick={() => setOpen(false)}>{msg("layout.nav.export")}</Link>
