@@ -2,7 +2,9 @@
 //  Revenus (base)      = revenus attendus confirmés en début de mois, ou reçus si plus élevés ; sinon reçus à ce jour
 //  Charges fixes       = payées (saisies) + prévues non encore payées (charges fixes planifiées)
 //  Dépenses variables  = total du mois (sans date + datées) — le même total que toutes les analyses
-//  Objectif d'épargne  = confirmé en début de mois, sinon versements prévus des objectifs (marqué « estimé »)
+//  Objectif d'épargne  = confirmé en début de mois, sinon cible du plan actif pour ce mois (capacité d'épargne du mois =
+//                        revenus − fixes − variables − projets de la répartition enregistrée, marqué « plan »), sinon
+//                        versements prévus des objectifs (marqué « estimé »)
 //  Dépenses planifiées = dépenses prévues (planificateur) non encore payées — même règle que les charges fixes prévues
 //  Reste à dépenser    = revenus − charges fixes − objectif d'épargne − dépenses variables − dépenses planifiées
 //  Par jour restant    = reste ÷ jours restants (aujourd'hui compris) ; mois passé : sans objet
@@ -24,7 +26,7 @@ export type CalendarMonth = {
     incomeReceived: number; incomeExpected: number | null; income: number | null; incomeSource: "confirmé" | "reçu" | "estimé" | null;
     fixedPaid: number; fixedScheduled: number; fixed: number; plannedScheduled: number;
     variables: number;
-    savingsGoal: number | null; savingsGoalSource: "confirmé" | "estimé" | null;
+    savingsGoal: number | null; savingsGoalSource: "confirmé" | "plan" | "estimé" | null;
     reste: number | null; perDay: number | null; daysLeft: number | null; pace: "neutral" | "amber" | "red"; paceRatio: number | null;
   };
   occurrences: (Occurrence & { paid: boolean; entryId: string | null })[];
@@ -33,7 +35,8 @@ export type CalendarMonth = {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function computeCalendarMonth(input: { year: number; month: number; dayEntries: DayEntry[]; monthLines: MonthLine[]; fixedCosts: FixedCost[]; flow: FlowRow;
-  plannedSavings: number | null; today?: Date; plannedItems?: { group: string; amount: number; paidEntryId?: string | null }[] }): CalendarMonth {
+  plannedSavings: number | null; /** capacité d'épargne du mois selon le plan actif (null/absent = pas de plan) */ planSavings?: number | null;
+  today?: Date; plannedItems?: { group: string; amount: number; paidEntryId?: string | null }[] }): CalendarMonth {
   const { year, month } = input; const today = input.today ?? new Date();
   const n = daysIn(year, month);
   const occ = occurrencesIn(input.fixedCosts, year, month).map((o) => {
@@ -61,8 +64,9 @@ export function computeCalendarMonth(input: { year: number; month: number; dayEn
   let income: number | null = null; let incomeSource: CalendarMonth["totals"]["incomeSource"] = null;
   if (incomeExpected != null) { income = Math.max(incomeExpected, incomeReceived); incomeSource = confirmed ? (incomeReceived > incomeExpected ? "reçu" : "confirmé") : "estimé"; }
   else if (incomeReceived > 0) { income = incomeReceived; incomeSource = "reçu"; }
-  const savingsGoal = input.flow?.savingsGoal ?? input.plannedSavings;
-  const savingsGoalSource = input.flow?.savingsGoal != null && confirmed ? "confirmé" : savingsGoal != null ? "estimé" : null;
+  const fromPlan = input.flow?.savingsGoal == null && input.planSavings != null;
+  const savingsGoal = input.flow?.savingsGoal ?? (fromPlan ? input.planSavings! : input.plannedSavings);
+  const savingsGoalSource = input.flow?.savingsGoal != null && confirmed ? "confirmé" : fromPlan ? "plan" : savingsGoal != null ? "estimé" : null;
   const fixed = r2(fixedPaid + fixedScheduled);
   // Dépenses prévues non payées (une fois payées, elles sont dans les dépenses réelles : jamais comptées deux fois)
   const plannedScheduled = r2((input.plannedItems ?? []).filter((p) => p.group !== "revenus" && !p.paidEntryId).reduce((a, p) => a + p.amount, 0));

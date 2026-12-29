@@ -1,6 +1,7 @@
 // Plan pluriannuel — intégration (agent D) : versions enregistrées (Ce mois, Vue d'ensemble), objectifs et projection
 // d'après le plan, comparaison unique des dates, re-forecast et comparaison des versions.
 import { describe, expect, it } from "vitest";
+import { computeCalendarMonth } from "@/lib/calendar/month";
 import { runMonteCarlo } from "@/lib/finance/montecarlo";
 import { computePlan, type PlanInput } from "@/lib/fplan/computePlan";
 import { migrationComparison, showMigration } from "@/lib/goals/legacy/migration";
@@ -68,6 +69,23 @@ describe("version enregistrée : mêmes chiffres que la grille", () => {
     const a = entriesActualGroups(entries, days, 2027, [3]);
     expect(a).toMatchObject({ revenus: 3200, fixes: 900, variables: 400, projets: 350, capacity: 1550 });
     expect(entriesActualGroups(entries, [], 2027, [4])).toMatchObject({ revenus: null, capacity: null }); // mois sans saisie : inconnu
+  });
+});
+
+describe("Ce mois : épargne visée selon le plan actif", () => {
+  const input = fixture({ horizon: 5 }); const v = asVersion(input); const r = computePlan(input);
+  const base = { year: 2027, month: 3, dayEntries: [], monthLines: [{ group: "revenus", category: "Salaire", amount: 6000 }], fixedCosts: [], plannedSavings: 300, today: new Date(2027, 2, 10) };
+  it("plan actif : épargne visée = capacité du mois du plan (« plan ») et entre dans le reste à dépenser", () => {
+    const planSavings = planMonth(v, 2027, 3).capacity!;
+    expect(planSavings).toBeCloseTo(r.monthly[2027].capacity[2], 2);
+    const c = computeCalendarMonth({ ...base, flow: { expectedIncome: 6000, startConfirmedAt: "2027-03-01" }, planSavings });
+    expect(c.totals).toMatchObject({ savingsGoal: planSavings, savingsGoalSource: "plan" });
+    expect(c.totals.reste).toBeCloseTo(6000 - planSavings, 2);
+  });
+  it("valeur confirmée du mois prioritaire ; sans plan : comportement inchangé (versements des objectifs)", () => {
+    expect(computeCalendarMonth({ ...base, flow: { savingsGoal: 500, startConfirmedAt: "x" }, planSavings: 1234 }).totals).toMatchObject({ savingsGoal: 500, savingsGoalSource: "confirmé" });
+    expect(computeCalendarMonth({ ...base, flow: null }).totals).toMatchObject({ savingsGoal: 300, savingsGoalSource: "estimé" });
+    expect(computeCalendarMonth({ ...base, flow: null, planSavings: null }).totals).toMatchObject({ savingsGoal: 300, savingsGoalSource: "estimé" });
   });
 });
 
