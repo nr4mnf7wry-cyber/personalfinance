@@ -1,7 +1,10 @@
 "use client";
-// Plan › Plan annuel : préparation guidée (4 étapes) quand aucun plan n'est actif pour l'année, sinon synthèse + grille.
-// Entrées : usePlanInput (données existantes) ; brouillon : usePlanDraft (modifications, choix par ligne) ;
-// calcul : usePlanCompute (worker, incrémental) — la saisie ne bloque jamais, le dernier résultat reste affiché.
+// Plan › Plan annuel : une seule page.
+//  • « Plan N+1–N+3 » : récapitulatif + un tableau (lignes de revenus et de charges, une ligne par nom) avec l'année en
+//    cours (réel saisi + estimation des mois restants) et les 3 années du plan, modifiables. Une ligne peut être ajoutée
+//    pour une charge ou un revenu futur. Plan précédent affiché en petit sous les années qu'il couvrait.
+//  • « Suivi N » (si un plan de l'année en cours est enregistré) : plan face au réel saisi, mois par mois.
+// Entrées : usePlanInput (données existantes) ; brouillon : usePlanDraft ; calcul : usePlanCompute (worker, incrémental).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CellDrawer, { type DrawerTarget } from "@/components/fplan/CellDrawer";
 import EventsTimeline from "@/components/fplan/EventsTimeline";
@@ -9,10 +12,8 @@ import { useWide } from "@/components/fplan/parts";
 import PlanGrid from "@/components/fplan/PlanGrid";
 import PlanMobileList from "@/components/fplan/PlanMobileList";
 import PlanSummary from "@/components/fplan/PlanSummary";
-import PlanWizard from "@/components/fplan/PlanWizard";
-import ReforecastPanel from "@/components/fplan/ReforecastPanel";
+import TrackView from "@/components/fplan/TrackView";
 import { usePlanDraft } from "@/components/fplan/usePlanDraft";
-import { SaveDrawer, VersionPicker, WORKING, type SaveRequest } from "@/components/fplan/VersionBar";
 import Button from "@/components/ui/Button";
 import { inputClass } from "@/components/ui/Field";
 import PageHeader from "@/components/ui/PageHeader";
@@ -20,43 +21,52 @@ import Segmented from "@/components/ui/Segmented";
 import type { StatementStatus } from "@/components/ui/Statement";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { parseAmount } from "@/lib/fplan/parseCellInput";
-import { DEFAULT_PLAN_SETTINGS } from "@/lib/fplan/settings";
-import type { LandingMethod, PhasingRule } from "@/lib/fplan/types";
+import { sameNameKey } from "@/lib/fplan/adapters";
+import { DEFAULT_PLAN_SETTINGS, PLAN_HORIZON } from "@/lib/fplan/settings";
+import type { Group, LandingMethod, PhasingRule, PlanLine } from "@/lib/fplan/types";
 import { usePlanCompute } from "@/lib/fplan/usePlanCompute";
-import { usePlanData, type VersionFull } from "@/lib/hooks/usePlanData";
+import { activeVersion, usePlanData, type VersionFull } from "@/lib/hooks/usePlanData";
 import { usePlanInput } from "@/lib/hooks/usePlanInput";
-import { applyCellInput, bulkApply, checksForSave, nextVersionLabel, setNote, versionPayload, type BulkAction, type Col } from "@/lib/plan/grid";
+import { applyCellInput, setNote, simpleCols, versionPayload, type Col } from "@/lib/plan/grid";
+import { trackPlan } from "@/lib/plan/track";
+
+type View = "suivi" | "plan";
 
 export default function PlanAnnuelClient() {
   const [now] = useState(() => new Date());
-  const Y = now.getFullYear();
-  const [planYear, setPlanYear] = useState(() => (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? Y + 1 : Y));
-  const data = usePlanData(planYear);
-  const [viewId, setViewId] = useState(WORKING);
-  useEffect(() => setViewId(WORKING), [planYear]);
-  const versions = useMemo(() => (data.versions ?? []).filter((v) => v.baseYear === planYear), [data.versions, planYear]);
-  const viewedSummary = viewId === WORKING ? null : versions.find((v) => v.id === viewId) ?? null;
-  const [loaded, setLoaded] = useState<VersionFull | null>(null);
-  const { loadVersion } = data;
-  useEffect(() => {
-    if (!viewedSummary) { setLoaded(null); return; }
-    let live = true; loadVersion(viewedSummary.id).then((v) => { if (live) setLoaded(v); }).catch(() => { if (live) setLoaded(null); });
-    return () => { live = false; };
-  }, [viewedSummary, loadVersion]);
-  const version = viewId === WORKING ? data.active : loaded?.id === viewId ? loaded : null;
-  const readOnly = !!viewedSummary && viewedSummary.status !== "draft";
-  const pin = usePlanInput(data, { version });
-  const draft = usePlanDraft(viewId !== WORKING && !version ? null : pin.input, `${planYear}:${viewId}:${version?.id ?? "-"}`);
+  const Y = now.getFullYear(); const P = Y + 1; // plan préparé cette année : P … P+2
+  const data = usePlanData(P);
+  const pin = usePlanInput(data, { version: data.active });
+  const draft = usePlanDraft(pin.input, `${P}:${data.active?.id ?? "-"}`);
   const { result, busy } = usePlanCompute(draft.input, draft.changed);
   const wide = useWide();
   const toast = useToast();
-  const [wizard, setWizard] = useState<boolean | null>(null);
-  useEffect(() => setWizard(null), [planYear]);
-  const wizardOpen = !readOnly && (wizard ?? (data.ready && !data.activeSummary));
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null);
-  const [saving, setSaving] = useState<{ activate: boolean } | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [showEvents, setShowEvents] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Plan de l'année en cours (préparé l'an dernier) : suivi plan / réel, et montants « précédents » des années communes
+  const currentSummary = useMemo(() => (data.versions ? activeVersion(data.versions, Y) : null), [data.versions, Y]);
+  const [current, setCurrent] = useState<VersionFull | null>(null);
+  const { loadVersion } = data;
+  useEffect(() => {
+    if (!currentSummary) { setCurrent(null); return; }
+    let live = true; loadVersion(currentSummary.id).then((v) => { if (live) setCurrent(v); }).catch(() => { if (live) setCurrent(null); });
+    return () => { live = false; };
+  }, [currentSummary, loadVersion]);
+  const [view, setView] = useState<View | null>(null);
+  const shown: View = currentSummary ? view ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
+
+  const previous = useMemo(() => {
+    if (!current) return undefined;
+    const m = new Map<string, number | null>();
+    for (const l of current.lines) for (const c of l.cells) if (c.year > Y) {
+      const k = `${pin.alias[l.key] ?? l.key}|${c.year}`; const prev = m.get(k);
+      m.set(k, prev == null ? c.userValue : c.userValue == null ? prev : prev + c.userValue);
+    }
+    return m;
+  }, [current, pin.alias, Y]);
+  const track = useMemo(() => (current ? trackPlan(current, result, pin.alias) : null), [current, result, pin.alias]);
 
   // Modifications non enregistrées : avertissement en quittant la page
   useEffect(() => {
@@ -67,99 +77,92 @@ export default function PlanAnnuelClient() {
 
   const { overrides, setOverrides, patchLine } = draft;
   const onInput = useCallback((key: string, year: number, text: string): string | null => {
-    if (readOnly || !result || pin.readOnly.includes(key)) return "Lecture seule";
+    if (!result || pin.readOnly.includes(key)) return "Lecture seule";
     const r = result.lines[key]; if (!r || r.isAggregate) return "Ligne de regroupement : modifiez ses sous-lignes";
     const res = applyCellInput(overrides, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, text);
     if ("error" in res) return res.error;
     setOverrides(res.overrides, [key]); return null;
-  }, [readOnly, result, pin.readOnly, overrides, setOverrides]);
+  }, [result, pin.readOnly, overrides, setOverrides]);
   const onNote = useCallback((key: string, year: number, note: string) => {
-    const r = result?.lines[key]; if (!r || readOnly) return;
+    const r = result?.lines[key]; if (!r) return;
     setOverrides((o) => setNote(o, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, note), [key]);
-  }, [result, readOnly, setOverrides]);
+  }, [result, setOverrides]);
   const onMethod = useCallback((key: string, m: LandingMethod) => patchLine(key, { method: m, methodOverridden: true }), [patchLine]);
   const onPhasing = useCallback((key: string, p: PhasingRule) => patchLine(key, { phasing: p }), [patchLine]);
   const onOpen = useCallback((key: string, col: Col) => setDrawer({ key, col }), []);
-  const onSelect = useCallback((key: string, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n; }), []);
-  const bulk = (a: BulkAction) => {
-    if (!result) return; const y = result.years[0]; const keys = Array.from(selected).filter((k) => result.lines[k] && !result.lines[k].isAggregate);
-    const res = bulkApply(overrides, keys.map((k) => ({ line: k, year: y, ref: result.lines[k].years[y]?.ref ?? null, nMinus1: result.lines[k].actualN1.value })), a);
-    setOverrides(res.overrides, keys);
-    if (res.skipped.length) toast(`${res.skipped.length} ligne(s) sans base connue : inchangée(s)`, "info");
+
+  const save = async () => {
+    if (!result || !draft.input || busy) return;
+    setSaving(true);
+    const out = await data.saveVersion(versionPayload(result, draft.input, { label: `Plan ${P}–${P + PLAN_HORIZON - 1}`, type: "plan", activate: true, acknowledge: true }));
+    setSaving(false);
+    if (out.ok) { draft.markSaved(); toast("Plan enregistré"); }
   };
 
-  const save = async (r: SaveRequest): Promise<{ ok: boolean; blocked?: import("@/lib/hooks/usePlanData").CheckItem[] }> => {
-    if (!result || !draft.input || busy) return { ok: false };
-    const out = await data.saveVersion(versionPayload(result, draft.input, { label: r.label, type: "plan", activate: r.activate, acknowledge: r.acknowledge }));
-    if (out.ok) {
-      draft.markSaved(); toast(r.activate ? "Plan enregistré et activé" : "Brouillon enregistré");
-      setViewId(r.activate ? WORKING : out.version.id); if (r.activate) setWizard(false);
-      return { ok: true };
-    }
-    return { ok: false, blocked: out.blocked };
-  };
-
-  if (data.error && !data.ready) return <><Header /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
-  const N1 = planYear;
+  const cols = useMemo(() => (result ? simpleCols(result) : []), [result]);
+  if (data.error && !data.ready) return <><PageHeader title="Plan annuel" /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
   const header = (
-    <PageHeader title="Plan annuel" subtitle={result ? `Atterrissage ${result.baseYear} · plan ${result.years[0]}–${result.years[result.years.length - 1]}` : undefined}
-      menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
-      <Segmented label="Année du plan" items={[Y, Y + 1].map((y) => ({ id: String(y), label: `Plan ${y}` }))} value={String(planYear)} onChange={(v) => setPlanYear(Number(v))} />
-      {versions.length > 0 && <VersionPicker versions={versions} value={viewId} onChange={setViewId} />}
-      {!wizardOpen && !readOnly && <Button size="sm" variant="secondary" onClick={() => setWizard(true)}>Préparer le plan {N1}</Button>}
-      {planYear === Y && !wizardOpen && <ReforecastPanel year={Y} />}
-      {!readOnly && !wizardOpen && <Button size="sm" variant="primary" disabled={!result || busy} onClick={() => setSaving({ activate: !data.activeSummary })}>Enregistrer une version</Button>}
+    <PageHeader title="Plan annuel"
+      subtitle={shown === "suivi" ? `Plan ${Y} face au réel saisi` : `Plan ${P}–${P + PLAN_HORIZON - 1} · base : ${Y} (réel + estimé)`}
+      menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, { label: showEvents ? "Masquer les événements de vie" : "Événements de vie", onClick: () => setShowEvents((s) => !s) },
+        ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
+      {currentSummary && <Segmented label="Vue" items={[{ id: "suivi", label: `Suivi ${Y}` }, { id: "plan", label: `Plan ${P}–${P + PLAN_HORIZON - 1}` }]} value={shown} onChange={(v) => setView(v as View)} />}
+      {shown === "plan" && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
     </PageHeader>
   );
+  if (shown === "suivi") return <div className="space-y-6">{header}{track ? <TrackView track={track} /> : <PageSkeleton rows={8} />}</div>;
   if (!pin.ready || !result || !draft.input) return <>{header}<PageSkeleton rows={8} /></>;
 
-  const errors = result.checks.filter((c) => c.level === "error").length;
+  const errors = result.checks.filter((c) => c.level === "error");
+  const events = data.events ?? [];
   const status: StatementStatus[] = [
-    ...(draft.dirty ? [{ text: "Modifications non enregistrées", tone: "muted" as const, onClick: () => setSaving({ activate: !data.activeSummary }) }] : []),
-    ...(readOnly ? [{ text: "Lecture seule · recalculé avec le réel à jour", tone: "muted" as const }] : []),
-    ...(errors ? [{ text: `${errors} contrôle(s) en erreur`, tone: "negative" as const, onClick: () => setSaving({ activate: !data.activeSummary }) }] : []),
+    ...(draft.dirty ? [{ text: "Modifications non enregistrées", tone: "muted" as const, onClick: save }] : !data.active ? [{ text: "Plan pas encore enregistré", tone: "muted" as const, onClick: save }] : []),
+    ...errors.slice(0, 2).map((c) => ({ text: c.message, tone: "negative" as const })),
+    ...(events.length && !showEvents ? [{ text: `${events.length} événement${events.length > 1 ? "s" : ""} de vie pris en compte`, tone: "muted" as const, onClick: () => setShowEvents(true) }] : []),
     ...pin.flags.slice(0, 3).map((f) => ({ text: f.label, tone: "warning" as const })),
   ];
   return (
     <div className="space-y-6">
       {header}
-      {wizardOpen ? (
-        <PlanWizard result={result} overrides={overrides} flags={pin.flags} readOnlyLines={pin.readOnly} onInput={onInput}
-          onFinish={() => setSaving({ activate: true })} onClose={() => setWizard(false)} />
-      ) : (
-        <>
-          <PlanSummary result={result} events={data.events ?? []} status={status} busy={busy} />
-          <EventsTimeline events={data.events ?? []} years={result.years} lines={draft.input.lines} readOnly={readOnly}
-            onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />
-          {selected.size > 0 && !readOnly && <BulkBar n={selected.size} onApply={bulk} onClear={() => setSelected(new Set())} year={result.years[0]} />}
-          {wide === false
-            ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} />
-            : wide && <PlanGrid result={result} overrides={overrides} readOnly={readOnly} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput} selected={selected} onSelect={onSelect} />}
-        </>
-      )}
-      <CellDrawer result={result} target={drawer} readOnly={readOnly || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
+      <PlanSummary result={result} events={events} status={status} busy={busy} />
+      {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={false}
+        onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
+      {wide === false
+        ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} />
+        : wide && <PlanGrid result={result} overrides={overrides} readOnly={false} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
+            cols={cols} flat previous={previous} onRemove={draft.removeLine} />}
+      <AddLine lines={draft.input.lines} onAdd={draft.addLine} firstYear={P} />
+      <CellDrawer result={result} target={drawer} readOnly={!!drawer && pin.readOnly.includes(drawer.key)} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />
-      {saving && <SaveDrawer key={String(saving.activate)} open defaultActivate={saving.activate} defaultLabel={nextVersionLabel(data.versions ?? [], planYear)}
-        checks={checksForSave(result)} onClose={() => setSaving(null)} onSave={save} />}
     </div>
   );
 }
 
-function Header() { return <PageHeader title="Plan annuel" />; }
+const ADD_GROUPS: { id: Exclude<Group, "projets">; label: string }[] = [{ id: "fixes", label: "Charge fixe" }, { id: "variables", label: "Charge variable" }, { id: "revenus", label: "Revenu" }];
 
-function BulkBar({ n, year, onApply, onClear }: { n: number; year: number; onApply: (a: BulkAction) => void; onClear: () => void }) {
-  const [pct, setPct] = useState("");
-  const p = parseAmount(pct.replace(/^\+/, "").replace(/%$/, "").trim()); const sign = pct.trim().startsWith("-") || pct.trim().startsWith("−") ? -1 : 1;
-  const value = p == null ? null : sign * Math.abs(p);
+/** Nouvelle ligne pour une charge ou un revenu qui n'existe pas encore : 0 tant qu'aucun montant n'est saisi. */
+function AddLine({ lines, onAdd, firstYear }: { lines: PlanLine[]; onAdd: (l: PlanLine) => void; firstYear: number }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(""); const [group, setGroup] = useState<Exclude<Group, "projets">>("fixes");
+  const [err, setErr] = useState<string | null>(null);
+  const add = () => {
+    const label = name.trim(); if (!label) { setErr("Nom requis"); return; }
+    const fam = (g: Group) => (g === "revenus" ? "rev" : g === "projets" ? "proj" : "charge");
+    if (lines.some((l) => !l.key.startsWith("var:pillar:") && fam(l.group) === fam(group) && sameNameKey(l.label) === sameNameKey(label))) { setErr(`« ${label} » existe déjà : saisissez ses montants dans le tableau`); return; }
+    onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
+    setName(""); setErr(null); setOpen(false);
+  };
+  if (!open) return <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Ajouter une ligne</Button>;
   return (
-    <div role="toolbar" aria-label="Lignes choisies" className="flex flex-wrap items-center gap-2 border-y border-line py-2 text-small">
-      <span className="text-ink font-medium">{n} ligne{n > 1 ? "s" : ""} · {year}</span>
-      <input aria-label="Variation en %" placeholder="+3 %" className={`${inputClass} w-24`} value={pct} onChange={(e) => setPct(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && value != null) onApply({ kind: "pct", pct: value }); }} />
-      <Button size="sm" variant="secondary" disabled={value == null} onClick={() => value != null && onApply({ kind: "pct", pct: value })}>Appliquer</Button>
-      <Button size="sm" variant="secondary" onClick={() => onApply({ kind: "ref" })}>= référence</Button>
-      <Button size="sm" variant="secondary" onClick={() => onApply({ kind: "n1" })}>= N-1</Button>
-      <Button size="sm" variant="ghost" onClick={onClear}>Effacer la sélection</Button>
+    <div className="flex flex-wrap items-center gap-2 text-small" role="group" aria-label="Nouvelle ligne">
+      <input autoFocus aria-label="Nom de la ligne" placeholder="ex. Crèche, Loyer nouvel appartement" className={`${inputClass} w-64`} value={name}
+        onChange={(e) => { setName(e.target.value); setErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") add(); if (e.key === "Escape") setOpen(false); }} />
+      <select aria-label="Type de ligne" className={`${inputClass} w-40`} value={group} onChange={(e) => setGroup(e.target.value as typeof group)}>
+        {ADD_GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+      </select>
+      <Button size="sm" variant="primary" onClick={add}>Ajouter</Button>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Annuler</Button>
+      {err ? <p role="alert" className="w-full text-caption text-negative">{err}</p> : <p className="w-full text-caption text-muted">À 0 € tant que rien n&apos;est saisi : indiquez ses montants à partir de {firstYear} ou d&apos;une année suivante.</p>}
     </div>
   );
 }

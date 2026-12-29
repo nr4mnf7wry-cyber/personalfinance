@@ -59,11 +59,7 @@ function Body({ p, planYear }: { p: ReturnType<typeof usePlanSettings>; planYear
       <section className="form-section">
         <Head title="Horizon et calendrier" />
         <div className="space-y-3">
-          <Line label="Horizon">
-            <select aria-label="Horizon (années)" className={sel} value={s.horizon} onChange={(e) => p.update({ horizon: Number(e.target.value) })}>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} an{n > 1 ? "s" : ""}</option>)}
-            </select>
-          </Line>
+          <Line label="Horizon" tip="Le plan couvre les 3 années suivantes ; il est revu chaque fin d'année."><span className="text-small text-ink">3 ans</span></Line>
           <Line label="Préparation du plan" tip="Mois du rappel « Préparer le plan »."><MonthSelect label="Mois de préparation du plan" value={s.planningMonth} onChange={(m) => m && p.update({ planningMonth: m })} /></Line>
           <Line label="Arrondi des chiffres du plan" tip="Jamais appliqué aux montants réels.">
             <select aria-label="Arrondi" className={sel} value={s.roundTo} onChange={(e) => p.update({ roundTo: Number(e.target.value) })}>

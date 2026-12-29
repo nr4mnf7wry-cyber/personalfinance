@@ -172,11 +172,10 @@ describe("Paramètres : inflation par catégorie", async () => {
   });
 });
 
-describe("rendu (serveur) de la grille et de l'assistant", async () => {
+describe("rendu (serveur) de la grille", async () => {
   const React = await import("react");
   const { renderToString } = await import("react-dom/server");
   const { default: PlanGrid } = await import("@/components/fplan/PlanGrid");
-  const { default: PlanWizard } = await import("@/components/fplan/PlanWizard");
   const { fixture } = await import("./fplan/fixture");
   const input = fixture({ horizon: 3 }); const r = computePlan(input);
   it("grille : en-têtes, groupes, point « modifié » sur la cellule modifiée, capacité", () => {
@@ -184,9 +183,15 @@ describe("rendu (serveur) de la grille et de l'assistant", async () => {
     for (const s of ["Réel 2025", "Atterrissage 2026", "Référence 2027", "Plan 2027", "Plan 2029", "Revenus", "Charges fixes", "Capacité d&#x27;épargne"]) expect(html).toContain(s);
     expect(html).toContain('role="grid"');
   });
-  it("assistant : 4 étapes, bilan N-1 / atterrissage", () => {
-    const html = renderToString(React.createElement(PlanWizard, { result: r, overrides: [], flags: [{ code: "x", label: "Dividendes indisponibles" }], readOnlyLines: [], onInput: () => null, onFinish: () => {}, onClose: () => {} }));
-    for (const s of ["Bilan", "Revenus", "Charges", "Résultat &amp; objectifs", "Atterrissage 2026", "Dividendes indisponibles"]) expect(html).toContain(s);
+  it("vue simple : année en cours (réel + estimé) puis les 3 années du plan ; plan précédent en petit ; pas de regroupement par pilier", async () => {
+    const { simpleCols } = await import("@/lib/plan/grid");
+    const cols = simpleCols(r);
+    expect(cols.map((c) => c.label)).toEqual(["2026 · réel + estimé", "Plan 2027", "Plan 2028", "Plan 2029"]);
+    const key = "var:cat:Cat0";
+    const html = renderToString(React.createElement(PlanGrid, { result: r, overrides: [], readOnly: false, readOnlyLines: [], busy: false, onOpen: () => {}, onInput: () => null,
+      cols, flat: true, previous: new Map([[`${key}|2028`, 1234]]) }));
+    expect(html).not.toContain("Réel 2025"); expect(html).not.toContain("Référence 2027");
+    expect(html).toContain("préc."); expect(html).not.toContain('type="checkbox"');
   });
 });
 
@@ -198,5 +203,53 @@ describe("buildPlanInput : projet clôturé", () => {
     expect(r.lines["proj:goal:wed"].landing.landing).toBe(900);
     expect(r.lines["proj:goal:wed"].years[2027].value).toBe(0);
     expect(b.input.goals).toEqual([]);
+  });
+});
+
+describe("vue simple : une ligne par nom, lignes ajoutées, suivi plan / réel", () => {
+  it("charge fixe et catégorie de même nom → une seule ligne (réel additionné, échéancier gardé, jamais compté deux fois)", () => {
+    const x = raw({ fixedCosts: [fc({ id: "ins", name: "assurances " })] }); // même nom que la catégorie « Assurances » (casse, espaces)
+    const b = buildPlanInput(x)!;
+    expect(b.input.lines.filter((l) => l.group === "fixes" && l.label.trim().toLowerCase() === "assurances")).toHaveLength(1);
+    expect(b.input.lines.some((l) => l.key === "fix:cat:Assurances")).toBe(false);
+    expect(b.alias["fix:cat:Assurances"]).toBe("fix:fc:ins");
+    const r = computePlan(b.input).lines["fix:fc:ins"];
+    expect(r.landing.ytd).toBe(1100); // 11 mois × 100 saisis dans la catégorie
+    expect(r.landing.landing).toBe(1200); // décembre : 100 de l'échéancier, pas 100 + 100
+  });
+  it("modification d'une version enregistrée sous l'ancienne clé → suit la ligne fusionnée", () => {
+    const x = raw({ fixedCosts: [fc({ id: "ins", name: "Assurances" })],
+      version: { lines: [{ key: "fix:cat:Assurances", method: "run_rate", phasing: { kind: "even" }, cells: [{ year: 2027, refValue: 1200, userValue: 1500, overridden: true }] }] } });
+    const b = buildPlanInput(x)!;
+    expect(b.input.overrides).toEqual([{ line: "fix:fc:ins", year: 2027, value: 1500, note: null, baseRefAtOverride: null }]);
+  });
+  it("ligne ajoutée pour une année future : reprise de la version, 0 avant son année, montant saisi ensuite", () => {
+    const x = raw({ version: { lines: [{ key: "man:fixes:k1", label: "Crèche", group: "fixes", method: "manual", phasing: { kind: "even" },
+      cells: [{ year: 2027, refValue: 0, userValue: 0, overridden: false }, { year: 2028, refValue: 0, userValue: 4800, overridden: true }] }] } });
+    const b = buildPlanInput(x)!;
+    expect(b.input.lines.find((l) => l.key === "man:fixes:k1")).toMatchObject({ label: "Crèche", group: "fixes", source: { kind: "manual" } });
+    const r = computePlan(b.input).lines["man:fixes:k1"];
+    expect(r.landing.landing).toBe(0);
+    expect([r.years[2027].value, r.years[2028].value]).toEqual([0, 4800]);
+    expect(r.years[2029].value).not.toBeNull();
+  });
+  it("suivi : plan à date = objectifs mensuels jusqu'au dernier mois complet ; écart = réel − plan ; ligne sans plan gardée", async () => {
+    const { trackPlan } = await import("@/lib/plan/track");
+    const x = raw(); const b = buildPlanInput(x)!; const r = computePlan(b.input); // année en cours 2026, réel jan–nov
+    const months = Array.from({ length: 12 }, () => 400);
+    const version = { baseYear: 2026, horizon: 3, lines: [
+      { key: "var:cat:Courses", group: "variables", label: "Courses", method: "run_rate", phasing: { kind: "even" }, source: { kind: "category" }, cells: [{ year: 2026, refValue: null, userValue: 4800, overridden: true, months }, { year: 2027, refValue: null, userValue: 5000, overridden: true }] },
+      { key: "fix:cat:Assurances", group: "fixes", label: "Assurances", method: "run_rate", phasing: { kind: "even" }, source: { kind: "category" }, cells: [{ year: 2026, refValue: null, userValue: 1200, overridden: false }] },
+    ] } as any;
+    const t = trackPlan(version, r);
+    expect(t.month).toBe(11);
+    const courses = t.rows.find((x) => x.key === "var:cat:Courses")!;
+    expect(courses.planToDate).toBe(4400);
+    expect(courses.actualToDate).toBe(r.lines["var:cat:Courses"].landing.ytd);
+    expect(courses.gap).toBe(courses.actualToDate! - 4400);
+    expect(courses.later[2027]).toBe(5000);
+    const ins = t.rows.find((x) => x.key === "fix:cat:Assurances")!;
+    expect(ins).toMatchObject({ planToDate: 1100, prorated: true });
+    expect(t.rows.find((x) => x.key === "var:cat:Sorties")).toMatchObject({ plan: null, planToDate: null, gap: null });
   });
 });

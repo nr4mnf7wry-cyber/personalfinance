@@ -26,10 +26,10 @@ afterEach(() => { vi.restoreAllMocks(); });
 const pensionParam = { key: "pension.ceiling_30", incomeYear: 2026, region: "", value: 1050, unit: "eur", label: "Épargne-pension : plafond régime 30 %", sourceLabel: "Wikifin (FSMA)", sourceUrl: "https://www.wikifin.be/x", checkedAt: "2026-12-20", status: "checked" };
 
 describe("Réglages de planification (schéma, défauts, versionnement)", () => {
-  it("défauts internes : horizon 5, octobre, run-rate 6 mois, arrondi 10 €, saisonnalité, ordre réserve → pension → objectifs → placements", () => {
+  it("défauts internes : horizon 3, octobre, run-rate 6 mois, arrondi 10 €, saisonnalité, ordre réserve → pension → objectifs → placements", () => {
     const d = defaultPlanSettings();
     expect(planSettingsSchema.safeParse(d).success).toBe(true);
-    expect([d.horizon, d.planningMonth, d.runRateMonths, d.roundTo, d.seasonality]).toEqual([5, 10, 6, 10, true]);
+    expect([d.horizon, d.planningMonth, d.runRateMonths, d.roundTo, d.seasonality]).toEqual([3, 10, 6, 10, true]);
     expect(d.defaultMethod).toEqual({ revenus: "seasonal", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" });
     expect(d.allocation).toEqual({ reserveMonths: null, order: ["reserve", "pension", "goals", "investments"], pensionAmount: null, prepayment: null });
     expect(planSettingsSchema.safeParse({ ...d, horizon: 11 }).success).toBe(false);
@@ -40,7 +40,7 @@ describe("Réglages de planification (schéma, défauts, versionnement)", () => 
     const stored = { byYear: { "2027": s27, "2030": { ...defaultPlanSettings(), horizon: 3 } } };
     expect(resolveSettings(stored, 2027)).toMatchObject({ origin: "saved", settings: { horizon: 7 } });
     expect(resolveSettings(stored, 2028)).toMatchObject({ origin: "inherited", inheritedFrom: 2027, settings: { horizon: 7 } });
-    expect(resolveSettings(stored, 2026)).toMatchObject({ origin: "default", inheritedFrom: null, settings: { horizon: 5 } });
+    expect(resolveSettings(stored, 2026)).toMatchObject({ origin: "default", inheritedFrom: null, settings: { horizon: 3 } });
   });
   it("épargne-pension lue dans Fiscalité pour l'année ; absente pour 2027 → raison, jamais l'année précédente", () => {
     expect(pensionDefault([pensionParam as any], 2026, "30")).toMatchObject({ ok: true, value: 1050, sourceUrl: "https://www.wikifin.be/x" });
@@ -79,7 +79,7 @@ describe("/api/fplan/settings", () => {
     setup();
     const { GET } = await import("@/app/api/fplan/settings/route");
     const b = await (await GET(req("/api/fplan/settings?planYear=2026"))).json();
-    expect(b).toMatchObject({ planYear: 2026, origin: "default", settings: { horizon: 5 }, pension: { ok: true, value: 1050 } });
+    expect(b).toMatchObject({ planYear: 2026, origin: "default", settings: { horizon: 3 }, pension: { ok: true, value: 1050 } });
     const b27 = await (await GET(req("/api/fplan/settings?planYear=2027"))).json();
     expect(b27.pension.ok).toBe(false);
   });
@@ -115,7 +115,7 @@ describe("/api/fplan/drivers", () => {
     const { GET, PUT } = await import("@/app/api/fplan/drivers/route");
     const b = await (await GET(req("/api/fplan/drivers?planYear=2027"))).json();
     expect(b.saved).toBe(false);
-    expect(b.drivers.length).toBe(10);
+    expect(b.drivers.length).toBe(6); // 2 hypothèses sourcées × 3 ans (horizon fixe)
     expect(b.drivers.every((d: any) => d.origin === "default")).toBe(true);
     expect(b.references.healthIndex.length).toBeGreaterThan(0);
     const bad = await PUT(req("/x", "PUT", { planYear: 2027, drivers: [{ type: "inflation", year: 2027, value: 2, source: { label: "x", url: "http://exemple.be", date: "2026-12-01" } }] }));

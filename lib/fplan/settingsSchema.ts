@@ -34,12 +34,12 @@ export const planSettingsSchema = z.object({
 export type PlanSettingsData = z.infer<typeof planSettingsSchema>;
 
 /**
- * Réglages internes par défaut (aucune valeur externe) : horizon 5 ans, préparation en octobre, run-rate sur 6 mois,
+ * Réglages internes par défaut (aucune valeur externe) : horizon 3 ans, préparation en octobre, run-rate sur 6 mois,
  * arrondi à 10 €, saisonnalité active. Réserve de sécurité et épargne-pension : null = « à compléter » / lu dans Fiscalité.
  */
 export function defaultPlanSettings(): PlanSettingsData {
   return {
-    horizon: 5,
+    horizon: 3,
     planningMonth: 10,
     // Revenus saisis (catégories) : saisonnier (pécule, 13e mois, primes aux mêmes mois que l'an passé ; première année → rythme moyen)
     defaultMethod: { revenus: "seasonal", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" },

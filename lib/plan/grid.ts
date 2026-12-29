@@ -57,9 +57,11 @@ export type GridRow =
   | { kind: "capacity"; id: string };
 /** Lignes affichées : groupe (en-tête + sous-total), lignes de premier niveau, sous-lignes si le parent est déplié.
  *  Ligne « …:gross » (mémo brut, hors totaux) : affichée sous son salaire net. */
-export function gridRows(result: PlanResult, expanded: Set<string>, collapsedGroups: Set<Group> = new Set()): GridRow[] {
-  const lines = result.order.map((k) => result.lines[k]).filter(Boolean);
-  const parentOf = (l: PlanLine) => l.parent ?? (isMemo(l) && result.lines[l.key.replace(/:gross$/, "")] ? l.key.replace(/:gross$/, "") : undefined);
+export function gridRows(result: PlanResult, expanded: Set<string>, collapsedGroups: Set<Group> = new Set(), opts: { flattenPillars?: boolean } = {}): GridRow[] {
+  // Vue simple : charges variables listées directement (regroupements par pilier masqués, jamais comptés : totaux = feuilles)
+  const hidden = (k: string) => !!opts.flattenPillars && k.startsWith("var:pillar:");
+  const lines = result.order.map((k) => result.lines[k]).filter((r) => r && !hidden(r.line.key));
+  const parentOf = (l: PlanLine) => (l.parent && hidden(l.parent) ? undefined : l.parent) ?? (isMemo(l) && result.lines[l.key.replace(/:gross$/, "")] ? l.key.replace(/:gross$/, "") : undefined);
   const kids = new Map<string, LineResult[]>();
   for (const r of lines) { const p = parentOf(r.line); if (p && result.lines[p]) kids.set(p, [...(kids.get(p) ?? []), r]); }
   const out: GridRow[] = [];
@@ -92,6 +94,11 @@ export function gridCols(result: PlanResult): Col[] {
   ];
 }
 export const colYear = (c: Col) => c.year ?? null;
+/** Colonnes de la vue simple : année en cours (réel + estimé des mois restants), puis les 3 années du plan (modifiables). */
+export function simpleCols(result: PlanResult): Col[] {
+  const N = result.baseYear;
+  return [{ key: "landing", label: `${N} · réel + estimé`, editable: false }, ...result.years.map((y): Col => ({ key: y === N + 1 ? "plan" : `y${y}`, label: `Plan ${y}`, year: y, editable: true }))];
+}
 
 /** Valeur d'une ligne pour une colonne (null = inconnu). */
 export function lineValue(r: LineResult, col: Col): number | null {

@@ -14,7 +14,7 @@ export default function PlanMobileList({ result, overrides, onOpen }: { result: 
   const [yi, setYi] = useState(0);
   const col = cols[Math.min(yi, cols.length - 1)];
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const rows = useMemo(() => gridRows(result, expanded), [result, expanded]);
+  const rows = useMemo(() => gridRows(result, expanded, new Set(), { flattenPillars: true }), [result, expanded]);
   const ov = useMemo(() => new Map(overrides.map((o) => [`${o.line}|${o.year}`, o])), [overrides]);
   const x0 = useRef<{ x: number; y: number } | null>(null);
   const swipe = {

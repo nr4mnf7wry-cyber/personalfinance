@@ -14,7 +14,11 @@ import { GROUP_LABEL, gridCols, gridRows, groupMissing, groupValue, lineValue, m
 type Props = {
   result: PlanResult; overrides: Override[]; readOnly: boolean; readOnlyLines: string[]; busy: boolean;
   onOpen: (key: string, col: Col) => void; onInput: (key: string, year: number, text: string) => string | null;
-  selected: Set<string>; onSelect: (key: string, on: boolean) => void;
+  selected?: Set<string>; onSelect?: (key: string, on: boolean) => void;
+  /** colonnes affichées (défaut : grille complète) ; flat : charges variables sans regroupement par pilier */
+  cols?: Col[]; flat?: boolean;
+  /** montants du plan précédent (« clé|année ») affichés en petit sous la cellule */
+  previous?: Map<string, number | null>; onRemove?: (key: string) => void;
 };
 
 /** Modifications par ligne, en gardant le même tableau pour une ligne inchangée (lignes mémorisées : pas de rendu inutile). */
@@ -28,12 +32,13 @@ function useOverridesByLine(overrides: Override[]) {
   }, [overrides]);
 }
 
-export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected, onSelect }: Props) {
+const NO_SELECTION = new Set<string>();
+export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState<Set<Group>>(() => new Set());
-  const rows = useMemo(() => gridRows(result, expanded, collapsed), [result, expanded, collapsed]);
-  const cols = useMemo(() => gridCols(result), [result]);
-  const [pos, setPos] = useState<Pos>({ row: 0, col: 4 });
+  const rows = useMemo(() => gridRows(result, expanded, collapsed, { flattenPillars: flat }), [result, expanded, collapsed, flat]);
+  const cols = useMemo(() => colsProp ?? gridCols(result), [result, colsProp]);
+  const [pos, setPos] = useState<Pos>({ row: 0, col: Math.max(0, cols.findIndex((c) => c.editable)) });
   const [edit, setEdit] = useState<{ pos: Pos; initial: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLTableElement>(null);
@@ -62,7 +67,12 @@ export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, b
     setEdit(null);
     if (how !== "blur") focus(move(e.pos, how, shift, st.current.rows.length, st.current.cols.length) ?? e.pos);
   }, [commit, focus]);
-  const open = useCallback((k: string, c: Col) => st.current.onOpen(k, c), []);
+  // Clic : cellule du plan → saisie directe ; autre chiffre → détail du calcul
+  const open = useCallback((k: string, c: Col, p?: Pos) => {
+    if (p && st.current.cols[p.col]?.editable && editableRef.current(p)) { setPos(p); setEdit({ pos: p, initial: "" }); return; }
+    st.current.onOpen(k, c);
+  }, []);
+  const editableRef = useRef(editableAt); editableRef.current = editableAt;
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement; if (edit || !target.dataset.cell) return;
     if (e.key === "Enter") { e.preventDefault(); if (editableAt(pos)) setEdit({ pos, initial: "" }); else { const r = rows[pos.row]; if (r.kind === "line") onOpen(r.key, cols[pos.col]); } return; }
@@ -90,7 +100,7 @@ export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, b
               ? <GroupRow key={row.id} row={row} i={i} result={result} cols={cols} activeCol={pos.row === i ? pos.col : -1} onFocus={setPos} />
               : <LineRow key={row.id} row={row} i={i} r={result.lines[row.key]} cols={cols} activeCol={pos.row === i ? pos.col : -1} ov={byLine.get(row.key)} readOnly={readOnly || ro.has(row.key)}
                   expanded={expanded.has(row.key)} onToggle={toggle} editCol={edit?.pos.row === i ? edit.pos.col : -1} editInitial={edit?.pos.row === i ? edit.initial : ""} endEdit={endEdit}
-                  onOpen={open} onFocus={setPos} selected={selected.has(row.key)} onSelect={onSelect} />)}
+                  onOpen={open} onFocus={setPos} selected={selected.has(row.key)} onSelect={onSelect} previous={previous} onRemove={onRemove} />)}
           </tbody>
         </table>
       </div>
@@ -133,10 +143,11 @@ function EditInput({ label, initial, endEdit }: { label: string; initial: string
 
 type LineProps = { row: Extract<GridRow, { kind: "line" }>; i: number; r: LineResult; cols: Col[]; activeCol: number; ov: Override[] | undefined; readOnly: boolean; expanded: boolean;
   onToggle: (k: string) => void; editCol: number; editInitial: string; endEdit: (how: "Enter" | "Tab" | "Escape" | "blur", text: string, shift?: boolean) => void;
-  onOpen: (k: string, c: Col) => void; onFocus: (p: Pos) => void; selected: boolean; onSelect: (k: string, on: boolean) => void };
-const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly, expanded, onToggle, editCol, editInitial, endEdit, onOpen, onFocus, selected, onSelect }: LineProps) {
+  onOpen: (k: string, c: Col, p?: Pos) => void; onFocus: (p: Pos) => void; selected: boolean; onSelect?: (k: string, on: boolean) => void;
+  previous?: Map<string, number | null>; onRemove?: (key: string) => void };
+const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly, expanded, onToggle, editCol, editInitial, endEdit, onOpen, onFocus, selected, onSelect, previous, onRemove }: LineProps) {
   const N1 = r.reference.year;
-  const canSelect = !readOnly && !r.isAggregate && !row.memo;
+  const canSelect = !!onSelect && !readOnly && !r.isAggregate && !row.memo;
   const ovOf = (y: number) => ov?.find((o) => o.year === y);
   const shown = (c: Col): number | null => {
     if (c.year == null) return lineValue(r, c);
@@ -149,13 +160,14 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
     <tr className={clsx("plan-grid-line", row.memo && "is-memo", selected && "is-selected")}>
       <th scope="row" className="plan-grid-first text-left font-normal">
         <span className="flex items-center gap-1.5 min-w-0" style={{ paddingLeft: row.depth * 16 }}>
-          {canSelect ? <input type="checkbox" aria-label={`Choisir ${r.line.label}`} className="plan-check" checked={selected} onChange={(e) => onSelect(r.line.key, e.target.checked)} />
-            : <span className="w-4 shrink-0" aria-hidden="true" />}
+          {canSelect ? <input type="checkbox" aria-label={`Choisir ${r.line.label}`} className="plan-check" checked={selected} onChange={(e) => onSelect?.(r.line.key, e.target.checked)} />
+            : onSelect ? <span className="w-4 shrink-0" aria-hidden="true" /> : null}
           {row.hasChildren ? <button type="button" onClick={() => onToggle(r.line.key)} aria-expanded={expanded} aria-label={`${expanded ? "Replier" : "Déplier"} ${r.line.label}`} className={clsx("plan-caret", expanded && "is-open")}>›</button>
             : <span className="w-3 shrink-0" aria-hidden="true" />}
           <span className={clsx("truncate", row.memo ? "text-muted" : "text-ink")} title={r.line.label}>{r.line.label}</span>
           {r.landing.incomplete && <Badge kind="incomplete" className="ml-1" />}
-          {!r.landing.incomplete && (r.landing.fallback || r.isNew) && <Badge kind="estimate" className="ml-1" />}
+          {!r.landing.incomplete && r.landing.fallback && <Badge kind="estimate" className="ml-1" />}
+          {onRemove && r.line.key.startsWith("man:") && !readOnly && <button type="button" onClick={() => onRemove(r.line.key)} aria-label={`Retirer ${r.line.label}`} title="Retirer la ligne" className="ml-1 text-muted hover:text-negative">×</button>}
         </span>
       </th>
       {cols.map((c, j) => {
@@ -163,11 +175,12 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
         return (
           <td key={c.key} className={clsx("text-right tabular-nums", c.editable && !readOnly && !r.isAggregate && !row.memo && "is-plan", c.delta && "is-delta")}>
             {editCol === j ? <EditInput label={`${r.line.label} ${c.label}`} initial={editInitial} endEdit={endEdit} /> : (
-              <span role="gridcell" data-cell={`${i}:${j}`} tabIndex={activeCol === j ? 0 : -1} onFocus={() => onFocus({ row: i, col: j })} onClick={() => onOpen(r.line.key, c)} className="plan-cell cursor-pointer">
+              <span role="gridcell" data-cell={`${i}:${j}`} tabIndex={activeCol === j ? 0 : -1} onFocus={() => onFocus({ row: i, col: j })} onClick={() => onOpen(r.line.key, c, { row: i, col: j })} className="plan-cell cursor-pointer">
                 {o && <GoldDot />}
                 {cell?.refChanged && <span title="Référence modifiée" className="plan-refchanged"><span className="sr-only">Référence modifiée</span></span>}
                 {c.delta ? <Delta value={plan} base={c.key === "dRef" ? r.reference.value : r.landing.landing} compact /> : <Money value={shown(c)} />}
                 {o?.note && <span className="sr-only"> Note : {o.note}</span>}
+                {c.year != null && previous?.has(`${r.line.key}|${c.year}`) && <span className="block text-caption text-muted" title="Plan précédent">préc. <Money value={previous.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
               </span>
             )}
           </td>
