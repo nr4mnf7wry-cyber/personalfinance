@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/server/api";
+import { blockingChecks, versionPostSchema } from "@/lib/server/fplanSchema";
+import { fdb, lineToDb, versionSummary } from "@/lib/server/fplanStore";
+import { logRouteError } from "@/lib/server/logError";
+import { readFailed } from "@/lib/server/readError";
+
+// Versions du plan. GET (?baseYear=AAAA facultatif) → { versions: VersionSummary[] } (sans les lignes, plus récentes d'abord).
+export async function GET(req: Request) {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const raw = new URL(req.url).searchParams.get("baseYear");
+  const baseYear = raw == null ? null : Number(raw);
+  if (baseYear != null && !(Number.isInteger(baseYear) && baseYear >= 2000 && baseYear <= 2100)) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
+  try {
+    const rows = await fdb.planVersion.findMany({ where: { userId: auth.userId, ...(baseYear != null ? { baseYear } : {}) }, orderBy: { createdAt: "desc" } });
+    return NextResponse.json({ versions: rows.map(versionSummary) });
+  } catch (err) {
+    return readFailed("/api/fplan/versions", err);
+  }
+}
+
+// POST → enregistre une version (lignes + cellules + contrôles). Refus 409 si un contrôle est de niveau « error »,
+// sauf `acknowledge: true`. `activate: true` → version active ; l'ancienne version active (même année, même type) est archivée.
+export async function POST(req: Request) {
+  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const p = versionPostSchema.safeParse(await req.json().catch(() => null));
+  if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
+  const v = p.data;
+  const blocking = blockingChecks(v.checks, v.acknowledge);
+  if (blocking) return NextResponse.json({ error: "Contrôles en erreur : confirmez pour enregistrer quand même.", code: "checks_error", errors: blocking }, { status: 409 });
+  if (new Set(v.lines.map((l) => l.key)).size !== v.lines.length) return NextResponse.json({ error: "Ligne en double" }, { status: 400 });
+  try {
+    const data = {
+      userId: auth.userId, label: v.label, type: v.type, status: v.activate ? "active" : "draft", baseYear: v.baseYear, horizon: v.horizon,
+      asOfYear: v.asOf.year, asOfMonth: v.asOf.month, settingsSnapshot: v.settingsSnapshot, checks: v.checks,
+      lines: { create: v.lines.map(lineToDb) },
+    };
+    const created = await fdb.$transaction(async (tx: typeof fdb) => {
+      if (v.activate) await tx.planVersion.updateMany({ where: { userId: auth.userId, baseYear: v.baseYear, type: v.type, status: "active" }, data: { status: "archived" } });
+      return tx.planVersion.create({ data });
+    });
+    return NextResponse.json(versionSummary(created));
+  } catch (err) {
+    logRouteError("/api/fplan/versions POST", err);
+    return NextResponse.json({ error: "Version non enregistrée. Réessayez dans un instant." }, { status: 500 });
+  }
+}
