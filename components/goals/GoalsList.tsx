@@ -1,10 +1,14 @@
 "use client";
-// Plan › Objectifs : liste (progression, actuel/cible, date prévue vs cible, statut) + contrôle d'ensemble face à la
-// capacité d'épargne des Hypothèses. Détail, création et hypothèses s'ouvrent dans un tiroir (?objectif=, ?nouveau=1, ?hypotheses=1).
+// Plan › Objectifs : liste (progression, actuel/cible, année prévue par le plan vs date cible, statut, probabilité) et
+// versements du plan. Le plan pluriannuel est la seule entrée des objectifs : financement, année d'atteinte, probabilité,
+// statut et options viennent de computePlan (usePlanGoals) ; le montant actuel vient des sources liées (useGoalsData).
+// Détail, création et hypothèses s'ouvrent dans un tiroir (?objectif=, ?nouveau=1, ?hypotheses=1).
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FeasBadge, TypeIcon, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import { FeasBadge, TypeIcon, TYPE_LABEL, fmtMonth, fmtYear } from "@/components/goals/GoalBits";
 import GoalDetail from "@/components/goals/GoalDetail";
 import GoalWizard from "@/components/goals/GoalWizard";
+import MigrationDrawer from "@/components/goals/MigrationDrawer";
 import AssumptionsPanel from "@/components/plan/AssumptionsPanel";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -12,9 +16,9 @@ import Drawer from "@/components/ui/Drawer";
 import PageHeader from "@/components/ui/PageHeader";
 import Statement from "@/components/ui/Statement";
 import { PageSkeleton, EmptyState, ErrorState } from "@/components/ui/States";
-import { feasibilityCheck } from "@/lib/goals/plan";
-import { useGoalProbability } from "@/lib/hooks/useGoalProbability";
+import type { GoalView } from "@/lib/goals/verdict";
 import { useGoalsData, type GoalsData } from "@/lib/hooks/useGoalsData";
+import { EMPTY_PLAN_GOALS, planGoalsLoader, useGoalViews, type PlanGoals } from "@/lib/hooks/usePlanGoals";
 
 type Panel = { kind: "goal"; id: string } | { kind: "new" } | { kind: "assumptions" } | null;
 function readPanel(): Panel {
@@ -25,8 +29,20 @@ function readPanel(): Panel {
   return null;
 }
 
+/** Données des objectifs + plan, rechargés ensemble après chaque modification d'un objectif. */
+export function useGoalsWithPlan() {
+  const base = useGoalsData();
+  const [plan, setPlan] = useState<PlanGoals>(EMPTY_PLAN_GOALS);
+  const [planKey, setPlanKey] = useState(0);
+  const baseReload = base.reload;
+  const reload = useCallback(async () => { await baseReload(); setPlanKey((k) => k + 1); }, [baseReload]);
+  const d: GoalsData = useMemo(() => ({ ...base, reload }), [base, reload]);
+  const views = useGoalViews(d.plans, plan);
+  return { d, plan, views, loader: planGoalsLoader(planKey, setPlan) };
+}
+
 export default function GoalsList() {
-  const d = useGoalsData();
+  const { d, plan, views, loader } = useGoalsWithPlan();
   const [panel, setPanelState] = useState<Panel>(null);
   useEffect(() => { setPanelState(readPanel()); }, []);
   const setPanel = useCallback((p: Panel) => {
@@ -38,7 +54,6 @@ export default function GoalsList() {
 
   const live = useMemo(() => d.plans.filter((p) => !p.goal.archived && p.goal.status !== "closed").sort((a, b) => a.goal.priority - b.goal.priority), [d.plans]);
   const closed = useMemo(() => d.plans.filter((p) => p.goal.archived || p.goal.status === "closed"), [d.plans]);
-  const check = useMemo(() => feasibilityCheck(live.map((p) => ({ id: p.goal.id, name: p.goal.name, priority: p.goal.priority, input: p.input, plan: p.plan })), d.capacity.value), [live, d.capacity.value]);
 
   if (d.loading) return <PageSkeleton rows={4} />;
   if (d.error) return <ErrorState message={d.error} onRetry={d.reload} />;
@@ -46,7 +61,8 @@ export default function GoalsList() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Objectifs" subtitle="Montants actuels calculés à partir de vos comptes et placements">
+      {loader}
+      <PageHeader title="Objectifs" subtitle="Financés par le plan · montants actuels calculés à partir de vos comptes et placements">
         <Button onClick={() => setPanel({ kind: "assumptions" })}>Hypothèses</Button>
         <Button variant="primary" onClick={() => setPanel({ kind: "new" })}>Nouvel objectif</Button>
       </PageHeader>
@@ -56,9 +72,9 @@ export default function GoalsList() {
           action={<Button variant="primary" onClick={() => setPanel({ kind: "new" })}>Créer un objectif</Button>} />
       ) : (
         <>
-          <Feasibility check={check} d={d} onAssumptions={() => setPanel({ kind: "assumptions" })} />
+          <PlanFunding plan={plan} views={views} ids={live.map((p) => p.goal.id)} />
           <ul className="divide-y divide-line border-b border-line" aria-label="Objectifs en cours">
-            {live.map((p) => <GoalRowItem key={p.goal.id} p={p} d={d} onOpen={() => setPanel({ kind: "goal", id: p.goal.id })} />)}
+            {live.map((p) => <GoalRowItem key={p.goal.id} p={p} v={views.get(p.goal.id)!} loading={plan.loading} onOpen={() => setPanel({ kind: "goal", id: p.goal.id })} />)}
           </ul>
         </>
       )}
@@ -69,7 +85,7 @@ export default function GoalsList() {
       )}
 
       <Drawer open={panel?.kind === "goal"} title={current?.goal.name ?? "Objectif"} onClose={() => setPanel(null)}>
-        {panel?.kind === "goal" && <GoalDetail id={panel.id} d={d} onClose={() => setPanel(null)} onAssumptions={() => setPanel({ kind: "assumptions" })} />}
+        {panel?.kind === "goal" && <GoalDetail id={panel.id} d={d} plan={plan} view={views.get(panel.id) ?? null} onClose={() => setPanel(null)} onAssumptions={() => setPanel({ kind: "assumptions" })} />}
       </Drawer>
       <Drawer open={panel?.kind === "new"} title="Nouvel objectif" onClose={() => setPanel(null)}>
         {panel?.kind === "new" && <GoalWizard d={d} onCreated={(id) => setPanel({ kind: "goal", id })} onCancel={() => setPanel(null)} />}
@@ -77,19 +93,24 @@ export default function GoalsList() {
       <Drawer open={panel?.kind === "assumptions"} title="Hypothèses" onClose={() => setPanel(null)}>
         {panel?.kind === "assumptions" && <AssumptionsPanel a={d.assumptions} compact />}
       </Drawer>
+      {panel == null && <MigrationDrawer d={d} plan={plan} goals={live} />}
     </div>
   );
 }
 
-function Feasibility({ check, d, onAssumptions }: { check: ReturnType<typeof feasibilityCheck>; d: GoalsData; onAssumptions: () => void }) {
-  const src = d.capacity.source === "saisie" ? "choisie dans les Hypothèses" : d.capacity.source === "moyenne" ? `épargne réelle moyenne, ${d.capacity.months} mois` : null;
+// Versements du plan la 1re année : allocation aux objectifs (par mois) face à la capacité d'épargne de l'année
+function PlanFunding({ plan, views, ids }: { plan: PlanGoals; views: Map<string, GoalView>; ids: string[] }) {
+  const y = plan.firstYear; const r = plan.result;
+  const cap = r && y != null ? r.capacity.find((c) => c.year === y)?.capacity ?? null : null;
+  const funded = y == null ? null : ids.reduce((a, id) => a + (views.get(id)?.fundedByYear[y] ?? 0), 0);
+  const late = ids.filter((id) => ["at_risk", "not_feasible"].includes(views.get(id)?.status ?? "")).length;
   return (
-    <Statement label={check.gap == null ? "Marge d'épargne" : check.ok ? "Marge chaque mois" : "Il manque chaque mois"} value={check.gap == null ? null : Math.abs(check.gap)}
-      tone={check.ok === false ? "negative" : undefined} tip="Capacité d'épargne (Hypothèses) − versements requis par tous vos objectifs."
-      unknown="Capacité d'épargne à indiquer"
-      status={check.capacity == null ? [{ tone: "muted" as const, text: "Indiquer la capacité dans les Hypothèses", onClick: onAssumptions }] : undefined}
-      aside={[{ label: "Capacité d'épargne", value: check.capacity, sub: src ?? "inconnue" }, { label: "Versements requis", value: check.required, sub: check.unknown.length ? `sans ${check.unknown.join(", ")}` : "tous objectifs" }]}
-      explain={check.options.length > 0 ? <ul className="space-y-0.5 text-ink">{check.options.map((o, i) => <li key={i}>{o.label}</li>)}</ul> : check.ok ? "Tous les objectifs sont finançables au rythme requis." : undefined} />
+    <Statement label={y == null ? "Versements du plan" : `Versements du plan · ${y}`} value={funded == null ? null : Math.round(funded / 12)}
+      tip="Part de la capacité d'épargne du plan allouée à vos objectifs (ordre des réglages : réserve, épargne-pension, objectifs par priorité…), par mois."
+      unknown={plan.loading ? "Calcul du plan…" : "Plan à préparer"}
+      status={[...(!plan.active && !plan.loading ? [{ tone: "muted" as const, text: <>Plan de référence, non enregistré · <Link href="/plan/annuel">Préparer le plan</Link></> }] : []),
+        ...(late ? [{ tone: "warning" as const, text: `${late} objectif${late > 1 ? "s" : ""} en retard sur le plan` }] : [])]}
+      aside={[{ label: "Capacité d'épargne", value: cap == null ? null : Math.round(cap / 12), sub: y == null ? "plan" : `par mois · plan ${y}` }]} />
   );
 }
 
@@ -103,22 +124,23 @@ function Ring({ pct, label }: { pct: number | null; label: string }) {
   );
 }
 
-function GoalRowItem({ p, d, onOpen }: { p: GoalsData["plans"][number]; d: GoalsData; onOpen: () => void }) {
-  const pr = useGoalProbability(p, d);
-  const late = p.plan.completion && p.input.targetDate && p.plan.completion > p.input.targetDate;
+function GoalRowItem({ p, v, loading, onOpen }: { p: GoalsData["plans"][number]; v: GoalView; loading: boolean; onOpen: () => void }) {
+  const deadline = p.input.targetDate?.getFullYear() ?? null;
+  const late = v.completionYear != null && deadline != null && v.completionYear > deadline;
   return (
     <li>
       <button type="button" onClick={onOpen} className="w-full text-left px-2 -mx-2 py-4 rounded-md hover:bg-gray-50 focus-visible:bg-gray-50 flex items-center gap-4">
-        <div className="relative"><Ring pct={p.plan.pct} label={`Progression de ${p.goal.name}`} /><span className="absolute inset-0 flex items-center justify-center text-[10px] tabular-nums text-muted">{p.plan.pct == null ? "—" : Math.round(p.plan.pct * 100)}</span></div>
+        <div className="relative"><Ring pct={v.pct} label={`Progression de ${p.goal.name}`} /><span className="absolute inset-0 flex items-center justify-center text-[10px] tabular-nums text-muted">{v.pct == null ? "—" : Math.round(v.pct * 100)}</span></div>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-ink truncate flex items-center gap-2"><TypeIcon type={p.goal.type} className="h-4 w-4" />{p.goal.name}<span className="sr-only"> — {TYPE_LABEL[p.goal.type]}</span></span>
-            <span className="flex items-center gap-2">{pr.probability != null && <span className="text-caption text-muted tabular-nums" title="Probabilité d'atteinte (simulation)">{Math.round(pr.probability * 100)} %</span>}<FeasBadge f={p.plan.feasibility} /></span>
+            <span className="flex items-center gap-2">{v.probability != null && <span className="text-caption text-muted tabular-nums" title="Probabilité d'atteinte (simulation du plan)">{Math.round(v.probability * 100)} %</span>}
+              {loading && !v.inPlan ? <span className="text-caption text-muted">Calcul…</span> : <FeasBadge f={v.status} />}</span>
           </div>
           <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 text-small text-muted tabular-nums">
             <span>{p.input.current == null ? "—" : <Amount value={p.input.current} digits={0} />} / {p.input.target == null ? "—" : <Amount value={p.input.target} digits={0} />}</span>
-            <span className={late ? "text-warning" : ""}>prévu {fmtMonth(p.plan.completion)} · cible {p.goal.period ?? fmtMonth(p.input.targetDate)}</span>
-            <span>requis {p.plan.required == null ? "—" : <Amount value={p.plan.required} digits={0} />}/mois</span>
+            <span className={late ? "text-warning" : ""}>prévu {fmtYear(v.completionYear, v.beyondHorizon)} · cible {p.goal.period ?? fmtMonth(p.input.targetDate)}</span>
+            <span>plan {v.perMonth == null ? "—" : <Amount value={v.perMonth} digits={0} />}/mois{v.firstYear != null ? ` en ${v.firstYear}` : ""}</span>
           </div>
           {p.reasons.length > 0 && <p className="text-caption text-muted truncate">{p.reasons[0]}</p>}
         </div>

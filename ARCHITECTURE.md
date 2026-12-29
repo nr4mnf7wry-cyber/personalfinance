@@ -29,7 +29,7 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 ## Ajouts (Flux, objectifs, salaire, performance)
 
 - `lib/flux/flow.ts` — flux du mois, capacité, limites indicatives, projets suggérés.
-- `lib/goals/plan.ts` (plan, faisabilité, options, jalons, répartition), `lib/goals/current.ts` (cible / montant actuel par source), `lib/goals/schema.ts` (API).
+- `lib/goals/plan.ts` (fonctions communes, suivi de projet), `lib/goals/verdict.ts` (vue et verdict d'un objectif d'après le plan), `lib/goals/current.ts` (cible / montant actuel par source), `lib/goals/schema.ts` (API). Financement des objectifs : plan pluriannuel (`lib/fplan/goalOutcomes`, `lib/hooks/usePlanGoals`) ; ancien calcul archivé dans `lib/goals/legacy/` (comparaison unique des dates seulement).
 - `lib/tax/salary.ts` (estimation, rapprochement, cumul, report dans la fiche) ; `salarySchema.ts` (API) ; `scale.ts` (barème partagé).
 - `lib/hooks/useGoalsData.ts` (une source pour Flux, Objectifs, Vue d'ensemble, signaux, revues), `useSalaryLedger.ts`, `useDebounced.ts`, `useProgressive.tsx`.
 - `components/flux`, `components/goals`, `components/tax/TaxSalary.tsx`, `components/tax/SalaryInline.tsx`, `components/charts/LazyChart.tsx`.
@@ -54,7 +54,8 @@ Next.js 14 (App Router) · TypeScript strict · Prisma/Postgres · Tailwind · R
 - Moteur fiscal dans un Web Worker (`lib/tax/tax.worker.ts`, `lib/tax/useTaxCompute.ts`), mémorisé par empreinte des entrées.
 - Planificateur : `components/planner/` (Planner, SummaryBar, parts, dnd), `lib/planner/model.ts` (postes, vue Liste = synthèse), `lib/hooks/usePlanner.ts` (actions optimistes, annulation), API `/api/planned`. Un seul composant pour Saisie et Plan › Ce mois.
 - Hypothèses uniques : `lib/plan/assumptions.ts`, `lib/hooks/useAssumptions.ts` (préférences), `components/plan/AssumptionsPanel.tsx`.
-- Sources des objectifs : `lib/goals/sources.ts` (cascade par priorité ou parts fixes + versements payés après la date de valeur) ; `feasibilityCheck` dans `lib/goals/plan.ts`.
+- Sources des objectifs : `lib/goals/sources.ts` (cascade par priorité ou parts fixes + versements payés après la date de valeur) .
 - Fiscalité : une page (`components/tax/TaxSheet.tsx`) ; profil dans Paramètres › Profil fiscal (`components/tax/TaxProfilePage.tsx`).
 - Budgets de performance en CI : `tests/perf/navigation-budgets.mjs` (job « perf », client de base factice `tests/perf/prisma-stub.js`, données fictives).
 - Migrations additives : `20261224090000_planner`, `20261224100000_plan_goals` (chacune avec rollback.sql). Table `TaxScenario` conservée (archive), interface retirée.
+- Plan pluriannuel — intégration : `lib/plan/planVersions.ts` (version enregistrée → cibles mensuelles et annuelles, plan vs réel, re-forecast, comparaison des versions), `lib/plan/planProjection.ts` (projection « Selon le plan »), `lib/plan/planYear.ts` (année du plan lue, invitation « Préparer le plan N+1 »), hooks `useActivePlan` (Ce mois, Saisie, Vue d'ensemble), `usePlanGoals` (Objectifs, Projection), `usePlanVersions` (re-forecast).

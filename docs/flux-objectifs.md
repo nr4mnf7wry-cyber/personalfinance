@@ -22,7 +22,7 @@ Moins de 3 mois connus → inconnue.
 
 **Limites indicatives** : facultatives, catégories variables uniquement, simple barre (« Proche du repère », « Au-delà du repère »).
 
-## Objectifs (`lib/goals/plan.ts`, `lib/goals/current.ts`)
+## Objectifs (`lib/goals/current.ts`, `lib/goals/verdict.ts`, plan : `lib/fplan/goalOutcomes.ts`)
 
 | Type | Cible | Montant actuel (mode automatique) |
 |---|---|---|
@@ -31,11 +31,14 @@ Moins de 3 mois connus → inconnue.
 | Patrimoine long terme | fixe | valeur de marché des investissements (ou de l'épargne-pension) — inconnue si un prix manque |
 | Remboursement de dette | fixe, ou montant emprunté | capital remboursé = emprunté − solde restant |
 
-Mode manuel : le montant que vous saisissez. Plan : versement requis (avec rendement pour le long terme :
-`actuel·(1+i)^n + V·((1+i)^n−1)/i = cible`, `i = (1+r)^(1/12) − 1`), date d'atteinte au rythme prévu, faisabilité
-(dans les temps / à risque / hors de portée), options chiffrées (+X €/mois, décaler de N mois, réduire la cible de Y €),
-jalons 25/50/75/100 %, probabilité Monte Carlo (worker, 2 000 scénarios, hypothèse affichée). Répartition : cascade par
-priorité ou montants fixes ; alerte si les versements dépassent la capacité.
+Mode manuel : le montant que vous saisissez. **Financement : le plan pluriannuel** (Plan › Plan annuel) est la seule
+entrée : versements = allocation de la capacité d'épargne du plan (ordre des réglages, objectifs par priorité), croissance des
+objectifs d'investissement = Hypothèses partagées ; par objectif : financé par année, année d'atteinte, probabilité Monte
+Carlo (objectifs d'investissement), statut (dans les temps / à risque / hors de portée), écart et options (« +120 €/mois en
+2027 », « reporter à 2030 », « réduire Plaisir de 8 % ») — `lib/fplan/goalOutcomes`, `lib/hooks/usePlanGoals`. Plus de
+versement mensuel ni de rendement propre à saisir. L'ancien calcul à intérêts composés est archivé dans `lib/goals/legacy/`
+pour la seule comparaison unique « Nouvelles dates prévues » (ancienne date vs année du plan, préférence
+`goalsPlanMigrationSeenAt`) ; cibles, dates et montants mis de côté sont conservés.
 
 Projets : sous-budgets, dépenses liées par le champ **Projet** d'une ligne de la Saisie (menu ⋯) ou automatiquement par la
 **catégorie liée** ; statut En préparation → Financement → Dépenses en cours → Clôturé. La clôture fige prévu vs réel

@@ -49,6 +49,11 @@ model User {
   plannedItems PlannedItem[]
   dayEntries     DayEntry[]
   fixedCosts     FixedCost[]
+  // Plan pluriannuel
+  planVersions   PlanVersion[]
+  planDrivers    PlanDriver[]
+  lifeEvents     LifeEvent[]
+  planSettings   PlanSettings?
 }
 
 // Un foyer regroupe plusieurs comptes (ex: un couple) sans fusionner leurs données
@@ -84,7 +89,7 @@ model SharingSetting {
   userId  String
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  module  String  // "entries" | "investments" | "debts" | "accounts" | "goals" | "private_investments"
+  module  String  // "entries" | "investments" | "debts" | "accounts" | "goals" | "private_investments" | "plan"
   visible Boolean @default(false)
 
   @@unique([userId, module])
@@ -773,4 +778,105 @@ model FixedCost {
   updatedAt   DateTime @updatedAt
 
   @@index([userId])
+}
+
+// ---------- Plan pluriannuel (Plan › Plan annuel) ----------
+// Version enregistrée d'un plan (« Plan 2027 – v1 ») ou d'un re-forecast. Une seule version « active » par année de base.
+model PlanVersion {
+  id               String     @id @default(cuid())
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label            String
+  type             String     // plan | reforecast
+  status           String     @default("draft") // draft | active | archived
+  baseYear         Int        // N+1 : première année planifiée
+  horizon          Int
+  asOfYear         Int        // dernier mois complet au moment de l'enregistrement
+  asOfMonth        Int
+  createdAt        DateTime   @default(now())
+  settingsSnapshot Json       // hypothèses utilisées (PlanSettings + moteurs), pour la traçabilité
+  checks           Json?      // contrôles de cohérence au moment de l'enregistrement
+  lines            PlanLine[]
+
+  @@index([userId])
+  @@index([userId, baseYear, status])
+}
+
+// Ligne du plan (revenus, charges fixes, variables, projets) dans une version.
+model PlanLine {
+  id               String      @id @default(cuid())
+  versionId        String
+  version          PlanVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  key              String      // clé stable, ex. rev:salary:<personId>
+  group            String      // revenus | fixes | variables | projets
+  label            String
+  parentKey        String?
+  pillar           String?     // essentiel | plaisir | culture | imprevu
+  person           String?
+  method           String      // schedule | seasonal | run_rate | last_year | manual
+  methodOverridden Boolean     @default(false)
+  phasing          Json
+  sourceKind       String      // category | fixed_cost | salary | tax | investment_income | project | manual
+  sourceId         String?
+  order            Int         @default(0)
+  cells            PlanCell[]
+
+  @@unique([versionId, key])
+  @@index([versionId])
+}
+
+// Montant d'une ligne pour une année : référence calculée et chiffre de l'utilisateur, séparés.
+model PlanCell {
+  id                String   @id @default(cuid())
+  lineId            String
+  line              PlanLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  year              Int
+  refValue          Float?
+  userValue         Float?
+  overridden        Boolean  @default(false)
+  note              String?
+  baseRefAtOverride Float?
+  months            Json?    // 12 objectifs mensuels (phasage figé à l'enregistrement) : suivi dans Ce mois
+
+  @@unique([lineId, year])
+}
+
+// Hypothèse (« driver ») d'une année de plan : indexation, inflation, hausse… avec sa source pour les valeurs externes.
+model PlanDriver {
+  id          String  @id @default(cuid())
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planYear    Int     // année de plan à laquelle ce jeu d'hypothèses appartient (versionnement)
+  type        String  // indexation | raise | bonus | inflation | inflation_pillar | inflation_category | contract_change | tax | investment_income
+  year        Int     // année d'application
+  value       Float?  // null = à compléter
+  month       Int?
+  target      String?
+  sourceLabel String?
+  sourceUrl   String?
+  sourceDate  String? // AAAA-MM-JJ
+
+  @@index([userId, planYear])
+}
+
+// Événement de vie (naissance, achat maison…) et ses effets sur les lignes du plan.
+model LifeEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String   // AAAA-MM
+  label     String
+  effects   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// Hypothèses de planification de l'utilisateur (une ligne par utilisateur ; règles d'allocation incluses dans data).
+model PlanSettings {
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json
+  updatedAt DateTime @updatedAt
 }

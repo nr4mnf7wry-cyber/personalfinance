@@ -1,9 +1,11 @@
 "use client";
 // Plan › Ce mois : le même planificateur que la Saisie (ouvert sur l'aperçu) — où j'en suis, ce qui arrive —
 // plus le début de mois (Kakeibo), les piliers, l'épargne du mois et, en fin de mois, la répartition du reste.
+// Plan actif de l'année : épargne visée = capacité du mois selon le plan, et « Plan vs réel » par groupe (répartition enregistrée).
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AccountsClient from "@/components/budget/AccountsClient";
+import PlanVsActual from "@/components/plan/PlanVsActual";
 import Planner from "@/components/planner/Planner";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
@@ -11,15 +13,18 @@ import CurrencyInput from "@/components/ui/CurrencyInput";
 import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
-import { errorOf, sendJson } from "@/lib/api";
+import { errorOf, getJson, sendJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import { pillarBreakdown, type CalendarMonth, type MonthLine, type Pillar } from "@/lib/calendar/month";
 import { softLimitStatus, suggestedProjects } from "@/lib/flux/flow";
 import { num } from "@/lib/format";
 import { usePeriod } from "@/lib/hooks/usePeriod";
+import type { VersionSummary } from "@/lib/hooks/usePlanData";
 import { usePlanner } from "@/lib/hooks/usePlanner";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { entriesActualGroups, planMonth, planVsActual } from "@/lib/plan/planVersions";
+import { preparePlanYear } from "@/lib/plan/planYear";
 import { savingsStatus } from "@/lib/plan/savingsStatus";
 import { PILLAR_COLOR } from "@/lib/planner/colors";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
@@ -50,6 +55,14 @@ export default function FluxClient() {
     const prev = (s.balancesCapped as any[]).find((b) => b.year * 12 + b.month === year * 12 + month - 1)?.endBalance ?? null;
     return monthSavings(t, legacySavings(s.entriesAll as any[], year, month), prev, end, { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, year, month);
   }, [s, year, month]);
+  // Plan vs réel du mois : plan = répartition mensuelle de la version active ; réel = mêmes règles que le réel du plan
+  const planRows = useMemo(() => {
+    const v = c.plan.version; if (!v || !c.data || s.loading) return null;
+    const pm = planMonth(v, year, month);
+    const days = (c.data.days as any[]).map((d) => ({ year, month, group: d.group, category: d.category, amount: d.amount, fixedCostId: d.fixedCostId ?? null, projectId: d.projectId ?? null }));
+    return { rows: planVsActual(pm, entriesActualGroups((s.entriesAll as any[]).filter((e) => e.year === year && e.month === month), days, year, [month])), incomplete: pm.missing.length > 0, label: v.label };
+  }, [c.plan.version, c.data, s.loading, s.entriesAll, year, month]);
+  const prepare = usePreparePrompt(c.plan.versions);
   const avgIncome = useMemo(() => {
     const xs = [1, 2, 3].map((k) => (s.monthTotals as any[]).find((t) => t.year * 12 + t.month === year * 12 + month - k)?.revenus).filter((v): v is number => v != null && v > 0);
     return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
@@ -59,10 +72,13 @@ export default function FluxClient() {
     <div className="space-y-8">
       <PageHeader title="Ce mois" menu={[{ label: "Saisir", href: "/input" }, { label: "Analyse des dépenses", href: "/plan/analyse" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
         { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
+      {c.plan.error && <p className="text-caption text-warning -mt-6">Plan indisponible : objectifs du mois selon vos réglages, pas selon le plan.</p>}
+      {prepare != null && <p className="text-caption text-muted -mt-6"><Link href="/plan/annuel" className="text-accent-strong hover:underline">Préparer le plan {prepare}</Link></p>}
       <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod}
-        intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} planned={ctx.plannedSavings} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
+        intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
 
       <SavingsSection savings={savings} target={c.cal?.totals.savingsGoal ?? null} />
+      {planRows && <PlanVsActual rows={planRows.rows} title="Plan vs réel" version={planRows.label} incomplete={planRows.incomplete} />}
 
       {pillars.length > 0 && (
         <section aria-label="Piliers du mois" className="space-y-3">
@@ -116,11 +132,11 @@ export default function FluxClient() {
 }
 
 // Début de mois : revenus attendus − charges fixes − objectif d'épargne = disponible pour dépenser ; un geste pour confirmer
-function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: CalendarMonth; avgIncome: number | null; planned: number | null; flow: any; onConfirm: (p: Record<string, unknown>) => Promise<string | null> }) {
+function StartCard({ cal, avgIncome, flow, onConfirm }: { cal: CalendarMonth; avgIncome: number | null; flow: any; onConfirm: (p: Record<string, unknown>) => Promise<string | null> }) {
   const toast = useToast();
   const [income, setIncome] = useState<number | null>(flow?.expectedIncome ?? (cal.totals.incomeReceived > 0 ? Math.max(cal.totals.incomeReceived, avgIncome ?? 0) : avgIncome));
-  // Épargne visée : vos objectifs (ou la valeur déjà confirmée) — un objectif, pas une case à remplir chaque mois
-  const goal: number | null = flow?.savingsGoal ?? planned;
+  // Épargne visée : valeur déjà confirmée, sinon celle du plan actif, sinon vos objectifs (computeCalendarMonth) — pas une case à remplir
+  const goal: number | null = cal.totals.savingsGoal;
   const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) - cal.totals.plannedScheduled : null;
   return (
     // Invitation en ligne, dans le relevé : disparaît une fois le mois confirmé
@@ -128,7 +144,7 @@ function StartCard({ cal, avgIncome, planned, flow, onConfirm }: { cal: Calendar
       <p className="text-small text-ink">Confirmez ce mois pour fixer le reste à dépenser.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-44"><CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} /></div>
-        <div className="pb-1"><p className="text-caption text-muted">Épargne visée</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/objectifs" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
+        <div className="pb-1"><p className="text-caption text-muted">{cal.totals.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"}</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/objectifs" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
         <div className="pb-1"><p className="text-caption text-muted">Disponible</p><p className="tabular-nums font-medium">{avail == null ? "—" : <Amount value={avail} digits={0} />}</p></div>
         <Button variant="primary" className="mb-1" disabled={income == null} onClick={async () => { const e = await onConfirm({ expectedIncome: income, confirmStart: true }); if (e) toast(e, "error"); }}>Confirmer</Button>
       </div>
@@ -203,4 +219,16 @@ function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthS
       {other.length > 0 && <p className="text-caption text-warning">{other.join(" · ")}</p>}
     </section>
   );
+}
+
+// Invitation discrète « Préparer le plan N+1 » : du mois de préparation (Hypothèses de planification) à décembre
+function usePreparePrompt(versions: VersionSummary[] | null) {
+  const [today] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() + 1 }; });
+  const [planningMonth, setPlanningMonth] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    getJson<{ settings: { planningMonth: number } }>(`/api/fplan/settings?planYear=${today.year + 1}`).then((r) => { if (live) setPlanningMonth(r.settings.planningMonth); }).catch(() => {});
+    return () => { live = false; };
+  }, [today.year]);
+  return preparePlanYear(versions, today, planningMonth);
 }

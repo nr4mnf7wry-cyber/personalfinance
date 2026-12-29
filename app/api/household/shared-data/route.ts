@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import {
   foldCosts, SHARED_ACCOUNT_SELECT, SHARED_BALANCE_SELECT, SHARED_DEBT_SELECT, SHARED_ENTRY_SELECT, SHARED_ENTRY_WHERE_GROUP,
-  SHARED_GOAL_SELECT, SHARED_PRIVATE_SELECT, SHARED_TX_SELECT, TX_COST_SELECT,
+  SHARED_GOAL_SELECT, SHARED_PLAN_SELECT, SHARED_PLAN_VERSION_WHERE, SHARED_PRIVATE_SELECT, SHARED_TX_SELECT, sharedPlanSalary, TX_COST_SELECT,
 } from "@/lib/server/householdShare";
 
 // GET /api/household/shared-data
@@ -53,6 +53,11 @@ export async function GET() {
     }
     if (visible.has("goals")) {
       data.goals = await prisma.goal.findMany({ where, select: SHARED_GOAL_SELECT });
+    }
+    if (visible.has("plan")) {
+      // Salaire net planifié seulement (version active la plus récente) ; modèle ajouté après la génération du client Prisma
+      const version = await (prisma as any).planVersion.findFirst({ where: { ...where, ...SHARED_PLAN_VERSION_WHERE }, orderBy: [{ baseYear: "desc" }, { createdAt: "desc" }], select: SHARED_PLAN_SELECT });
+      data.plan = sharedPlanSalary(version);
     }
 
     result.push({

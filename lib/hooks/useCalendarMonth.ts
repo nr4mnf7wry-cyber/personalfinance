@@ -47,7 +47,7 @@ export const addToLine = (lines: MonthData["lines"], e: { group: string; categor
 
 export type NewEntry = Omit<DayEntry, "id"> & { projectLineId?: string | null };
 
-export function useCalendarMonth(year: number, month: number, opts: { plannedSavings: number | null }) {
+export function useCalendarMonth(year: number, month: number, opts: { plannedSavings: number | null; planSavings?: number | null }) {
   const [data, setData] = useState<MonthData | null>(cache.get(key(year, month))?.data ?? null);
   const [error, setError] = useState<string | null>(null);
   const ym = useRef({ year, month }); ym.current = { year, month };
@@ -63,8 +63,8 @@ export function useCalendarMonth(year: number, month: number, opts: { plannedSav
     return () => { live = false; };
   }, [year, month]);
 
-  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings, plannedItems: data.planned ?? [] }) : null),
-    [data, year, month, opts.plannedSavings]);
+  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings, planSavings: opts.planSavings ?? null, plannedItems: data.planned ?? [] }) : null),
+    [data, year, month, opts.plannedSavings, opts.planSavings]);
 
   /** Ajout optimiste : visible tout de suite, enregistré ensuite. Renvoie l'erreur éventuelle. */
   const add = useCallback(async (e: NewEntry): Promise<string | null> => {

@@ -391,3 +391,33 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 .statement-figure.text-positive { color: rgb(var(--c-positive)); }
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="dark"] .seg-indicator { background: rgb(var(--c-gray-200)); box-shadow: none; }
+/* ---------- Plan annuel : grille pluriannuelle ----------
+   Filets fins, chiffres tabulaires à droite, première colonne et en-tête collants ; colonnes du plan à peine teintées ;
+   or réservé au point « modifié » et au focus. */
+.plan-grid th, .plan-grid td { padding: 0; border-bottom: 1px solid rgb(var(--c-line)); background: rgb(var(--c-canvas)); white-space: nowrap; }
+.plan-grid-head { position: sticky; top: 0; z-index: 2; font-size: 0.75rem; font-weight: 500; color: rgb(var(--c-muted)); padding: 8px 10px !important; background: rgb(var(--c-canvas)); }
+.plan-grid-first { position: sticky; left: 0; z-index: 1; min-width: 15rem; max-width: 18rem; padding: 0 12px 0 0 !important; }
+thead .plan-grid-first { z-index: 3; }
+.plan-grid .is-plan { background: rgb(var(--c-ink) / 0.025); }
+.plan-grid thead .is-plan { color: rgb(var(--c-ink)); }
+.plan-grid .is-delta { color: rgb(var(--c-muted)); }
+.plan-cell { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-height: 34px; padding: 4px 10px; outline: none; border-radius: 4px; }
+.plan-cell:hover { background: rgb(var(--c-gray-50)); }
+.plan-cell:focus-visible { box-shadow: inset 0 0 0 2px rgb(var(--c-accent)); }
+.plan-edit { width: 100%; min-width: 7rem; height: 34px; padding: 4px 10px; text-align: right; font-variant-numeric: tabular-nums; background: rgb(var(--c-surface)); border: 0; outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; border-radius: 4px; }
+.plan-grid-group th, .plan-grid-group td { border-bottom-color: rgb(var(--c-gray-300)); }
+.plan-grid-group .plan-grid-first { padding-top: 14px !important; }
+.plan-grid .is-capacity th, .plan-grid .is-capacity td { border-top: 1px solid rgb(var(--c-ink)); border-bottom: 0; }
+.plan-grid .is-memo td, .plan-grid .is-memo th { color: rgb(var(--c-muted)); }
+.plan-grid .is-selected th, .plan-grid .is-selected td { background: rgb(var(--c-accent) / 0.06); }
+.plan-caret { display: inline-flex; width: 12px; justify-content: center; color: rgb(var(--c-muted)); transition: transform 120ms ease; }
+.plan-caret.is-open { transform: rotate(90deg); }
+.plan-check { width: 14px; height: 14px; accent-color: rgb(var(--c-ink)); }
+.plan-refchanged { display: inline-block; width: 6px; height: 6px; border-radius: 9999px; box-shadow: inset 0 0 0 1.5px rgb(var(--c-warning)); }
+.plan-missing { color: rgb(var(--c-warning)); font-weight: 500; }
+.plan-steps { display: flex; gap: 4px; }
+.plan-steps > li { flex: 1; height: 2px; background: rgb(var(--c-line)); }
+.plan-steps > li.is-done { background: rgb(var(--c-ink)); }
+.plan-steps > li.is-current { background: rgb(var(--c-accent)); }
+.plan-timeline { position: relative; display: grid; border-bottom: 1px solid rgb(var(--c-line)); }
+@media (prefers-reduced-motion: reduce) { .plan-caret { transition: none; } }
