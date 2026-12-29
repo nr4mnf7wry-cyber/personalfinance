@@ -31,3 +31,39 @@ export function foldCosts<T extends Costs>(t: T): Omit<T, "fees" | "tob" | "othe
   const { fees, tob, otherTaxes, ...rest } = t;
   return { ...rest, fees: (fees ?? 0) + (tob ?? 0) + (otherTaxes ?? 0) };
 }
+
+// ---------- Module « plan » : salaire net planifié, et RIEN d'autre ----------
+// Seule la version de plan ACTIVE (type « plan ») la plus récente est lue. Seule la ligne de salaire du membre lui-même
+// (revenus, source « salary », ligne principale sans parent, personne « 0 » ou non précisée) sort : chiffre retenu par an
+// (chiffre de l'utilisateur, sinon référence) et objectifs mensuels s'ils ont été enregistrés. Jamais : brut, retenues,
+// précompte, notes, autres lignes, hypothèses, contrôles, instantané des réglages, identifiants.
+export const SHARED_PLAN_VERSION_WHERE = { type: "plan", status: "active" } as const;
+export const SHARED_PLAN_SELECT = {
+  baseYear: true,
+  lines: {
+    where: { group: "revenus", sourceKind: "salary", parentKey: null },
+    select: { person: true, cells: { select: { year: true, refValue: true, userValue: true, overridden: true, months: true } } },
+  },
+} as const;
+
+type SharedPlanRow = { baseYear: number; lines: { person: string | null; cells: { year: number; refValue: number | null; userValue: number | null; overridden: boolean; months: unknown }[] }[] } | null;
+export type SharedPlanSalary = { baseYear: number; salary: { year: number; annual: number | null; months: (number | null)[] | null }[] } | null;
+
+const monthsOf = (m: unknown): (number | null)[] | null =>
+  Array.isArray(m) && m.length === 12 && m.every((x) => x === null || (typeof x === "number" && Number.isFinite(x))) ? (m as (number | null)[]) : null;
+const sumOrNull = (xs: (number | null)[]) => (xs.some((x) => x == null) ? null : xs.reduce((s: number, x) => s + (x as number), 0));
+
+/** Salaire net planifié par année (somme des lignes de salaire du membre ; null si une valeur manque, jamais 0). */
+export function sharedPlanSalary(v: SharedPlanRow): SharedPlanSalary {
+  if (!v) return null;
+  const own = v.lines.filter((l) => l.person == null || l.person === "0");
+  const years = Array.from(new Set(own.flatMap((l) => l.cells.map((c) => c.year)))).sort((a, b) => a - b);
+  const salary = years.map((year) => {
+    const cells = own.map((l) => l.cells.find((c) => c.year === year) ?? null);
+    const annual = sumOrNull(cells.map((c) => (c ? (c.overridden ? c.userValue : c.userValue ?? c.refValue) : null)));
+    const ms = cells.map((c) => (c ? monthsOf(c.months) : null));
+    const months = ms.some((m) => m == null) ? null : Array.from({ length: 12 }, (_, i) => sumOrNull(ms.map((m) => (m as (number | null)[])[i])));
+    return { year, annual, months };
+  });
+  return { baseYear: v.baseYear, salary };
+}

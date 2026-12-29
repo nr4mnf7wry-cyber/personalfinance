@@ -18,6 +18,7 @@ const MODULE_LABELS: Record<string, string> = {
   debts: "Dettes",
   accounts: "Comptes bancaires",
   goals: "Objectifs patrimoniaux",
+  plan: "Plan : salaire net planifié uniquement",
 };
 
 export default function HouseholdSettings() {
