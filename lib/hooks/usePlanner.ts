@@ -5,9 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { errorOf, sendJson } from "@/lib/api";
 import type { DayEntry } from "@/lib/calendar/month";
+import { useActivePlan } from "@/lib/hooks/useActivePlan";
 import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { addToLine, fetchMonth, put, useCalendarMonth, type MonthData } from "@/lib/hooks/useCalendarMonth";
 import { monthKey } from "@/lib/month";
+import { planMonth } from "@/lib/plan/planVersions";
 import { buildPlanner, type Item, type PlannedRow } from "@/lib/planner/model";
 
 export type Scope = "month" | "future";
@@ -20,7 +22,10 @@ const undoStack: Undo[] = [];
 
 export function usePlanner(year: number, month: number, notify: (text: string, tone?: "success" | "error" | "info", action?: { label: string; onClick: () => void }) => void) {
   const ctx = useCalendarContext();
-  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings });
+  // Plan actif de l'année : épargne visée du mois = capacité d'épargne du mois selon sa répartition enregistrée
+  const plan = useActivePlan(year);
+  const planSavings = useMemo(() => (plan.version ? planMonth(plan.version, year, month).capacity : null), [plan.version, year, month]);
+  const c = useCalendarMonth(year, month, { plannedSavings: ctx.plannedSavings, planSavings });
   const today = iso(new Date());
   const model = useMemo(() => (c.cal && c.data ? buildPlanner({ year, month, cal: c.cal, days: c.data.days as DayEntry[], lines: c.data.lines, planned: c.data.planned ?? [],
     contributions: c.data.contributions ?? [], goals: ctx.goals, categories: ctx.cats as any, today }) : null), [c.cal, c.data, ctx.goals, ctx.cats, year, month, today]);
@@ -220,6 +225,6 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [undo]);
 
-  return { ...c, ctx, model, today, schedule, unschedule, pay, unpay, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
+  return { ...c, ctx, plan, model, today, schedule, unschedule, pay, unpay, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
 }
 export type Planner = ReturnType<typeof usePlanner>;

@@ -6,6 +6,7 @@ import { allocate, driftFromTarget } from "@/lib/finance/allocation";
 import { evaluateInsights, applyStates, InsightStateRow, Insight } from "@/lib/finance/insightsEngine";
 import { pensionContributionsByYear } from "@/lib/finance/valuation";
 import { softLimitStatus } from "@/lib/flux/flow";
+import type { GoalView } from "@/lib/goals/verdict";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
 import type { Preferences } from "@/lib/hooks/usePreferences";
 import { pensionSavingsStatus, deadline } from "@/lib/tax/params";
@@ -14,7 +15,8 @@ const CLASS_LABEL: Record<string, string> = { equity: "Actions", bond: "Obligati
 
 // Alertes : le moteur de signaux tourne en arrière-plan ; seules 1 à 2 alertes importantes sont montrées,
 // là où elles s'appliquent (plus de page Signaux ni de revue mensuelle).
-export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: GoalsData, max = 2) {
+// Objectifs : statut et versements du PLAN (views, usePlanGoals) ; sans plan calculé, aucune alerte d'objectif en retard.
+export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: GoalsData, max = 2, views?: Map<string, GoalView>) {
   const [states, setStates] = useState<InsightStateRow[]>([]);
   const plans = gd?.plans;
   const now = useMemo(() => new Date(), []);
@@ -35,8 +37,11 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
     const list = evaluateInsights({
       now,
       budgetRows: softLimitStatus(s.entries, s.categories, y, m).map((r) => ({ name: r.name, budget: r.limit, actual: r.spent })),
-      goals: (gd?.plans ?? []).filter((p) => !p.goal.archived && p.goal.status !== "closed").map((p) => ({ id: p.goal.id, name: p.goal.name, type: p.goal.type, feasibility: p.plan.feasibility,
-        current: p.input.current, required: p.plan.required, planned: p.goal.monthlyPlanned })),
+      goals: (gd?.plans ?? []).filter((p) => !p.goal.archived && p.goal.status !== "closed").map((p) => {
+        const v = views?.get(p.goal.id); const inc = v?.options.find((o) => o.kind === "increase");
+        return { id: p.goal.id, name: p.goal.name, type: p.goal.type, feasibility: v?.status ?? "unknown", current: p.input.current,
+          required: v?.perMonth != null && inc && inc.kind === "increase" ? Math.round((v.perMonth + inc.perMonth) * 100) / 100 : v?.perMonth ?? null, planned: v?.perMonth ?? null };
+      }),
       avgFixed: gd?.sources.avgFixed ?? null,
       closedMonths: closed,
       holdings: s.portfolio.items.map((i: any) => ({ name: s.instruments.find((x: any) => x.id === i.key)?.name ?? i.key, status: i.status, priceDate: i.price?.date ?? null })),
@@ -51,7 +56,7 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
       } : undefined,
     }, prefs.insightRules as any);
     return list;
-  }, [s, prefs, prefsReady, now, plans, gd?.sources.avgFixed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s, prefs, prefsReady, now, plans, views, gd?.sources.avgFixed]); // eslint-disable-line react-hooks/exhaustive-deps
   const insights = useMemo(() => applyStates(all, states, now), [all, states, now]);
   const toast = useToast();
   const act = useCallback(async (i: Insight, action: "dismiss" | "snooze") => {

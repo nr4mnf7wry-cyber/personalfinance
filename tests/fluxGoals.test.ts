@@ -2,7 +2,10 @@
 import { describe, test, expect } from "vitest";
 import type { Entry } from "@/lib/finance/aggregate";
 import { computeMonthFlow, softLimitStatus, suggestedProjects, plannedAllocations } from "@/lib/flux/flow";
-import { planGoal, allocate, requiredMonthly, monthsToReach, valueAfter, projectTracking, calculatedTarget, accelerate } from "@/lib/goals/plan";
+// planGoal / monthsToReach : ancien calcul à intérêts composés, archivé (lib/goals/legacy) pour la seule comparaison
+// « Nouvelles dates prévues » — ses tests restent : ils garantissent la date « Avant » de cette comparaison.
+import { monthsToReach, planGoal } from "@/lib/goals/legacy/compound";
+import { requiredMonthly, valueAfter, projectTracking, calculatedTarget } from "@/lib/goals/plan";
 
 const e = (year: number, month: number, group: Entry["group"], category: string, amount: number): Entry => ({ year, month, group, category, amount });
 // 6 mois réguliers : salaire 3 000, loyer 900, assurance 100, courses 400, épargne 300
@@ -58,7 +61,7 @@ describe("moteur d'objectifs", () => {
     expect(ok.monthsLeft).toBe(12); expect(ok.required).toBe(750); expect(ok.feasibility).toBe("on_track"); expect(ok.pct).toBe(0.4);
     const risk = planGoal({ ...base, monthlyPlanned: 600 }, 1300, today);
     expect(risk.feasibility).toBe("at_risk");
-    expect(risk.options.map((o) => [o.kind, o.value])).toEqual([["increase", 150], ["delay", 3], ["reduce", 1800]]);
+    expect(risk.options.map((o: { kind: string; value: number }) => [o.kind, o.value])).toEqual([["increase", 150], ["delay", 3], ["reduce", 1800]]);
     expect(risk.options[0].label.replace(/\s/g, " ")).toBe("+150 €/mois"); // 9 000/600 = 15 mois ; 6 000 + 7 200 = 13 200
     expect(planGoal({ ...base, monthlyPlanned: 600 }, 700, today).feasibility).toBe("not_feasible");
   });
@@ -73,16 +76,11 @@ describe("moteur d'objectifs", () => {
     expect(p.milestones[1].reached?.getMonth()).toBe(9); // 600 ≥ 500 en octobre
     expect(p.milestones[3].projected?.getMonth()).toBe(3); // 400 restants à 100 €/mois → avril 2027
   });
-  test("cascade par priorité et dépassement en montants fixes", () => {
-    const g = [{ id: "a", priority: 2, required: 500, monthlyPlanned: 500 }, { id: "b", priority: 1, required: 900, monthlyPlanned: 900 }];
-    const w = allocate(g, 1300, "priority");
-    expect(w.lines).toEqual([{ id: "b", amount: 900, shortfall: 0 }, { id: "a", amount: 400, shortfall: 100 }]);
-    expect(allocate(g, 1300, "fixed").exceeds).toBe(true);
-  });
-  test("cible calculée et accélération", () => {
+  // Retiré : « cascade par priorité » (lib/goals/plan.allocate) et « accélération » (accelerate) — interface supprimée ;
+  // la répartition entre objectifs vient de l'allocation du plan (lib/fplan/allocate, tests/fplan/allocation.test.ts).
+  test("cible calculée", () => {
     expect(calculatedTarget("reserve", { reserveMonths: 3, avgFixed: 1000 })).toBe(3000);
     expect(calculatedTarget("reserve", { reserveMonths: 3, avgFixed: null })).toBeNull();
-    expect(accelerate({ id: "m", name: "M", type: "project", priority: 1, target: 1200, current: 0, targetDate: null, monthlyPlanned: 100, expectedReturnPct: null }, 200, today)?.getMonth()).toBe(5);
   });
   test("suivi d'un projet : mis de côté, dépensé par ligne, non affecté", () => {
     const t = projectTracking({ target: 15000, contributions: [{ amount: 6000 }], lines: [{ id: "l1", name: "Salle", budget: 5000 }, { id: "l2", name: "Traiteur", budget: 6000 }],

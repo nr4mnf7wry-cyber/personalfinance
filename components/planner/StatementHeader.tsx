@@ -56,7 +56,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
     <section aria-label="Relevé du mois" className="statement">
       <div className="statement-hero">
         <div className="min-w-0">
-          <p className="statement-label">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − épargne visée − dépenses variables − dépenses planifiées non payées. L'épargne réelle se mesure en fin de mois avec vos soldes." /></p>
+          <p className="statement-label">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − épargne visée (celle du plan actif s'il existe) − dépenses variables − dépenses planifiées non payées. L'épargne réelle se mesure en fin de mois avec vos soldes." /></p>
           {reste.shown == null
             ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à indiquer</p>
             : <p className={`statement-figure ${negative ? "text-negative" : ""}`} aria-live="polite"><Amount value={reste.shown} digits={0} subtle /></p>}
@@ -70,7 +70,8 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
       <div className="statement-equation" role="group" aria-label="Calcul du reste à dépenser">
         <Term id="revenus" label={t.incomeSource === "reçu" ? "Revenus reçus" : "Revenus"} value={t.income} focus={focus} onFocus={onFocus} sub={t.incomeSource ?? undefined} />
         <Term id="fixes" sign="−" label="Charges fixes" value={t.fixed} focus={focus} onFocus={onFocus} />
-        <Term id="epargne" sign="−" label="Épargne visée" value={t.savingsGoal} focus={focus} onFocus={onFocus} still sub={t.savingsGoalSource === "estimé" ? "d'après vos objectifs" : undefined} />
+        <Term id="epargne" sign="−" label={t.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"} value={t.savingsGoal} focus={focus} onFocus={onFocus} still
+          sub={t.savingsGoalSource === "estimé" ? "d'après vos objectifs" : t.savingsGoalSource === "plan" ? "capacité d'épargne du mois selon le plan actif" : undefined} />
         <Term id="variables" sign="−" label="Variables" value={t.variables} focus={focus} onFocus={onFocus} />
         {t.plannedScheduled > 0 && <Term id="planifiees" sign="−" label="Planifiées" value={t.plannedScheduled} focus={focus} onFocus={onFocus} />}
       </div>

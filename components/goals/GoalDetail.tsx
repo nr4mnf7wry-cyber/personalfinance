@@ -1,9 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Line, LineChart, Area, ComposedChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
-import { FeasBadge, FUNDING_LABEL, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import { FeasBadge, FUNDING_LABEL, GoalOptions, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth, fmtYear } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -19,18 +20,18 @@ import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
 import { axisEuro, num } from "@/lib/format";
 import { projectSpending } from "@/lib/goals/current";
-import { accelerate, projectTracking, valueAfter } from "@/lib/goals/plan";
+import { projectTracking } from "@/lib/goals/plan";
 import type { GoalSource } from "@/lib/goals/sources";
-import { goalVerdict } from "@/lib/goals/verdict";
-import { useGoalProbability } from "@/lib/hooks/useGoalProbability";
+import { goalMilestones, goalVerdict, type GoalView } from "@/lib/goals/verdict";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
+import type { PlanGoals } from "@/lib/hooks/usePlanGoals";
 import { GOLD, SLATE, VIZ } from "@/lib/theme";
 
 const field = `${fieldBase} w-full px-3 py-2 mt-1`;
 const now = new Date();
 
 // Détail d'un objectif — affiché dans un tiroir depuis Plan › Objectifs (jamais une page à part).
-export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: string; d: GoalsData; onClose: () => void; onAssumptions: () => void }) {
+export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptions }: { id: string; d: GoalsData; plan: PlanGoals; view: GoalView | null; onClose: () => void; onAssumptions: () => void }) {
   const toast = useToast(); const confirmDialog = useConfirm();
   const p = d.plans.find((x) => x.goal.id === id);
   const [editing, setEditing] = useState(false);
@@ -38,7 +39,7 @@ export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: stri
   if (d.loading) return <PageSkeleton rows={5} />;
   if (d.error) return <ErrorState message={d.error} onRetry={d.reload} />;
   if (!p) return <EmptyState title="Objectif introuvable" action={<button type="button" className="underline" onClick={onClose}>Retour aux objectifs</button>} />;
-  const g = p.goal; const plan = p.plan;
+  const g = p.goal; const v = view;
 
   async function patch(body: Record<string, unknown>, ok = "Enregistré") {
     const r = await sendJson(`/api/goals/${g.id}`, "PATCH", body).catch(() => null);
@@ -71,21 +72,20 @@ export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: stri
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="statement-label">Progression</p>
-            <p className="statement-figure">{plan.pct == null ? "—" : `${num(plan.pct * 100, 1)} %`}</p>
+            <p className="statement-figure">{p.pct == null ? "—" : `${num(p.pct * 100, 1)} %`}</p>
           </div>
-          <FeasBadge f={plan.feasibility} />
+          {v && (pg.loading && !v.inPlan ? <span className="text-caption text-muted">Calcul du plan…</span> : <FeasBadge f={v.status} />)}
         </div>
-        <Progress pct={plan.pct} label="Progression" />
+        <Progress pct={p.pct} label="Progression" />
         <p className="text-small text-muted">{p.input.current == null ? "—" : <Amount value={p.input.current} digits={0} />} sur {p.input.target == null ? "—" : <Amount value={p.input.target} digits={0} />}</p>
-        <VerdictLine v={goalVerdict(plan, p.input, g.monthlyPlanned)} />
+        {v && <VerdictLine v={goalVerdict(v, p.input)} />}
       </section>
 
       <SourcesSection p={p} d={d} onEdit={() => setEditing(true)} />
-      <p className="text-caption text-muted"><button type="button" className="underline" onClick={onAssumptions}>Hypothèses</button> · capacité {d.capacity.value == null ? "inconnue" : <Amount value={d.capacity.value} digits={0} />}/mois{p.returnSource ? ` · rendement ${p.input.expectedReturnPct ?? "?"} %` : ""}</p>
-      <Milestones plan={plan} />
-      <Timeline p={p} />
-      {g.type === "wealth" && <Probability p={p} d={d} />}
-      {g.monthlyPlanned != null && p.input.target != null && <Accelerate p={p} />}
+      {v && <Funding v={v} planYear={pg.planYear} active={!!pg.active} onAssumptions={onAssumptions} />}
+      {v && <Milestones v={v} p={p} />}
+      {v && <Timeline p={p} v={v} />}
+      {g.type === "wealth" && v && <Probability v={v} />}
       {editing && <EditForm p={p} d={d} onSave={async (b) => { if (await patch(b)) setEditing(false); }} sources={d.sources} cats={d.snapshot.categories as any[]} />}
 
       {track && (
@@ -107,22 +107,39 @@ export default function GoalDetail({ id, d, onClose, onAssumptions }: { id: stri
   );
 }
 
-function Milestones({ plan }: { plan: any }) {
+function Milestones({ v, p }: { v: GoalView; p: any }) {
+  const ms = goalMilestones(v, p.input, p.goal.contributions);
   return (
     <section aria-label="Jalons"><h2 className="text-h3 mb-2">Jalons</h2>
       <ol className="grid grid-cols-4 gap-2 text-center text-small">
-        {plan.milestones.map((m: any) => (
+        {ms.map((m) => (
           <li key={m.pct} className={`rounded-lg border p-2 ${m.reached ? "border-accent bg-cream/50 milestone-reached" : "border-line"}`}>
             <span className="block font-semibold">{m.pct * 100} %</span>
-            <span className="text-caption text-muted">{m.reached ? `✓ ${fmtMonth(m.reached)}` : m.projected ? `vers ${fmtMonth(m.projected)}` : "—"}</span>
+            <span className="text-caption text-muted">{m.reached ? `✓ ${fmtMonth(m.reached)}` : m.year != null ? `vers ${m.year}` : "—"}</span>
           </li>))}
       </ol>
     </section>
   );
 }
 
-// Courbe : réel (cumul des versements) · prévu (au rythme prévu) · cible
-function Timeline({ p }: { p: any }) {
+// Financé par le plan : montant alloué à l'objectif chaque année (allocation du plan), lien vers le plan annuel
+function Funding({ v, planYear, active, onAssumptions }: { v: GoalView; planYear: number; active: boolean; onAssumptions: () => void }) {
+  const years = Object.keys(v.fundedByYear).map(Number).sort((a, b) => a - b);
+  return (
+    <section aria-label="Financé par le plan" className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">Financé par le plan</h2>
+        <span className="text-caption text-muted"><Link href="/plan/annuel" className="underline">Plan {planYear}{active ? "" : " · référence"}</Link> · <button type="button" className="underline" onClick={onAssumptions}>Hypothèses</button></span></div>
+      {years.length === 0 ? <p className="text-small text-muted">{v.inPlan ? "Aucun montant alloué par le plan." : "Objectif hors du plan (cible ou date à compléter)."}</p> : (
+        <dl className="grid grid-cols-3 sm:grid-cols-5 gap-3 text-sm">
+          {years.map((y) => <div key={y}><dt className="text-caption text-muted">{y}</dt><dd className="tabular-nums"><Amount value={v.fundedByYear[y]} digits={0} /></dd></div>)}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+// Courbe : réel (cumul des versements) · prévu par le plan (valeur en fin d'année) · cible
+function Timeline({ p, v }: { p: any; v: GoalView }) {
   const data = useMemo(() => {
     const g = p.goal; const t = p.input.target; const cur = p.input.current;
     const c = [...g.contributions].sort((a: any, b: any) => a.year * 12 + a.month - (b.year * 12 + b.month));
@@ -132,16 +149,15 @@ function Timeline({ p }: { p: any }) {
       const last = c[c.length - 1]; if (last.year * 12 + last.month < now.getFullYear() * 12 + now.getMonth() + 1 && cur != null) pts.push({ label: "Auj.", Réel: Math.round(cur) });
     }
     else if (cur != null) pts.push({ label: "Auj.", Réel: Math.round(cur) });
-    if (cur == null || t == null) return { pts, t };
-    const n = Math.min(120, Math.max(6, p.plan.monthsLeft ?? 24)); const i = g.type === "wealth" && p.input.expectedReturnPct ? Math.pow(1 + p.input.expectedReturnPct / 100, 1 / 12) - 1 : 0;
+    if (cur == null) return { pts, t };
     if (pts.length) pts[pts.length - 1].Prévu = Math.round(cur);
-    for (let k = 1; k <= n; k += Math.max(1, Math.round(n / 24))) { const dt = new Date(now.getFullYear(), now.getMonth() + k, 1); pts.push({ label: `${MONTH_SHORT[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`, Prévu: Math.round(valueAfter(cur, g.monthlyPlanned ?? 0, k, i)) }); }
+    for (const [y, val] of Object.entries(v.valueByYear).sort(([a], [b]) => +a - +b)) if (val != null) pts.push({ label: `fin ${y}`, Prévu: Math.round(val) });
     return { pts, t };
-  }, [p]);
+  }, [p, v.valueByYear]);
   if (data.pts.length < 2) return null;
   return (
     <section aria-label="Évolution"><h2 className="text-h3 mb-2">Évolution</h2>
-      <p className="sr-only">Montant actuel, projection au rythme prévu et cible.</p>
+      <p className="sr-only">Montant actuel, valeur prévue par le plan en fin d&apos;année et cible.</p>
       <LazyChart height={220}>
         <LineChart data={data.pts} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <XAxis dataKey="label" tick={{ fontSize: 10, fill: SLATE }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
@@ -149,35 +165,20 @@ function Timeline({ p }: { p: any }) {
           <Tooltip content={<MoneyTooltip />} />
           {data.t != null && <ReferenceLine y={data.t} stroke={GOLD} strokeDasharray="4 3" label={{ value: "Cible", fontSize: 10, fill: SLATE, position: "insideTopRight" }} />}
           <Line isAnimationActive={false} dataKey="Réel" stroke={VIZ[0]} strokeWidth={2} dot={false} connectNulls />
-          <Line isAnimationActive={false} dataKey="Prévu" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls />
+          <Line isAnimationActive={false} dataKey="Prévu" name="Prévu (plan)" stroke={VIZ[1]} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls />
         </LineChart>
       </LazyChart>
     </section>
   );
 }
 
-// Probabilité Monte Carlo (Web Worker), calculée à l'ouverture : hypothèses du Plan, allocation actuelle de vos placements
-function Probability({ p, d }: { p: any; d: GoalsData }) {
-  const pr = useGoalProbability(p, d);
-  const fan = pr.out ? pr.out.years.map((y, k) => ({ label: `+${y} an${y > 1 ? "s" : ""}`, bas: Math.round(pr.out!.nominal.p10[k]), median: Math.round(pr.out!.nominal.p50[k]), haut: Math.round(pr.out!.nominal.p90[k]) })) : [];
+// Probabilité Monte Carlo du plan (objectif d'investissement : versements du plan, Hypothèses partagées, allocation actuelle)
+function Probability({ v }: { v: GoalView }) {
   return (
     <section aria-label="Probabilité d'atteinte" className="space-y-2">
-      <h2 className="text-h3">Probabilité d'atteinte <StatusBadge status="simulation" /></h2>
-      {pr.reason ? <p className="text-caption text-muted">{pr.reason}</p> : pr.probability == null ? <p className="text-caption text-muted">Calcul…</p> :
-        <p className="text-sm"><strong>{Math.round(pr.probability * 100)} %</strong> des {pr.runs.toLocaleString("fr-BE")} scénarios atteignent la cible à la date prévue (euros courants, hypothèses du Plan, allocation actuelle).</p>}
-      {fan.length > 1 && (
-        <LazyChart height={200}>
-          <ComposedChart data={fan} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <XAxis dataKey="label" tick={{ fontSize: 10, fill: SLATE }} tickLine={false} axisLine={false} />
-            <YAxis className={MONEY_AXIS} tick={{ fontSize: 10, fill: SLATE }} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} />
-            <Tooltip content={<MoneyTooltip />} />
-            <Area isAnimationActive={false} dataKey="haut" name="Scénario favorable (90e centile)" stroke="none" fill={VIZ[0]} fillOpacity={0.12} />
-            <Area isAnimationActive={false} dataKey="bas" name="Scénario défavorable (10e centile)" stroke="none" fill="#fff" fillOpacity={1} />
-            <Line isAnimationActive={false} dataKey="median" name="Médiane" stroke={VIZ[0]} dot={false} strokeWidth={2} />
-            <ReferenceLine y={p.input.target} stroke={GOLD} strokeDasharray="4 3" />
-          </ComposedChart>
-        </LazyChart>
-      )}
+      <h2 className="text-h3">Probabilité d&apos;atteinte <StatusBadge status="simulation" /></h2>
+      {v.probability == null ? <p className="text-caption text-muted">{v.inPlan ? "Non calculée (allocation des placements, cible ou montant actuel inconnus)" : "Objectif hors du plan"}</p> :
+        <p className="text-sm"><strong>{Math.round(v.probability * 100)} %</strong> des scénarios atteignent la cible à l&apos;échéance (versements du plan, hypothèses partagées).</p>}
     </section>
   );
 }
@@ -213,22 +214,11 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
   );
 }
 
-function Accelerate({ p }: { p: any }) {
-  const base = p.goal.monthlyPlanned ?? 0; const [extra, setExtra] = useState(50);
-  const d = accelerate(p.input, base + extra);
-  return (
-    <section aria-label="Accélérer" className="text-sm space-y-2"><h2 className="text-h3">Et si j'accélère ?</h2>
-      <label className="flex flex-wrap items-center gap-3"><span>+</span><input type="range" min={0} max={Math.max(500, Math.ceil(base))} step={10} value={extra} onChange={(e) => setExtra(Number(e.target.value))} aria-label="Montant mensuel supplémentaire" className="w-48 accent-[rgb(var(--c-accent))]" /><span className="tabular-nums">+<Amount value={extra} digits={0} />/mois</span></label>
-      <p className="text-muted">À <Amount value={base + extra} digits={0} />/mois : atteint en {fmtMonth(d)} (au lieu de {fmtMonth(p.plan.completion)}). Ce montant n'est plus disponible pour les autres objectifs.</p>
-    </section>
-  );
-}
-
 function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSave: (b: Record<string, unknown>) => void; sources: any; cats: any[] }) {
   const g = p.goal;
   const [v, setV] = useState({ name: g.name, targetAmount: g.targetMode === "fixed" ? g.targetAmount : null, targetDate: g.targetDate ? String(g.targetDate).slice(0, 7) : "", period: g.period ?? "",
-    monthlyPlanned: g.monthlyPlanned, priority: g.priority, fundingSource: g.fundingSource ?? "", status: g.status,
-    expectedReturnPct: g.expectedReturnPct, reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "",
+    priority: g.priority, fundingSource: g.fundingSource ?? "", status: g.status,
+    reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "",
     contributionDay: g.contributionDay ?? null, sources: (g.sources ?? []) as GoalSource[] });
   const set = (x: Partial<typeof v>) => setV((o) => ({ ...o, ...x }));
   return (
@@ -240,12 +230,10 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
         : <label className="text-small"><span className="text-muted">Dette</span><select className={field} value={v.debtId} onChange={(e) => set({ debtId: e.target.value })}><option value="">—</option>{sources.debts.map((x: any) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
       <label className="text-small"><span className="text-muted">Date cible</span><input type="month" className={field} value={v.targetDate} onChange={(e) => set({ targetDate: e.target.value })} /></label>
       <label className="text-small"><span className="text-muted">Période</span><input className={field} value={v.period} onChange={(e) => set({ period: e.target.value })} /></label>
-      <CurrencyInput label="Versement mensuel prévu" value={v.monthlyPlanned} onChange={(x) => set({ monthlyPlanned: x })} />
       <label className="text-small"><span className="text-muted">Priorité</span><select className={field} value={v.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Financé par</span><select className={field} value={v.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}><option value="">—</option>{Object.entries(FUNDING_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Jour du versement (Plan › Ce mois)</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       <div className="sm:col-span-2"><SourcesEditor value={v.sources} onChange={(x) => set({ sources: x })} d={d} /></div>
-      {g.type === "wealth" && <label className="text-small"><span className="text-muted">Rendement propre (%) — vide = Hypothèses</span><input type="number" step={0.5} className={field} value={v.expectedReturnPct ?? ""} onChange={(e) => set({ expectedReturnPct: e.target.value === "" ? null : Number(e.target.value) })} /></label>}
       {g.type === "project" && <>
         <label className="text-small"><span className="text-muted">Statut</span><select className={field} value={v.status} onChange={(e) => set({ status: e.target.value })}>{["preparation", "funding", "spending"].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>
         <label className="text-small"><span className="text-muted">Catégorie liée</span><select className={field} value={v.linkedCategory} onChange={(e) => set({ linkedCategory: e.target.value })}><option value="">—</option>{cats.filter((c) => c.group !== "revenus").map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select></label>
@@ -320,21 +308,19 @@ function ClosingSummary({ s }: { s: any }) {
   );
 }
 
-// Une phrase de verdict, puis les choix possibles, chacun sur sa ligne (montants masquables)
+// Une phrase de verdict (année prévue par le plan), puis les options du plan, chacune sur sa ligne (montants masquables)
 function VerdictLine({ v }: { v: ReturnType<typeof goalVerdict> }) {
-  const eta = (e: Date | null, m: number | null) => e ? <>Au rythme prévu{m != null && <> de <Amount value={m} digits={0} />/mois</>}, cible atteinte vers {fmtMonth(e)}.</> : m == null ? <>Indiquez un versement mensuel pour estimer la date.</> : null;
+  const eta = (y: number | null, m: number | null, beyond = false) => y != null ? <>Selon le plan{m != null && <> (<Amount value={m} digits={0} />/mois)</>}, cible atteinte en {fmtYear(y, beyond)}.</> : <>Cible non atteinte dans l&apos;horizon du plan.</>;
   if (v.kind === "done") return <p className="text-small text-positive">Objectif atteint.</p>;
   if (v.kind === "no_target") return <p className="text-small text-muted">Cible à définir.</p>;
   if (v.kind === "no_current") return <p className="text-small text-muted">Montant actuel inconnu : reliez une source.</p>;
-  if (v.kind === "on_track" || v.kind === "incomplete") return <p className="text-small">{eta(v.eta, v.monthly)}</p>;
+  if (v.kind === "no_plan") return <p className="text-small text-muted">Hors du plan : indiquez une date cible.</p>;
+  if (v.kind === "on_track") return <p className="text-small">{eta(v.year, v.perMonth, v.beyond)}</p>;
+  if (v.kind === "incomplete") return <p className="text-small text-muted">Plan incomplet pour cet objectif.</p>;
   return (
     <div className="space-y-1.5">
-      <p className="text-small">{v.deadline && <>{v.passed ? "Échéance dépassée" : "En retard sur l'échéance"} ({fmtMonth(v.deadline)}). </>}{eta(v.eta, v.monthly)}</p>
-      {v.choices.length > 0 && (
-        <ul className="text-small text-muted space-y-0.5">
-          {v.choices.map((c) => <li key={c.kind}>→ {c.kind === "increase" ? <>Épargner <Amount value={c.value} digits={0} /> de plus par mois</> : c.kind === "delay" ? <>Repousser l&apos;échéance de {c.value} mois</> : <>Réduire la cible de <Amount value={c.value} digits={0} /></>}</li>)}
-        </ul>
-      )}
+      <p className="text-small">{v.deadlineYear != null && <>{v.passed ? "Échéance dépassée" : "En retard sur l'échéance"} ({v.deadlineYear}). </>}{eta(v.year, v.perMonth, v.beyond)}</p>
+      <GoalOptions options={v.choices} />
     </div>
   );
 }

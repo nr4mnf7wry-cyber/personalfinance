@@ -1,8 +1,9 @@
 "use client";
-// Assistant en 3 étapes (dans un tiroir) : type → montant et date → financement et sources. Le plan s'affiche dès la 2e étape.
+// Assistant en 3 étapes (dans un tiroir) : type → montant et date → sources et priorité. Le financement (versements, année
+// d'atteinte, statut) vient du plan pluriannuel une fois l'objectif créé : aucun versement ni rendement à saisir ici.
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { PlanOptions, FeasBadge, TypeIcon, TYPE_HINT, TYPE_LABEL, fmtMonth } from "@/components/goals/GoalBits";
+import { TypeIcon, TYPE_HINT, TYPE_LABEL } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -12,18 +13,18 @@ import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { resolveGoal, type GoalRow } from "@/lib/goals/current";
-import { planGoal, type GoalType } from "@/lib/goals/plan";
+import type { GoalType } from "@/lib/goals/plan";
 import type { GoalSource } from "@/lib/goals/sources";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
 
 const field = `${fieldBase} w-full px-3 py-2 mt-1`;
 type Draft = { type: GoalType; name: string; targetMode: "fixed" | "calculated"; targetAmount: number | null; reserveMonths: number | null; targetDate: string; period: string;
-  fundingSource: string; monthlyPlanned: number | null; priority: number; expectedReturnPct: number | null; linkedCategory: string; debtId: string; lines: { name: string; budget: number | null }[]; sources: GoalSource[]; contributionDay: number | null };
+  fundingSource: string; priority: number; linkedCategory: string; debtId: string; lines: { name: string; budget: number | null }[]; sources: GoalSource[]; contributionDay: number | null };
 
 export function draftRow(x: Draft): GoalRow {
   return { id: "draft", name: x.name || "Nouvel objectif", type: x.type, targetMode: x.targetMode, targetAmount: x.targetAmount ?? 0, targetDate: x.targetDate ? `${x.targetDate}-01` : null,
     reserveMonths: x.reserveMonths, period: x.period || null, priority: x.priority, fundingSource: x.fundingSource || null, currentMode: "auto", currentAmount: null,
-    monthlyPlanned: x.monthlyPlanned, expectedReturnPct: x.expectedReturnPct, status: "preparation", linkedCategory: x.linkedCategory || null, debtId: x.debtId || null,
+    monthlyPlanned: null, expectedReturnPct: null, status: "preparation", linkedCategory: x.linkedCategory || null, debtId: x.debtId || null,
     archived: false, closingSummary: null, closedAt: null, createdAt: "", lines: [], contributions: [] };
 }
 
@@ -32,7 +33,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
   const [step, setStep] = useState(q.get("type") ? 1 : 0);
   const [busy, setBusy] = useState(false);
   const [x, setX] = useState<Draft>({ type: (q.get("type") as GoalType) ?? "project", name: q.get("nom") ?? "", targetMode: "fixed", targetAmount: null, reserveMonths: 3, targetDate: "",
-    period: "", fundingSource: "reste-libre", monthlyPlanned: null, priority: 3, expectedReturnPct: null, linkedCategory: q.get("categorie") ?? "", debtId: "", lines: [], sources: [], contributionDay: null });
+    period: "", fundingSource: "reste-libre", priority: 3, linkedCategory: q.get("categorie") ?? "", debtId: "", lines: [], sources: [], contributionDay: null });
   const set = (p: Partial<Draft>) => setX((o) => ({ ...o, ...p }));
   const row = useMemo(() => draftRow(x), [x]);
   const r0 = useMemo(() => resolveGoal(row, d.sources), [row, d.sources]);
@@ -43,7 +44,6 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
     const cur = tot == null ? null : r0.input.target != null ? Math.min(tot, r0.input.target) : tot;
     return { ...r0, input: { ...r0.input, current: cur }, currentSource: "Sources choisies (au plus, avant les objectifs plus prioritaires)" };
   }, [r0, x.sources, d.sourceValues, d.assumptions.allocationMode]);
-  const plan = useMemo(() => planGoal(r.input, d.capacity.value), [r.input, d.capacity.value]);
   if (d.loading) return <PageSkeleton rows={3} />;
   const fixedOK = x.targetMode === "calculated" || (x.targetAmount != null && x.targetAmount > 0);
   const cats = (d.snapshot.categories as any[]).filter((c) => c.group !== "revenus");
@@ -52,7 +52,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
     setBusy(true);
     const body = { name: x.name.trim(), type: x.type, targetMode: x.targetMode, targetAmount: x.targetMode === "fixed" ? x.targetAmount : (r.input.target ?? 0),
       reserveMonths: x.type === "reserve" ? x.reserveMonths : null, targetDate: x.targetDate ? `${x.targetDate}-01` : null, period: x.period || null, priority: x.priority,
-      fundingSource: x.fundingSource || null, monthlyPlanned: x.monthlyPlanned, expectedReturnPct: x.type === "wealth" ? x.expectedReturnPct : null,
+      fundingSource: x.fundingSource || null,
       linkedCategory: x.type === "project" ? x.linkedCategory || null : null, debtId: x.type === "debt" ? x.debtId || null : null, status: "funding",
       lines: x.lines.filter((l) => l.name.trim()), sources: x.sources.length ? x.sources : null, contributionDay: x.contributionDay };
     const res = await sendJson("/api/goals", "POST", body).catch(() => null);
@@ -65,7 +65,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
     <div className="space-y-6">
       <p className="text-small text-muted">Étape {step + 1} sur 3</p>
       <ol className="flex gap-2 text-caption" aria-label="Étapes">
-        {["Type", "Montant et date", "Financement"].map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className={`flex-1 border-t-2 pt-1 ${i <= step ? "border-accent text-ink" : "border-line text-muted"}`}>{s}</li>)}
+        {["Type", "Montant et date", "Sources"].map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className={`flex-1 border-t-2 pt-1 ${i <= step ? "border-accent text-ink" : "border-line text-muted"}`}>{s}</li>)}
       </ol>
 
       {step === 0 && (
@@ -124,13 +124,8 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
           <SourcesEditor value={x.sources} onChange={(v) => set({ sources: v })} d={d} />
           <label className="block text-small"><span className="text-muted">Jour du versement mensuel (facultatif — sinon « à planifier » dans Ce mois)</span>
             <input type="number" min={1} max={31} className={field} value={x.contributionDay ?? ""} onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
-          <CurrencyInput label="Versement mensuel prévu" value={x.monthlyPlanned} onChange={(v) => set({ monthlyPlanned: v })} hint={plan.required != null ? "Le versement requis s'affiche dans le plan ci-dessous." : undefined} />
           <label className="block text-small"><span className="text-muted">Priorité (1 = la plus haute)</span>
             <select className={field} value={x.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-          {x.type === "wealth" && (
-            <label className="block text-small"><span className="text-muted">Rendement propre à cet objectif (%) — vide = celui des Hypothèses</span>
-              <input type="number" step={0.5} min={-5} max={15} className={field} value={x.expectedReturnPct ?? ""} onChange={(e) => set({ expectedReturnPct: e.target.value === "" ? null : Number(e.target.value) })} /></label>
-          )}
           {x.type === "project" && (
             <label className="block text-small"><span className="text-muted">Catégorie liée automatiquement (facultatif)</span>
               <select className={field} value={x.linkedCategory} onChange={(e) => set({ linkedCategory: e.target.value })}><option value="">— Aucune —</option>{cats.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
@@ -141,11 +136,10 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
 
       {step >= 1 && (
         <section aria-live="polite" className="card p-4 text-sm space-y-1" aria-label="Plan">
-          <div className="flex items-center justify-between"><span className="font-medium">Plan</span><FeasBadge f={plan.feasibility} /></div>
+          <p className="font-medium">Aperçu</p>
           <p>Cible : {r.input.target == null ? "—" : <Amount value={r.input.target} digits={0} />} <span className="text-muted">({r.targetSource})</span> · Actuel : {r.input.current == null ? "—" : <Amount value={r.input.current} digits={0} />} <span className="text-muted">({r.currentSource})</span></p>
-          <p>Versement requis : {plan.required == null ? "—" : <Amount value={plan.required} digits={0} />}/mois{plan.monthsLeft != null ? ` sur ${plan.monthsLeft} mois` : ""} · Atteint au rythme prévu : {fmtMonth(plan.completion)}</p>
-          {plan.options.length > 0 && <p className="text-muted"><PlanOptions options={plan.options} /></p>}
-          {[...r.reasons, ...plan.reasons].length > 0 && <p className="text-caption text-muted">{[...new Set([...r.reasons, ...plan.reasons])].join(" · ")}</p>}
+          <p className="text-caption text-muted">Versements, année prévue et statut : calculés par le plan{!x.targetDate ? " (date cible requise)" : ""}.</p>
+          {r.reasons.length > 0 && <p className="text-caption text-muted">{[...new Set(r.reasons)].join(" · ")}</p>}
         </section>
       )}
 
