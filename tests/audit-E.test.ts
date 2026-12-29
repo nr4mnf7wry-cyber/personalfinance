@@ -267,7 +267,7 @@ describe("L14 connexion", () => {
     const err = Object.assign(new Error("Invalid `prisma.user.findUnique()` invocation:\n\n  where: { email: \"secret@test.be\" }"), { code: "P2000" });
     h.db.loginAttempt = { create: vi.fn(async () => { throw err; }), findMany: vi.fn(async () => { throw err; }), count: vi.fn(async () => { throw err; }) };
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await authorize("secret@test.be", "x")).toBeNull();
+    await expect(authorize("secret@test.be", "x")).rejects.toThrow("SERVICE_UNAVAILABLE"); // panne ≠ mot de passe incorrect
     const logged = spy.mock.calls.flat().map((x) => (typeof x === "string" ? x : JSON.stringify(x) ?? String(x))).join(" ");
     expect(logged).not.toContain("secret@test.be");
     expect(spy.mock.calls.flat().some((x) => x instanceof Error)).toBe(false);

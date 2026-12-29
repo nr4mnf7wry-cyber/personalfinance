@@ -23,7 +23,9 @@ export default function LoginPage() {
       if (res?.error) {
         setError(res.error === "TOO_MANY_ATTEMPTS"
           ? "Trop de tentatives échouées. Réessayez dans 15 minutes."
-          : "Email ou mot de passe incorrect");
+          : res.error === "SERVICE_UNAVAILABLE"
+            ? "Connexion impossible pour l'instant (service indisponible). Votre mot de passe n'est pas en cause : réessayez dans un instant."
+            : "Email ou mot de passe incorrect");
         return;
       }
       router.push("/dashboard");
