@@ -4,24 +4,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
+import type { Driver, Group, LandingMethod, LifeEvent, LineKey, PhasingRule, PlanLine } from "@/lib/fplan/types";
 import { usePlanSettings } from "@/lib/hooks/usePlanSettings";
 
-// TODO: remplacer par @/lib/fplan/types — copie locale du contrat SPEC (lib/fplan/types.ts absent de cette branche)
-export type Group = "revenus" | "fixes" | "variables" | "projets";
-export type LandingMethod = "schedule" | "seasonal" | "run_rate" | "last_year" | "manual";
-export type PhasingRule = { kind: "even" } | { kind: "seasonal" } | { kind: "months"; months: number[] } | { kind: "schedule" };
-export type LineKey = string;
-export type PlanLine = {
-  key: LineKey; group: Group; label: string; parent?: LineKey; pillar?: "essentiel" | "plaisir" | "culture" | "imprevu" | null;
-  person?: string | null; method: LandingMethod; methodOverridden?: boolean; phasing: PhasingRule;
-  source: { kind: "category" | "fixed_cost" | "salary" | "tax" | "investment_income" | "project" | "manual"; id?: string };
-};
-export type Driver = {
-  type: "indexation" | "raise" | "bonus" | "inflation" | "inflation_pillar" | "inflation_category" | "contract_change" | "tax" | "investment_income";
-  year: number; value: number | null; month?: number | null; target?: string | null; source?: { label: string; url?: string; date: string } | null;
-};
-export type LifeEvent = { id: string; date: string; label: string; effects: { line: LineKey | { newLine: PlanLine }; kind: "start" | "stop" | "change"; amountPerMonth?: number; pct?: number }[] };
-// Fin de la copie locale
+export type { Driver, Group, LandingMethod, LifeEvent, LineKey, PhasingRule, PlanLine };
 
 export type CheckItem = { level: "error" | "warning"; code: string; message: string; line?: LineKey | null; year?: number | null };
 export type PlanCellDto = { year: number; refValue: number | null; userValue: number | null; overridden: boolean; note?: string | null; baseRefAtOverride?: number | null; months?: (number | null)[] | null };

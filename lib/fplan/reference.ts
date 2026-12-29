@@ -36,7 +36,10 @@ export const roundPlan = (v: number | null, roundTo: number) => (v == null ? nul
 export type YearRef = { raw: number | null; underlying: number | null; explain: Explain };
 type Ctx = { drivers: Driver[]; events: LifeEvent[]; schedule: ScheduleItem[]; asOf: AsOf; isNewLine?: boolean };
 
-const matches = (d: Driver, line: PlanLine) => d.target === line.key || (d.target != null && d.target === line.source.id) || (d.target != null && d.target === line.label);
+// Cibles nommées des réglages (Paramètres › Hypothèses) → sous-lignes du salaire
+const SALARY_TARGET_SUFFIX: Record<string, string> = { holiday_pay: ":pecule", thirteenth_month: ":treizieme" };
+const matches = (d: Driver, line: PlanLine) => d.target === line.key || (d.target != null && d.target === line.source.id) || (d.target != null && d.target === line.label)
+  || (d.target != null && SALARY_TARGET_SUFFIX[d.target] != null && line.key.startsWith("rev:salary:") && line.key.endsWith(SALARY_TARGET_SUFFIX[d.target]));
 const isOneOff = (s: ScheduleItem) => s.kind !== "recurring";
 const sumItems = (xs: ScheduleItem[]) => xs.reduce((a, s) => a + s.amount, 0);
 

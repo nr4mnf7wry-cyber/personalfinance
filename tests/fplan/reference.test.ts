@@ -153,3 +153,13 @@ describe("projectYears — années suivantes et modifications", () => {
     expect(r[parent.key][2027].explain.flags).toContain("aggregate_override_ignored");
   });
 });
+
+describe("reference — cibles nommées des réglages", () => {
+  it("« Pécule de vacances » (holiday_pay) vise la sous-ligne :pecule du salaire, pas les autres", () => {
+    const pecule: PlanLine = { ...salary, key: "rev:salary:p0:pecule", label: "Pécule de vacances", parent: "rev:salary:p0" };
+    const normal: PlanLine = { ...salary, key: "rev:salary:p0:normal", label: "Salaire", parent: "rev:salary:p0" };
+    const d: Driver = { type: "bonus", year: 2027, value: 3000, target: "holiday_pay" };
+    expect(reference(pecule, L(2500), [d], [], [], S).explain.steps.some((s) => s.value === 3000 || /3\s?000/.test(s.label))).toBe(true);
+    expect(reference(normal, L(2500), [d], [], [], S).explain.steps.some((s) => s.value === 3000)).toBe(false);
+  });
+});
