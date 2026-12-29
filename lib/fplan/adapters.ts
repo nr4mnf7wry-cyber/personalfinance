@@ -197,3 +197,40 @@ export function mergeParts(...ps: PlanParts[]): PlanParts {
   }
   return out;
 }
+
+/** Nom comparable : casse, accents et espaces ignorés (« Loyer », « loyer  », « Loyér » = même charge). */
+export const sameNameKey = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Une seule ligne par nom : une charge fixe et une catégorie (ou deux charges fixes) de même nom deviennent une ligne.
+ *  • Revenus entre eux ; charges fixes et variables entre elles (la charge fixe garde la ligne : son échéancier sert aux
+ *    mois à venir). Salaire, impôt, projets et sous-lignes ne sont jamais fusionnés.
+ *  • Réel du mois = somme des réels connus (null seulement si tous sont inconnus) ; échéanciers réunis.
+ *  • `alias` : ancienne clé → clé gardée (les modifications d'une version enregistrée suivent la ligne fusionnée).
+ */
+export function mergeSameName(parts: PlanParts): PlanParts & { alias: Record<LineKey, LineKey> } {
+  const family = (l: PlanLine) => (l.parent || ["salary", "tax", "project", "manual"].includes(l.source.kind) || l.group === "projets" ? null : l.group === "revenus" ? "rev" : "charge");
+  const buckets = new Map<string, PlanLine[]>();
+  for (const l of parts.lines) { const f = family(l); if (!f) continue; const k = `${f}|${sameNameKey(l.label)}`; buckets.set(k, [...(buckets.get(k) ?? []), l]); }
+  const alias: Record<LineKey, LineKey> = {};
+  const out: PlanParts = { lines: [], actuals: { ...parts.actuals }, schedules: { ...parts.schedules } };
+  const dropped = new Set<LineKey>();
+  for (const group of Array.from(buckets.values())) {
+    if (group.length < 2) continue;
+    const keep = group.find((l) => l.source.kind === "fixed_cost") ?? group[0];
+    const others = group.filter((l) => l !== keep);
+    const series = group.map((l) => parts.actuals[l.key]).filter((a): a is MonthActual[] => !!a);
+    if (series.length) {
+      const months = new Map<string, { year: number; month: number; parts: MonthActual[] }>();
+      for (const s of series) for (const a of s) { const k = monthKey(a.year, a.month); const m = months.get(k) ?? { year: a.year, month: a.month, parts: [] }; m.parts.push(a); months.set(k, m); }
+      out.actuals[keep.key] = Array.from(months.values()).sort((a, b) => a.year - b.year || a.month - b.month).map((m) => {
+        const known = m.parts.filter((p) => p.amount != null);
+        return { year: m.year, month: m.month, amount: known.length ? r2(known.reduce((s, p) => s + (p.amount as number), 0)) : null, complete: known.length > 0 && known.every((p) => p.complete) };
+      });
+    }
+    out.schedules[keep.key] = group.flatMap((l) => parts.schedules[l.key] ?? []);
+    for (const o of others) { alias[o.key] = keep.key; dropped.add(o.key); delete out.actuals[o.key]; delete out.schedules[o.key]; }
+  }
+  out.lines = parts.lines.filter((l) => !dropped.has(l.key));
+  return { ...out, alias };
+}

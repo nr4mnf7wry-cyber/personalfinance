@@ -62,9 +62,14 @@ export function effectiveMethod(line: PlanLine, settings: PlanSettings): Landing
 }
 const mcCache = new Map<string, number | null>();
 
+/** Ligne ajoutée à la main dans le plan (charge ou revenu futur qui n'existe pas encore). */
+export const isManualLine = (l: Pick<PlanLine, "key">) => l.key.startsWith("man:");
+
 /** Lignes du plan + lignes créées par les événements de vie. */
 function allLines(input: PlanInput) {
-  const keys = new Set(input.lines.map((l) => l.key)); const out = [...input.lines]; const created = new Set<LineKey>();
+  const keys = new Set(input.lines.map((l) => l.key)); const out = [...input.lines];
+  // Ligne ajoutée à la main pour les années futures (« man:… ») : aucun réel, 0 tant qu'aucun montant n'est saisi
+  const created = new Set<LineKey>(input.lines.filter(isManualLine).map((l) => l.key));
   for (const e of input.events) for (const eff of e.effects) if (typeof eff.line !== "string" && !keys.has(eff.line.newLine.key)) { out.push(eff.line.newLine); keys.add(eff.line.newLine.key); created.add(eff.line.newLine.key); }
   return { lines: out, created };
 }

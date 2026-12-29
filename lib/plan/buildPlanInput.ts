@@ -9,12 +9,13 @@
 //  • Ménage : salaire net planifié d'un membre qui partage le module « plan » → ligne « rev:salary:partner » en lecture
 //    seule (montants de SON plan actif, par an ; au-delà de son horizon : reconduit, signalé). Ignorée si votre registre
 //    de salaire contient déjà la personne 1 (jamais deux fois).
+//  • Une ligne par nom : charge fixe et catégorie de même nom fusionnées (adapters.mergeSameName).
 //  • Version (active ou brouillon) : méthodes, répartitions et modifications enregistrées reprises par clé de ligne.
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { PILLAR_LABEL } from "@/lib/calendar/month";
 import { computeMonthTotals, type Balance } from "@/lib/finance/aggregate";
 import type { AssetKey, Assumption } from "@/lib/finance/montecarlo";
-import { actualsFromEntries, fixedCostLines, fromFixedCosts, investmentIncomeInputs, mergeParts, plannedOneOffs, projectInputs, salaryInputs,
+import { actualsFromEntries, fixedCostLines, fromFixedCosts, investmentIncomeInputs, mergeParts, mergeSameName, plannedOneOffs, projectInputs, salaryInputs,
   type CategoryRow, type DayRow, type EntryRow, type PlanParts } from "@/lib/fplan/adapters";
 import type { PlanGoal, PlanInput } from "@/lib/fplan/computePlan";
 import type { AsOf, Driver, LifeEvent, LineKey, Override, PlanLine, PlanSettings, ScheduleItem } from "@/lib/fplan/types";
@@ -25,7 +26,7 @@ import type { Ledger } from "@/lib/tax/salarySchema";
 
 export type PlannedRow = { year: number; month: number; group: string; category: string; amount: number; name?: string; projectId?: string | null };
 export type DividendRow = { date: string; gross: number; withholdingTax: number; currency: string; fxRateToEur?: number | null };
-export type SavedLineLike = { key: string; method: PlanLine["method"]; methodOverridden?: boolean; phasing: PlanLine["phasing"];
+export type SavedLineLike = { key: string; label?: string; group?: PlanLine["group"]; method: PlanLine["method"]; methodOverridden?: boolean; phasing: PlanLine["phasing"];
   cells: { year: number; refValue: number | null; userValue: number | null; overridden: boolean; note?: string | null; baseRefAtOverride?: number | null }[] };
 export type PartnerPlan = { id: string; name: string; plan: { baseYear: number; salary: { year: number; annual: number | null }[] } | null };
 
@@ -47,7 +48,7 @@ export type PlanInputRaw = {
   monteCarlo?: { runs: number; seed: number } | null;
 };
 export type InputFlag = { code: string; label: string };
-export type BuiltPlanInput = { input: PlanInput; flags: InputFlag[]; readOnly: LineKey[]; baseYear: number };
+export type BuiltPlanInput = { input: PlanInput; flags: InputFlag[]; readOnly: LineKey[]; baseYear: number; alias: Record<LineKey, LineKey> };
 
 export const TAX_LINE = "fix:tax:ipp";
 export const PARTNER_LINE = "rev:salary:partner";
@@ -160,7 +161,8 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   if (raw.partner?.plan && !ledgerHasPartner) { parts.push(partnerParts(raw.partner, years, drivers, flags)); readOnly.push(PARTNER_LINE); }
   else if (raw.partner?.plan) flags.push({ code: "partner_in_ledger", label: `Salaire de ${raw.partner.name} : repris de votre registre (plan partagé ignoré)` });
 
-  const merged = mergeParts(...parts);
+  // Une seule ligne par nom (charge fixe + catégorie de même nom, etc.)
+  const merged = mergeSameName(mergeParts(...parts));
   // Dépenses d'un projet clôturé ou archivé (réel N-1 / N) : gardées dans une ligne de projet (sinon elles sortiraient des totaux)
   for (const k of Object.keys(merged.actuals)) if (k.startsWith("proj:goal:") && !merged.lines.some((l) => l.key === k)) {
     const id = k.slice("proj:goal:".length); const g = raw.goals?.find((x) => x.row.id === id);
@@ -183,15 +185,20 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
     }
     if (raw.taxResults[N]?.value == null) flags.push({ code: "tax_unknown", label: `Résultat fiscal ${N} inconnu (Fiscalité)` });
   }
+  // Lignes ajoutées à la main (années futures) : reprises de la version enregistrée
+  for (const l of raw.version?.lines ?? []) if (l.key.startsWith("man:") && l.label && l.group && !lines.some((x) => x.key === l.key))
+    lines.push({ key: l.key, group: l.group, label: l.label, method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
   lines = pillarParents(lines);
   const lineKeys = new Set(lines.map((l) => l.key));
 
   // Version enregistrée : méthodes, répartitions, modifications
   const overrides: Override[] = [];
   if (raw.version) {
-    const saved = new Map(raw.version.lines.map((l) => [l.key, l]));
+    // Ancienne clé d'une ligne depuis fusionnée par nom → clé gardée
+    const vlines = raw.version.lines.map((l) => ({ ...l, key: merged.alias[l.key] ?? l.key })).filter((l, i, a) => a.findIndex((x) => x.key === l.key) === i);
+    const saved = new Map(vlines.map((l) => [l.key, l]));
     lines = lines.map((l) => { const s = saved.get(l.key); return s ? { ...l, method: s.methodOverridden ? s.method : l.method, methodOverridden: !!s.methodOverridden || l.methodOverridden, phasing: s.phasing ?? l.phasing } : l; });
-    for (const l of raw.version.lines) {
+    for (const l of vlines) {
       if (!lineKeys.has(l.key) || readOnly.includes(l.key)) continue;
       for (const c of l.cells) if (c.overridden && c.userValue != null && years.includes(c.year))
         overrides.push({ line: l.key, year: c.year, value: c.userValue, note: c.note ?? null, baseRefAtOverride: c.baseRefAtOverride ?? null });
@@ -210,5 +217,5 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
     allocation: { reserveNow: raw.reserveNow, pensionTaxEfficient: raw.pension ? { [raw.pension.year]: raw.pension.value } : null, debts: raw.debts ?? [] },
     goals, assumptions: { assets: raw.assumptions.assets, inflationPct: raw.assumptions.inflationPct, portfolio: raw.portfolio }, monteCarlo: raw.monteCarlo ?? null,
   };
-  return { input, flags, readOnly, baseYear: N };
+  return { input, flags, readOnly, baseYear: N, alias: merged.alias };
 }
