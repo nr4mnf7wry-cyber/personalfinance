@@ -7,7 +7,7 @@ import { computePlan, type PlanInput } from "@/lib/fplan/computePlan";
 import { migrationComparison, showMigration } from "@/lib/goals/legacy/migration";
 import { goalView } from "@/lib/goals/verdict";
 import type { VersionFull, VersionSummary } from "@/lib/hooks/usePlanData";
-import { netWorthAllocation, planProjectionInput } from "@/lib/plan/planProjection";
+import { netWorthAllocation, planProjectionInput, pointLabel } from "@/lib/plan/planProjection";
 import { actualsByYear, compareVersions, entriesActualGroups, leafLines, planMonth, planVsActual, planYearTotals, planYtd, reforecastVersion, versionFromResult, PLAN_GROUPS } from "@/lib/plan/planVersions";
 import { goalPlanYear, preparePlanYear } from "@/lib/plan/planYear";
 import { fixture } from "./fplan/fixture";
@@ -123,6 +123,11 @@ describe("objectifs et projection : mêmes chiffres dans tout le pipeline", () =
     expect(q.flags).toContain("months_before_plan"); expect(q.input.years).toBe(5);
     const unknown = planProjectionInput({ startValue: 0, from: { year: 2027, month: 1 }, capacity: [{ year: 2027, capacity: 1000 }, { year: 2028, capacity: null }, { year: 2029, capacity: 500 }], allocation: { equity: 0, bond: 0, cash: 100, real_estate: 0 }, assets: zero, inflationPct: 0, goals: [], runs: 100, seed: 1 })!;
     expect(unknown.added).toEqual([{ year: 2027, amount: 1000 }]); expect(unknown.flags).toContain("capacity_unknown:2028");
+  });
+  it("libellés des points : départ, fins d'année ou mois de départ", () => {
+    const M = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    expect([0, 1, 2].map((k) => pointLabel({ year: 2027, month: 1 }, k, M))).toEqual(["Auj.", "fin 2027", "fin 2028"]);
+    expect(pointLabel({ year: 2026, month: 12 }, 2, M)).toBe("déc. 2028");
   });
   it("répartition du patrimoine net (même règle que la projection probabiliste)", () => {
     expect(netWorthAllocation({ liquidBalance: 2000, privateInvestedValue: 0, portfolio: { items: [{ key: "a", valueEur: 6000 }, { key: "b", valueEur: 2000 }] }, instruments: [{ id: "a", assetClass: "equity" }, { id: "b", assetClass: "bond" }] }))

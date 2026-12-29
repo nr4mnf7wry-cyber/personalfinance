@@ -22,6 +22,7 @@ import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
 import { useMonteCarlo } from "@/lib/hooks/useMonteCarlo";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/planning";
+import { netWorthAllocation } from "@/lib/plan/planProjection";
 import { ScenarioParams } from "@/lib/schemas/scenarioSchema";
 import { getParam } from "@/lib/tax/params";
 import { INK, GOLD, SLATE, GRID, axisEuro } from "@/lib/theme";
@@ -74,17 +75,7 @@ export default function MonteCarloClient() {
   // Point de départ et allocation par défaut tirés des calculs partagés de la plateforme
   const defaults = useMemo<ScenarioParams | null>(() => {
     if (s.loading) return null;
-    const v: Record<AssetKey, number> = { equity: 0, bond: 0, cash: Math.max(s.liquidBalance ?? 0, 0), real_estate: Math.max(s.privateInvestedValue, 0) };
-    for (const it of s.portfolio.items) {
-      const val = it.valueEur ?? it.costEur ?? 0;
-      const cls = s.instruments.find((i: any) => i.id === it.key)?.assetClass;
-      if (cls === "bond") v.bond += val; else if (cls === "cash") v.cash += val; else if (cls === "real_estate") v.real_estate += val;
-      else if (cls === "mixed") { v.equity += val / 2; v.bond += val / 2; } else v.equity += val;
-    }
-    const total = KEYS.reduce((a, k) => a + v[k], 0);
-    const alloc = Object.fromEntries(KEYS.map((k) => [k, total > 0 ? Math.round((v[k] / total) * 100) : k === "cash" ? 100 : 0])) as Record<AssetKey, number>;
-    const diff = 100 - KEYS.reduce((a, k) => a + alloc[k], 0);
-    const big = KEYS.reduce((a, k) => (alloc[k] > alloc[a] ? k : a), "cash" as AssetKey); alloc[big] += diff;
+    const alloc = netWorthAllocation(s as any); // même répartition que la projection « Selon le plan »
     return {
       startBasis: "net_worth", startValue: Math.round(s.totalWealth), monthlySavings: Math.round(A.savingsCapacity ?? s.avgMonthlySavings ?? 0), savingsGrowthPct: A.salaryGrowthPct, years: 30,
       allocation: alloc, assumptions: A.assets, inflationPct: A.inflationPct, annualCostPct: 0.3, events: [],

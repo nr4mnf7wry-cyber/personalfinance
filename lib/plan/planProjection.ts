@@ -19,7 +19,12 @@ export type PlanProjectionArgs = {
   goals: { id: string; name: string; target: number | null; completionYear: number | null }[];
   runs: number; seed: number;
 };
-export type PlanProjection = { input: McInput; startYear: number; added: { year: number; amount: number }[]; milestones: { id: string; name: string; year: number; yearOffset: number }[]; flags: string[] };
+export type PlanProjection = { input: McInput; startYear: number; from: { year: number; month: number }; added: { year: number; amount: number }[]; milestones: { id: string; name: string; year: number; yearOffset: number }[]; flags: string[] };
+
+/** Libellé du point k de la trajectoire (début du mois `from` de l'année + k) : « Auj. », « fin 2028 » ou « juil. 2028 ». */
+export function pointLabel(from: { year: number; month: number }, k: number, monthShort: readonly string[]) {
+  return k === 0 ? "Auj." : from.month === 1 ? `fin ${from.year + k - 1}` : `${monthShort[from.month - 1]} ${from.year + k}`;
+}
 
 export function planProjectionInput(a: PlanProjectionArgs): PlanProjection | null {
   const flags: string[] = []; const y0 = a.from.year; const m0 = a.from.month; // t = 0 au début du mois `from`
@@ -51,7 +56,7 @@ export function planProjectionInput(a: PlanProjectionArgs): PlanProjection | nul
     annualCostPct: 0, events, goals: a.goals.filter((g) => g.target != null && g.completionYear != null && milestones.some((m) => m.id === g.id))
       .map((g) => { const m = milestones.find((x) => x.id === g.id)!; return { name: g.name, target: g.target! / d(m.yearOffset), yearOffset: m.yearOffset }; }),
     runs: a.runs, seed: a.seed };
-  return { input, startYear: y0, added, milestones, flags };
+  return { input, startYear: y0, from: a.from, added, milestones, flags };
 }
 
 /** Répartition du patrimoine net par classe d'actifs (%) : liquidités, placements (classe de l'instrument), non coté.
