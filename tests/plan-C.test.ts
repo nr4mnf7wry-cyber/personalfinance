@@ -107,3 +107,96 @@ describe("buildPlanInput", () => {
     expect(y.flags.map((f) => f.code)).toContain("partner_in_ledger");
   });
 });
+
+describe("grille : saisie, actions groupées, lignes, version", async () => {
+  const { applyCellInput, bulkApply, gridCols, gridRows, groupValue, move, setNote, versionPayload, checksForSave, nextVersionLabel } = await import("@/lib/plan/grid");
+  const { fixture } = await import("./fplan/fixture");
+  const t = { line: "var:cat:A", year: 2027, ref: 1000, nMinus1: 900 };
+  it("saisie : « +3% », « ×1,02 », « =n-1 », montant ; « =ref » ou vide → retour à la référence ; erreur → rien ne change", () => {
+    const a = applyCellInput([], t, "+3%"); expect(a).toEqual({ overrides: [{ line: "var:cat:A", year: 2027, value: 1030, note: null, baseRefAtOverride: 1000 }] });
+    expect((applyCellInput([], t, "×1,02") as any).overrides[0].value).toBe(1020);
+    expect((applyCellInput([], t, "=n-1") as any).overrides[0].value).toBe(900);
+    expect((applyCellInput([], t, "1 250") as any).overrides[0].value).toBe(1250);
+    const ov = (a as any).overrides;
+    expect(applyCellInput(ov, t, "=ref")).toEqual({ overrides: [] });
+    expect(applyCellInput(ov, t, "")).toEqual({ overrides: [] });
+    expect(applyCellInput(ov, t, "abc")).toEqual({ error: "Saisie non reconnue" });
+    expect(applyCellInput([], { ...t, ref: null }, "+3%")).toEqual({ error: "Référence inconnue" });
+    expect(setNote(ov, t, "Hausse loyer")[0].note).toBe("Hausse loyer");
+  });
+  it("actions groupées : +x %, = référence, = N-1 ; base inconnue laissée telle quelle", () => {
+    const ts = [t, { line: "var:cat:B", year: 2027, ref: 200, nMinus1: null }];
+    const p = bulkApply([], ts, { kind: "pct", pct: -5 }); expect(p.overrides.map((o) => o.value)).toEqual([950, 190]);
+    const n = bulkApply(p.overrides, ts, { kind: "n1" }); expect(n.overrides.map((o) => [o.line, o.value])).toEqual([["var:cat:B", 190], ["var:cat:A", 900]]); expect(n.skipped).toEqual(["var:cat:B"]);
+    expect(bulkApply(n.overrides, ts, { kind: "ref" }).overrides).toEqual([]);
+  });
+  it("navigation clavier : flèches bornées, Tab passe à la ligne et sort en fin de grille", () => {
+    expect(move({ row: 0, col: 0 }, "ArrowUp", false, 3, 4)).toEqual({ row: 0, col: 0 });
+    expect(move({ row: 0, col: 3 }, "Tab", false, 3, 4)).toEqual({ row: 1, col: 0 });
+    expect(move({ row: 2, col: 3 }, "Tab", false, 3, 4)).toBeNull();
+    expect(move({ row: 1, col: 0 }, "Tab", true, 3, 4)).toEqual({ row: 0, col: 3 });
+  });
+  const input = fixture({ horizon: 4 }); const r = computePlan(input);
+  it("lignes : groupes dans l'ordre, sous-lignes seulement si dépliées, capacité en dernier", () => {
+    const rows = gridRows(r, new Set());
+    expect(rows.filter((x) => x.kind === "group").map((x) => (x as any).group)).toEqual(["revenus", "fixes", "variables", "projets"]);
+    expect(rows.some((x) => x.kind === "line" && x.key === "var:cat:Cat0")).toBe(false);
+    expect(rows[rows.length - 1].kind).toBe("capacity");
+    const open = gridRows(r, new Set(["var:pillar:essentiel", "rev:salary:0"]));
+    expect(open.find((x) => x.kind === "line" && x.key === "var:cat:Cat0")).toMatchObject({ depth: 1 });
+    expect(open.find((x) => x.kind === "line" && x.key === "rev:salary:0:gross")).toMatchObject({ depth: 1, memo: true });
+  });
+  it("sous-total capacité = capacité du calcul ; colonnes N-1 … N+X", () => {
+    const cols = gridCols(r);
+    expect(cols.map((c) => c.label)).toEqual(["Réel 2025", "Réel YTD", "Atterrissage 2026", "Référence 2027", "Plan 2027", "Δ référence", "Δ atterrissage", "Plan 2028", "Plan 2029", "Plan 2030"]);
+    expect(groupValue(r, "capacity", cols.find((c) => c.key === "plan")!)).toBe(r.capacity[0].capacity);
+  });
+  it("version : année de plan = N+1, cellules N…N+X, regroupements avec leur somme, répartition = montant annuel", () => {
+    const v = versionPayload(r, input, { label: nextVersionLabel([], 2027), type: "plan", activate: true });
+    expect([v.label, v.baseYear, v.horizon, v.asOf]).toEqual(["Plan 2027 – v1", 2027, 4, { year: 2026, month: 9 }]);
+    const sal = v.lines.find((l) => l.key === "rev:salary:0")!;
+    expect(sal.cells.map((c) => c.year)).toEqual([2026, 2027, 2028, 2029, 2030]);
+    expect(sal.cells[1].userValue).toBe(r.lines["rev:salary:0"].years[2027].value);
+    const c = v.lines.find((l) => l.key === "var:cat:Cat2")!.cells[1];
+    expect([c.overridden, c.userValue, c.note]).toEqual([true, 999, "Test"]);
+    for (const l of v.lines) for (const cell of l.cells) if (cell.months && cell.userValue != null) expect(Math.round(cell.months.reduce((a: number, b) => a + (b ?? 0), 0) * 100)).toBe(Math.round(cell.userValue * 100));
+    expect(checksForSave(r).length).toBeLessThanOrEqual(500);
+    expect(nextVersionLabel([{ label: "x", baseYear: 2027, type: "plan" }], 2027)).toBe("Plan 2027 – v2");
+  });
+});
+
+describe("Paramètres : inflation par catégorie", async () => {
+  const { categoryTargets } = await import("@/components/settings/PlanDrivers");
+  it("catégories enregistrées puis ajoutées, sans doublon", () => {
+    expect(categoryTargets([{ type: "inflation_category", target: "Courses" }, { type: "inflation", target: null }, { type: "inflation_category", target: "Courses" }], ["Énergie", "Courses"])).toEqual(["Courses", "Énergie"]);
+  });
+});
+
+describe("rendu (serveur) de la grille et de l'assistant", async () => {
+  const React = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  const { default: PlanGrid } = await import("@/components/fplan/PlanGrid");
+  const { default: PlanWizard } = await import("@/components/fplan/PlanWizard");
+  const { fixture } = await import("./fplan/fixture");
+  const input = fixture({ horizon: 3 }); const r = computePlan(input);
+  it("grille : en-têtes, groupes, point « modifié » sur la cellule modifiée, capacité", () => {
+    const html = renderToString(React.createElement(PlanGrid, { result: r, overrides: input.overrides, readOnly: false, readOnlyLines: [], busy: false, onOpen: () => {}, onInput: () => null, selected: new Set<string>(), onSelect: () => {} }));
+    for (const s of ["Réel 2025", "Atterrissage 2026", "Référence 2027", "Plan 2027", "Plan 2029", "Revenus", "Charges fixes", "Capacité d&#x27;épargne"]) expect(html).toContain(s);
+    expect(html).toContain('role="grid"');
+  });
+  it("assistant : 4 étapes, bilan N-1 / atterrissage", () => {
+    const html = renderToString(React.createElement(PlanWizard, { result: r, overrides: [], flags: [{ code: "x", label: "Dividendes indisponibles" }], readOnlyLines: [], onInput: () => null, onFinish: () => {}, onClose: () => {} }));
+    for (const s of ["Bilan", "Revenus", "Charges", "Résultat &amp; objectifs", "Atterrissage 2026", "Dividendes indisponibles"]) expect(html).toContain(s);
+  });
+});
+
+describe("buildPlanInput : projet clôturé", () => {
+  it("dépenses d'un projet clôturé gardées dans les totaux (ligne de projet sans montant prévu)", () => {
+    const x = raw(); x.goals = [{ row: goal({ id: "wed", name: "Mariage", status: "closed" }), target: 10000, current: 0 }];
+    const b = buildPlanInput(x)!; const r = computePlan(b.input);
+    expect(b.input.lines.find((l) => l.key === "proj:goal:wed")!.label).toBe("Mariage");
+    expect(r.lines["proj:goal:wed"].landing.landing).toBe(900);
+    expect(r.lines["proj:goal:wed"].years[2027].value).toBe(0);
+    expect(b.input.goals).toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@
 // - Entrées modifiées : l'ancien résultat reste affiché (busy) jusqu'au nouveau ; `changed` (lignes ou années touchées)
 //   permet au worker un recalcul incrémental (résultat identique au recalcul complet).
 // - Worker indisponible : repli sur le fil principal, même moteur.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { computePlan, type Changed, type PlanInput, type PlanResult } from "@/lib/fplan/computePlan";
 import { hashInputs } from "@/lib/tax/engine";
 
@@ -37,7 +37,8 @@ function compute(input: PlanInput, changed: Changed | null, key: string, base: s
 }
 
 export function usePlanCompute(input: PlanInput | null, changed: Changed | null = null) {
-  const key = input ? hashInputs(input) : null;
+  // empreinte calculée une fois par entrée (JSON de tout le plan : jamais à chaque rendu)
+  const key = useMemo(() => (input ? hashInputs(input) : null), [input]);
   const [result, setResult] = useState<PlanResult | null>(() => (key ? memo.get(key) ?? null : null));
   const [busy, setBusy] = useState(false);
   const last = useRef<string | null>(null);

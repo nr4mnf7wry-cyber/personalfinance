@@ -7,6 +7,7 @@ const WEALTH = ["/api/entries", "/api/balances", "/api/investments", "/api/priva
 function urlsFor(path: string): string[] {
   const y = new Date().getFullYear();
   if (path.startsWith("/patrimoine/fiscalite")) return [...WEALTH, "/api/interest", `/api/tax/profile?annee=${y}`, `/api/tax/runs?annee=${y}`, `/api/tax/opportunities?annee=${y}`, `/api/salary?annee=${y}`];
+  if (path.startsWith("/plan/annuel")) return [...WEALTH, "/api/fixed-costs", "/api/goals", `/api/fplan/settings?planYear=${y + 1}`, `/api/fplan/drivers?planYear=${y + 1}`, "/api/fplan/events", "/api/fplan/versions"];
   if (path.startsWith("/patrimoine") || path.startsWith("/dashboard") || path.startsWith("/plan")) return WEALTH;
   return [];
 }

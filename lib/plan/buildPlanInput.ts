@@ -97,7 +97,7 @@ function partnerParts(partner: PartnerPlan, years: number[], drivers: Driver[], 
   // Montants de son plan actif par an (hypothèse ciblée sur la ligne) ; au-delà de son horizon : reconduit (signalé par le calcul)
   for (const y of years) {
     const s = partner.plan.salary.find((x) => x.year === y);
-    if (s) drivers.push({ type: "investment_income", year: y, value: s.annual, target: PARTNER_LINE, source: { label: `Plan de ${partner.name} (partagé)`, date: `${partner.plan.baseYear + 1}-01-01` } });
+    if (s) drivers.push({ type: "investment_income", year: y, value: s.annual, target: PARTNER_LINE, source: { label: `Plan de ${partner.name} (partagé)`, date: `${partner.plan.baseYear}-01-01` } });
   }
   flags.push({ code: "partner_plan", label: `Salaire de ${partner.name} : plan partagé (lecture seule)` });
   return parts;
@@ -159,6 +159,11 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   else if (raw.partner?.plan) flags.push({ code: "partner_in_ledger", label: `Salaire de ${raw.partner.name} : repris de votre registre (plan partagé ignoré)` });
 
   const merged = mergeParts(...parts);
+  // Dépenses d'un projet clôturé ou archivé (réel N-1 / N) : gardées dans une ligne de projet (sinon elles sortiraient des totaux)
+  for (const k of Object.keys(merged.actuals)) if (k.startsWith("proj:goal:") && !merged.lines.some((l) => l.key === k)) {
+    const id = k.slice("proj:goal:".length); const g = raw.goals?.find((x) => x.row.id === id);
+    merged.lines.push({ key: k, group: "projets", label: g?.row.name ?? "Projet", method: "schedule", phasing: { kind: "schedule" }, source: { kind: "project", id } });
+  }
   const schedules: Record<LineKey, ScheduleItem[]> = {};
   const keys = new Set(merged.lines.map((l) => l.key));
   for (const [k, v] of Object.entries(merged.schedules)) if (keys.has(k)) schedules[k] = v;

@@ -5,13 +5,14 @@ export type Section = { href: string; label: string; tabs?: Tab[]; base?: string
 
 // Architecture : 3 sections + la Saisie (une action, à part).
 //  Vue d'ensemble — où j'en suis ?
-//  Plan — ce mois (planificateur), objectifs, projection : un modèle et un jeu d'hypothèses communs
+//  Plan — plan annuel (pluriannuel), ce mois (planificateur), objectifs, projection : un modèle et un jeu d'hypothèses communs
 //  Patrimoine — ce que je possède, mes dettes et ma fiscalité
 export const SECTIONS: Section[] = [
   { href: "/dashboard", label: msg("common.dashboardGeneral.vue_d_ensemble") },
   {
     href: "/plan", label: "Plan",
     tabs: [
+      { href: "/plan/annuel", label: "Plan annuel" },
       { href: "/plan", label: "Ce mois" },
       { href: "/plan/objectifs", label: "Objectifs" },
       { href: "/plan/projection", label: "Projection" },
