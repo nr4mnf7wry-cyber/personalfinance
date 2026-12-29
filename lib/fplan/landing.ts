@@ -70,11 +70,17 @@ export function landing(line: PlanLine, actualsN_1: MonthActual[], actualsN: Mon
 
   let remaining: number | null = null;
   if (forecast.length === 0) remaining = 0;
-  else if (method === "schedule") {
-    // ni échéancier ni réel de l'année : rien de connu → inconnu, jamais 0
-    if (!schedule.length && known === 0) flag(ex, "no_data");
-    else remaining = forecast.reduce((s, m) => s + scheduleOf(N, m), 0);
-    step(ex, `Échéancier (${forecast.length} mois)`, remaining == null ? null : r2(remaining));
+  else if (method === "schedule" && !schedule.some((s) => s.year === N && !isOneOff(s))) {
+    // « échéancier » sans aucune échéance connue pour l'année (ex. revenus saisis par catégorie) : les mois à venir et
+    // les mois non remplis sont estimés au rythme moyen (signalé) — jamais comptés pour 0
+    flag(ex, "schedule_empty_run_rate");
+    const avg = runRate();
+    if (avg == null) flag(ex, "no_data");
+    else { step(ex, `Moyenne mensuelle (${ex.monthsUsed.length} mois)`, r2(avg)); remaining = avg * forecast.length + forecast.reduce((s, m) => s + scheduleOf(N, m, isOneOff), 0); }
+    step(ex, `${METHOD_LABEL.run_rate} × ${forecast.length} mois (aucune échéance)`, remaining == null ? null : r2(remaining));
+  } else if (method === "schedule") {
+    remaining = forecast.reduce((s, m) => s + scheduleOf(N, m), 0);
+    step(ex, `Échéancier (${forecast.length} mois)`, r2(remaining));
   } else if (method === "manual") {
     remaining = manualRemaining;
     if (remaining == null) flag(ex, "manual_missing");

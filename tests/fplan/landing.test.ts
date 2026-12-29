@@ -130,3 +130,17 @@ describe("landing — ponctuels : ajoutés en plus, jamais moyennés", () => {
     expect(r.remaining).toBe(600);
   });
 });
+
+describe("atterrissage des revenus saisis (retour utilisateur 29/12)", () => {
+  const rev: PlanLine = { key: "rev:cat:Salaire", group: "revenus", label: "Salaire", method: "schedule", phasing: { kind: "even" }, source: { kind: "category", id: "Salaire" } };
+  const S = { runRateMonths: 3, incompleteMonths: "exclude" as const, seasonality: true };
+  it("« échéancier » sans échéance : décembre et le mois non rempli sont estimés, jamais 0", () => {
+    // 2026 : salaire saisi de janvier à octobre sauf août (non rempli) ; novembre = dernier mois clos
+    const n = Array.from({ length: 11 }, (_, i) => ({ year: 2026, month: i + 1, amount: i + 1 === 8 ? null : 3000, complete: i + 1 !== 8 }));
+    const r = landing(rev, [], n, [], { year: 2026, month: 11 }, S);
+    expect(r.ytd).toBe(30000);            // 10 mois saisis
+    expect(r.remaining).toBe(6000);       // août + décembre au rythme moyen (3 000)
+    expect(r.landing).toBe(36000);
+    expect(r.explain.flags).toContain("schedule_empty_run_rate");
+  });
+});

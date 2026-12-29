@@ -7,7 +7,7 @@ import type { PlanSettings } from "@/lib/fplan/types";
 
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   horizon: 5, planningMonth: 10,
-  defaultMethod: { salary: "schedule", revenus: "run_rate", fixes: "schedule", variables: "seasonal", projets: "schedule" },
+  defaultMethod: { salary: "schedule", revenus: "seasonal", fixes: "schedule", variables: "seasonal", projets: "schedule" },
   runRateMonths: 6, incompleteMonths: "exclude", seasonality: true, seasonalityRefYear: null, roundTo: 10,
   allocation: { reserveMonths: null, order: ["reserve", "pension", "goals", "investments", "prepayment"], pensionAmount: null, prepayment: null },
 };

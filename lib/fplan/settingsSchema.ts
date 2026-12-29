@@ -41,7 +41,8 @@ export function defaultPlanSettings(): PlanSettingsData {
   return {
     horizon: 5,
     planningMonth: 10,
-    defaultMethod: { revenus: "schedule", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" },
+    // Revenus saisis (catégories) : saisonnier (pécule, 13e mois, primes aux mêmes mois que l'an passé ; première année → rythme moyen)
+    defaultMethod: { revenus: "seasonal", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" },
     runRateMonths: 6,
     incompleteMonths: "exclude",
     seasonality: true,
