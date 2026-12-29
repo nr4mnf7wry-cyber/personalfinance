@@ -49,8 +49,8 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
   const H = settings?.horizon ?? 5;
   const fixedCosts = useLoad<FixedCost[]>("/api/fixed-costs");
   const inputs = useLoad<{ days: DayRow[]; planned: PlannedRow[] }>(`/api/fplan/inputs?from=${N - 1}-01&to=${N + H}-12`);
-  const taxN = useLoad<{ last: { createdAt: string; summary: { result: number } } | null }>(`/api/tax/runs?annee=${N}`);
-  const taxN1 = useLoad<{ last: { createdAt: string; summary: { result: number } } | null }>(`/api/tax/runs?annee=${N + 1}`);
+  const taxN = useLoad<{ last: { createdAt: string; summary: { result: number; complete?: boolean } } | null }>(`/api/tax/runs?annee=${N}`);
+  const taxN1 = useLoad<{ last: { createdAt: string; summary: { result: number; complete?: boolean } } | null }>(`/api/tax/runs?annee=${N + 1}`);
   const shared = useLoad<{ members: { id: string; name: string; data: { plan?: PartnerPlan["plan"] } }[] }>("/api/household/shared-data");
   const ledN1 = useSalaryLedger(N - 1), ledN = useSalaryLedger(N);
 
@@ -62,7 +62,8 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
   const built = useMemo(() => {
     if (!ready || !settings || !asOfFor(planYear, today)) return null;
     const tax: PlanInputRaw["taxResults"] = {};
-    for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); if (v?.last) tax[y] = { value: v.last.summary.result, date: String(v.last.createdAt).slice(0, 10) }; }
+    for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); // seul un calcul complet sert d'hypothèse : un profil incomplet donne « 0 » qui n'est pas un résultat
+      if (v?.last) tax[y] = { value: v.last.summary.complete === true ? v.last.summary.result : null, date: String(v.last.createdAt).slice(0, 10) }; }
     const member = valueOf(shared)?.members.find((m) => m.data?.plan);
     const pension = data.settings?.pension;
     const raw: PlanInputRaw = {

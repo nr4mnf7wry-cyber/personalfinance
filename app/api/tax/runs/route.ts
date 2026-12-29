@@ -8,7 +8,7 @@ import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
 // Historique des calculs : on ne garde que les 20 derniers par année. Aucun montant en clair.
 const runSchema = z.object({
   incomeYear: z.number().int(), inputHash: z.string().max(40),
-  summary: z.object({ lines: z.array(z.object({ id: z.string().max(40), label: z.string().max(200), amount: z.number().nullable() })).max(400), result: z.number(), totalBurden: z.number() }),
+  summary: z.object({ lines: z.array(z.object({ id: z.string().max(40), label: z.string().max(200), amount: z.number().nullable() })).max(400), result: z.number(), totalBurden: z.number(), complete: z.boolean().optional() }),
   changes: z.array(z.object({ label: z.string().max(200), before: z.number().nullable(), after: z.number().nullable(), delta: z.number() })).max(20),
 });
 

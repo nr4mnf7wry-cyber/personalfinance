@@ -47,6 +47,8 @@ export function Money({ value, digits = 0, className }: { value: number | null |
 export function Delta({ value, base, compact }: { value: number | null; base: number | null; compact?: boolean }) {
   const d = delta(value, base);
   if (d.abs == null) return <span className="text-muted">—</span>;
+  // Aucun écart : un simple tiret discret, la ligne reste lisible (pas de « 0 € · 0,0 % » répété)
+  if (Math.abs(d.abs) < 0.5) return <span className="text-muted" aria-label="Aucun écart">·</span>;
   return (
     <span className="tabular-nums whitespace-nowrap">
       {d.abs > 0.004 ? "+" : ""}<Amount value={d.abs} digits={0} />

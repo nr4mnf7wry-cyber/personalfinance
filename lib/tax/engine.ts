@@ -111,7 +111,7 @@ export function diffResults(prev: { lines: { id: string; label: string; amount: 
 }
 
 /** Résumé persistant d'un calcul (pour l'historique, chiffré côté serveur). */
-export const summarize = (r: TaxResult) => ({ lines: r.lines.map((l) => ({ id: l.id, label: l.label, amount: l.amount })), result: r.ipp.result, totalBurden: r.totalBurden });
+export const summarize = (r: TaxResult) => ({ lines: r.lines.map((l) => ({ id: l.id, label: l.label, amount: l.amount })), result: r.ipp.result, totalBurden: r.totalBurden, complete: r.complete });
 
 /** Empreinte des entrées (détection d'un changement) — FNV-1a, sans dépendance. */
 export function hashInputs(x: unknown): string {
