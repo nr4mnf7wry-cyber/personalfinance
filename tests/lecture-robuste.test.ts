@@ -7,9 +7,9 @@ describe("lectures : erreurs passagères de connexion retentées", () => {
     const r = await withReadRetry("findMany", async () => { if (n++ === 0) throw Object.assign(new Error("pool"), { code: "P2024" }); return [1]; });
     expect(r).toEqual([1]); expect(n).toBe(2);
   });
-  it("une écriture n'est jamais rejouée", async () => {
+  it("une écriture sur erreur ambiguë (P1008) n'est pas rejouée", async () => {
     let n = 0;
-    await expect(withReadRetry("create", async () => { n++; throw Object.assign(new Error("pool"), { code: "P2024" }); })).rejects.toThrow();
+    await expect(withReadRetry("create", async () => { n++; throw Object.assign(new Error("timeout"), { code: "P1008" }); })).rejects.toThrow();
     expect(n).toBe(1);
   });
   it("une erreur non passagère (P2022 colonne absente) échoue tout de suite", async () => {
@@ -47,5 +47,18 @@ describe("client : GET en 5xx retenté une fois, détail technique conservé", (
     const { getJson } = await import("@/lib/api");
     await getJson("/api/debts").catch(() => null);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("écritures : rejouées seulement si la base n'a pas été atteinte", () => {
+  it("P2024 (aucune connexion libre) sur create : rejoué, aboutit", async () => {
+    let n = 0;
+    const r = await withReadRetry("create", async () => { if (n++ === 0) throw Object.assign(new Error("pool"), { code: "P2024" }); return { id: "a" }; });
+    expect(r).toEqual({ id: "a" }); expect(n).toBe(2);
+  });
+  it("P1017 (connexion fermée, écriture peut-être faite) sur create : jamais rejoué", async () => {
+    let n = 0;
+    await expect(withReadRetry("create", async () => { n++; throw Object.assign(new Error("closed"), { code: "P1017" }); })).rejects.toThrow();
+    expect(n).toBe(1);
   });
 });

@@ -53,9 +53,9 @@ export const authOptions: NextAuthOptions = {
           return { id: user.id, email: user.email, name: user.name ?? undefined };
         } catch (err) {
           if (err instanceof Error && err.message === "TOO_MANY_ATTEMPTS") throw err;
-          // Base de données indisponible — évite un crash 500 silencieux côté client
+          // Base de données indisponible : dit comme tel — jamais « mot de passe incorrect » pour une panne
           logRouteError("authentification", err);
-          return null;
+          throw new Error("SERVICE_UNAVAILABLE");
         }
       },
     }),
