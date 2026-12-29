@@ -1,8 +1,8 @@
 // Capacité d'épargne, allocation (réserve → pension → objectifs → investissements → remboursement anticipé), objectifs.
 import { describe, expect, it } from "vitest";
+import { DEFAULT_ASSUMPTIONS } from "@/lib/finance/montecarlo";
 import { allocate, savingsCapacity, type AllocGoalInput } from "@/lib/fplan/allocate";
 import { goalOutcomes } from "@/lib/fplan/goalOutcomes";
-import { DEFAULT_ASSUMPTIONS } from "@/lib/finance/montecarlo";
 
 const rules = { reserveMonths: 3, order: ["reserve", "pension", "goals", "investments", "prepayment"] as ("reserve" | "pension" | "goals" | "investments" | "prepayment")[], pensionAmount: null, prepayment: 1000 };
 const caps = (xs: (number | null)[], from = 2027) => xs.map((capacity, i) => ({ year: from + i, capacity }));

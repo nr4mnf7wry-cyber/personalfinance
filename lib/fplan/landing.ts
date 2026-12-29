@@ -71,8 +71,10 @@ export function landing(line: PlanLine, actualsN_1: MonthActual[], actualsN: Mon
   let remaining: number | null = null;
   if (forecast.length === 0) remaining = 0;
   else if (method === "schedule") {
-    remaining = forecast.reduce((s, m) => s + scheduleOf(N, m), 0);
-    step(ex, `Échéancier (${forecast.length} mois)`, r2(remaining));
+    // ni échéancier ni réel de l'année : rien de connu → inconnu, jamais 0
+    if (!schedule.length && known === 0) flag(ex, "no_data");
+    else remaining = forecast.reduce((s, m) => s + scheduleOf(N, m), 0);
+    step(ex, `Échéancier (${forecast.length} mois)`, remaining == null ? null : r2(remaining));
   } else if (method === "manual") {
     remaining = manualRemaining;
     if (remaining == null) flag(ex, "manual_missing");
