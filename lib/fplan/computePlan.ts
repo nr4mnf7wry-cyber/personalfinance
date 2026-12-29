@@ -106,8 +106,14 @@ function phasingOf(r: LineResult, input: PlanInput) {
 
 function groupTotals(year: number, leaves: LineResult[], pick: (r: LineResult) => number | null): GroupTotals {
   const t: GroupTotals = { year, revenus: 0, fixes: 0, variables: 0, projets: 0, missing: [] };
-  for (const r of leaves) { const v = pick(r); if (v == null) { t.missing.push(r.line.key); continue; } t[r.line.group] = (t[r.line.group] as number) + v; }
-  for (const g of GROUPS) t[g] = r2(t[g] as number);
+  const known: Record<string, number> = {}, unknown: Record<string, number> = {};
+  for (const r of leaves) {
+    const v = pick(r);
+    if (v == null) { t.missing.push(r.line.key); unknown[r.line.group] = (unknown[r.line.group] ?? 0) + 1; continue; }
+    known[r.line.group] = (known[r.line.group] ?? 0) + 1; t[r.line.group] = (t[r.line.group] as number) + v;
+  }
+  // Groupe dont toutes les lignes sont inconnues : total inconnu (« — »), jamais 0 ; un groupe sans ligne vaut bien 0
+  for (const g of GROUPS) t[g] = !known[g] && unknown[g] ? null : r2(t[g] as number);
   return t;
 }
 

@@ -116,3 +116,13 @@ describe("banc — 10 ans × ~80 lignes, recalcul complet < 150 ms (médiane de 
     if (!process.env.CI) expect(median).toBeLessThan(150);
   });
 });
+
+describe("totaux de groupe : inconnu ≠ 0", () => {
+  it("réel N-1 sans aucune donnée de revenus → total « revenus » inconnu, pas 0", () => {
+    const inp = fixture();
+    for (const k of Object.keys(inp.actuals)) inp.actuals[k] = inp.actuals[k].map((a) => (a.year === inp.asOf.year - 1 ? { ...a, amount: null, complete: false } : a));
+    const r = computePlan(inp);
+    expect(r.totals.actualN1.revenus).toBeNull();
+    expect(r.totals.actualN1.missing.length).toBeGreaterThan(0);
+  });
+});
