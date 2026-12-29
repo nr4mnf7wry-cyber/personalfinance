@@ -5,7 +5,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 import { Delta, GoldDot, Money } from "@/components/fplan/parts";
-import { GOAL_STATUS } from "@/components/fplan/PlanSummary";
+import { GOAL_STATUS, goalMissing } from "@/components/fplan/PlanSummary";
 import { CheckList } from "@/components/fplan/VersionBar";
 import Button from "@/components/ui/Button";
 import Statement from "@/components/ui/Statement";
@@ -150,6 +150,7 @@ function Result({ result }: { result: PlanResult }) {
                 <span className="tabular-nums text-muted">{g.completionYear ?? "—"}</span>
                 <span className={clsx("rounded px-1.5 py-0.5 text-caption font-medium", GOAL_STATUS[g.status].cls)}>{GOAL_STATUS[g.status].label}</span>
               </div>
+              {g.status === "unknown" && <p className="mt-0.5 text-caption text-muted">{goalMissing(g)}</p>}
               {g.options.length > 0 && <ul className="mt-1 flex flex-wrap gap-x-4 text-caption text-muted">{g.options.map((o, i) => <li key={i}>{optionText(o, PILLAR_OPT)}</li>)}</ul>}
             </li>
           ))}

@@ -4,8 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { settingsPutSchema } from "@/lib/server/fplanSchema";
 import { fdb, planYearParam } from "@/lib/server/fplanStore";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 import type { TaxParam } from "@/lib/tax/params";
 
 // Hypothèses de planification, versionnées par année de plan (?planYear=AAAA, défaut : l'an prochain).
@@ -31,7 +30,7 @@ export async function GET(req: Request) {
 }
 
 // PUT { planYear, settings } → enregistre les réglages de CETTE année de plan (les autres années restent inchangées).
-export async function PUT(req: Request) {
+async function putHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = settingsPutSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -42,7 +41,7 @@ export async function PUT(req: Request) {
     const saved = await fdb.planSettings.upsert({ where: { userId: auth.userId }, update: { data }, create: { userId: auth.userId, data } });
     return NextResponse.json({ planYear: p.data.planYear, settings: p.data.settings, origin: "saved", inheritedFrom: null, updatedAt: saved.updatedAt });
   } catch (err) {
-    logRouteError("/api/fplan/settings PUT", err);
-    return NextResponse.json({ error: "Hypothèses non enregistrées. Réessayez dans un instant." }, { status: 500 });
+    return writeFailed("/api/fplan/settings PUT", err, "Hypothèses non enregistrées. Réessayez dans un instant.");
   }
 }
+export const PUT = safeRoute("/api/fplan/settings PUT", putHandler);

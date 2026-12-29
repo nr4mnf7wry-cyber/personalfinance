@@ -20,6 +20,23 @@ type LineIn = {
   methodOverridden?: boolean; phasing: unknown; source: { kind: string; id?: string }; order?: number;
   cells: { year: number; refValue: number | null; userValue: number | null; overridden: boolean; note?: string | null; baseRefAtOverride?: number | null; months?: (number | null)[] | null }[];
 };
+/**
+ * Lignes et cellules d'une version en lignes plates pour `createMany` : 3 requêtes au total au lieu d'une par ligne et
+ * par cellule (≈ 600 INSERT pour un plan de 10 ans, qui dépassaient le délai de 5 s d'une transaction interactive).
+ * Les identifiants sont créés ici pour relier les cellules à leur ligne sans relire la base.
+ */
+export function versionRows(versionId: string, lines: LineIn[], newId: () => string = () => crypto.randomUUID()) {
+  const lineRows: Record<string, unknown>[] = [];
+  const cellRows: Record<string, unknown>[] = [];
+  lines.forEach((l, i) => {
+    const { cells, ...line } = lineToDb(l, i);
+    const id = newId();
+    lineRows.push({ id, versionId, ...line });
+    for (const c of cells.create) cellRows.push({ lineId: id, ...c });
+  });
+  return { lineRows, cellRows };
+}
+
 export function lineToDb(l: LineIn, i: number) {
   return {
     key: l.key, group: l.group, label: l.label, parentKey: l.parent ?? null, pillar: l.pillar ?? null, person: l.person ?? null, method: l.method,

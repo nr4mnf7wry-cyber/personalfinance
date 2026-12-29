@@ -4,8 +4,7 @@ import { resolveSettings } from "@/lib/fplan/settingsSchema";
 import { requireUser } from "@/lib/server/api";
 import { driversPutSchema } from "@/lib/server/fplanSchema";
 import { driverFromDb, fdb, planYearParam } from "@/lib/server/fplanStore";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 
 // Hypothèses par année (indexation, hausse, inflation…) d'une année de plan.
 // GET ?planYear → { planYear, saved, drivers, references } : sans hypothèse enregistrée, les valeurs par défaut
@@ -27,7 +26,7 @@ export async function GET(req: Request) {
 }
 
 // PUT { planYear, drivers[] } → remplace en bloc les hypothèses de cette année de plan (les autres années restent).
-export async function PUT(req: Request) {
+async function putHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = driversPutSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -43,7 +42,7 @@ export async function PUT(req: Request) {
     const rows = await fdb.planDriver.findMany({ where: { userId: auth.userId, planYear }, orderBy: [{ year: "asc" }, { type: "asc" }] });
     return NextResponse.json({ planYear, saved: true, drivers: rows.map(driverFromDb) });
   } catch (err) {
-    logRouteError("/api/fplan/drivers PUT", err);
-    return NextResponse.json({ error: "Hypothèses non enregistrées. Réessayez dans un instant." }, { status: 500 });
+    return writeFailed("/api/fplan/drivers PUT", err, "Hypothèses non enregistrées. Réessayez dans un instant.");
   }
 }
+export const PUT = safeRoute("/api/fplan/drivers PUT", putHandler);

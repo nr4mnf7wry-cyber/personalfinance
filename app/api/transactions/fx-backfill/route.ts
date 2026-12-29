@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { fetchEcbRateToEur, fillFxRates } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const MAX_ROWS = 200;
 
 // POST /api/transactions/fx-backfill -> complète fxRateToEur (taux BCE du jour de l'opération) sur les
 // transactions puis les dividendes de l'utilisateur qui n'en ont pas encore. Au plus 200 lignes par appel :
 // rappeler tant que « remaining » > 0. Une ligne dont le taux est introuvable reste à null (aucune valeur de repli).
-export async function POST() {
+async function postHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   // colonne de la migration 20261225000000_fx_rate_to_eur : client Prisma à régénérer (typage souple d'ici là)
@@ -37,3 +38,4 @@ export async function POST() {
     return NextResponse.json({ error: "Rattrapage des taux impossible" }, { status: 500 });
   }
 }
+export const POST = safeRoute("/api/transactions/fx-backfill POST", postHandler);

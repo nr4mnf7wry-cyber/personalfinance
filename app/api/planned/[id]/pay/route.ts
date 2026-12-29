@@ -3,12 +3,13 @@ import { localToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
+import { safeRoute } from "@/lib/server/readError";
 
 async function own(userId: string, id: string) { const p = await prisma.plannedItem.findUnique({ where: { id } }); return p && p.userId === userId ? p : null; }
 const today = () => localToday(); // jour à Bruxelles (pas UTC)
 
 // POST → payée : crée la dépense réelle (DayEntry) à sa date (ou aujourd'hui si elle n'en a pas) et la relie
-export async function POST(_req: Request, { params }: { params: { id: string } }) {
+async function postHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const it = await own(auth.userId, params.id); if (!it) return NextResponse.json({ error: "Dépense prévue introuvable" }, { status: 404 });
   if (it.paidEntryId) return NextResponse.json({ error: "Déjà payée" }, { status: 409 });
@@ -25,7 +26,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE → annule le paiement : la dépense réelle créée par le paiement est retirée
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const it = await own(auth.userId, params.id); if (!it) return NextResponse.json({ error: "Dépense prévue introuvable" }, { status: 404 });
   if (!it.paidEntryId) return NextResponse.json({ ok: true });
@@ -39,3 +40,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   });
   return NextResponse.json({ ok: true });
 }
+export const POST = safeRoute("/api/planned/[id]/pay POST", postHandler);
+export const DELETE = safeRoute("/api/planned/[id]/pay DELETE", deleteHandler);

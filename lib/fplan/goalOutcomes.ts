@@ -54,7 +54,11 @@ export function goalOutcomes(goals: AllocGoalInput[], alloc: AllocationResult, c
     const i = g.type === "wealth" ? monthlyRate(g.annualReturnPct) : 0;
     if (g.type === "wealth" && g.annualReturnPct == null) flag(ex, "return_unknown");
     const base: GoalOutcome = { id: g.id, fundedByYear: funded, valueByYear: {}, completionYear: null, completionBeyondHorizon: false, probability: null, status: "unknown", gap: null, options: [], explain: ex };
-    if (g.target == null || g.targetYear == null || g.current == null || first == null) { flag(ex, "goal_unknown"); return base; }
+    if (g.target == null || g.targetYear == null || g.current == null || first == null) {
+      flag(ex, "goal_unknown");
+      if (g.target == null) flag(ex, "goal_target_missing"); if (g.targetYear == null) flag(ex, "goal_date_missing"); if (g.current == null) flag(ex, "goal_current_missing");
+      return base;
+    }
     const last = lastFundYear(g)!;
     step(ex, "Montant actuel", g.current); step(ex, "Cible", g.target);
     // Projet dépensé la 1re année : couvert par la capacité de l'année

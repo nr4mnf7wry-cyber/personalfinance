@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isReservedEmail } from "@/lib/admin";
 import { clientIp, hitLimit } from "@/lib/loginLimit";
 import { prisma } from "@/lib/prisma";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -14,7 +15,7 @@ const schema = z.object({
 // Même réponse pour une adresse déjà utilisée ou réservée (pas d'énumération des comptes)
 const REFUSED = () => NextResponse.json({ error: "Inscription impossible avec cette adresse." }, { status: 400 });
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const ip = clientIp(req.headers);
   if (ip && (await hitLimit(prisma, "register", ip)).locked) {
     return NextResponse.json({ error: "Trop de tentatives — réessaie plus tard" }, { status: 429 });
@@ -39,3 +40,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ id: user.id, email: user.email }, { status: 201 });
 }
+export const POST = safeRoute("/api/register POST", postHandler);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -14,7 +15,7 @@ const schema = z.object({
   closedAmount: z.number().nullable().optional(),
 });
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -46,7 +47,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json(updated);
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -58,3 +59,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await prisma.privateInvestment.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/private-investments/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/private-investments/[id] DELETE", deleteHandler);

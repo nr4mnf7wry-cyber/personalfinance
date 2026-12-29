@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 // GET /api/private-investments -> liste avec leur historique de valorisation
 export async function GET() {
@@ -31,7 +31,7 @@ const schema = z.object({
 
 // POST /api/private-investments -> créer un investissement non coté
 // (crée automatiquement une première valorisation = montant investi, à date de début)
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -59,3 +59,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json(investment, { status: 201 });
 }
+export const POST = safeRoute("/api/private-investments POST", postHandler);

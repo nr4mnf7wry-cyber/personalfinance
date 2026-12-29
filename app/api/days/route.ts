@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
 import { foreignIdProblem } from "@/lib/server/ownership";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 
 const ymOf = (q: URLSearchParams) => { const y = Number(q.get("annee")), m = Number(q.get("mois")); return Number.isInteger(y) && y > 1999 && y < 2101 && m >= 1 && m <= 12 ? { y, m } : null; };
 
@@ -43,7 +43,7 @@ const createSchema = z.object({
 });
 
 // POST /api/days → nouvelle ligne datée ; la ligne mensuelle de la catégorie est recalculée dans la même transaction
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = createSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
@@ -62,3 +62,4 @@ export async function POST(req: Request) {
 }
 
 export const GET = safeGet("/api/days", getHandler);
+export const POST = safeRoute("/api/days POST", postHandler);

@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -27,7 +26,7 @@ const schema = z.object({
   monthlyBudget: z.number().nullable().optional(),
 });
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -53,7 +52,7 @@ export async function POST(req: Request) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Un compte porte déjà ce nom" }, { status: 409 });
     }
-    logRouteError("/api/accounts POST", err);
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
+    return writeFailed("/api/accounts POST", err, "Erreur serveur");
   }
 }
+export const POST = safeRoute("/api/accounts POST", postHandler);

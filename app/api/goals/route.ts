@@ -3,6 +3,7 @@ import { goalCreateSchema, goalData } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { foreignIdProblem } from "@/lib/server/ownership";
+import { safeRoute } from "@/lib/server/readError";
 
 // GET /api/goals → objectifs avec sous-budgets et versements
 export async function GET() {
@@ -22,7 +23,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = goalCreateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
@@ -36,3 +37,4 @@ export async function POST(req: Request) {
   });
   return NextResponse.json(goal);
 }
+export const POST = safeRoute("/api/goals POST", postHandler);

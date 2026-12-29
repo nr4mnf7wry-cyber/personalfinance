@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fixedCostFields } from "@/lib/calendar/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 
 
 
@@ -13,7 +13,7 @@ async function getHandler() {
 }
 
 // POST → crée une charge fixe (proposition confirmée, ou ajout manuel)
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = z.object(fixedCostFields).safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -22,3 +22,4 @@ export async function POST(req: Request) {
 }
 
 export const GET = safeGet("/api/fixed-costs", getHandler);
+export const POST = safeRoute("/api/fixed-costs POST", postHandler);

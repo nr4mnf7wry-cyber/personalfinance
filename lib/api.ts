@@ -77,5 +77,9 @@ export function sendJson(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE
 
 /** Message d'erreur lisible d'une réponse en échec. */
 export async function errorOf(r: Response | null, fallback = "Erreur"): Promise<string> {
-  return (await r?.json().catch(() => null))?.error ?? fallback;
+  if (!r) return `${fallback} (connexion au serveur impossible)`;
+  const b = await r.json().catch(() => null);
+  const msg = b?.error ?? fallback;
+  // Code technique (ex. P2028) joint au message d'une erreur serveur : c'est lui qui permet le diagnostic
+  return r.status >= 500 ? `${msg} · détail : ${b?.code ?? `statut ${r.status}`}` : msg;
 }

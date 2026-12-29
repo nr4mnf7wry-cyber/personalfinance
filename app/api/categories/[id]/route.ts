@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { logRouteError } from "@/lib/server/logError";
+import { writeFailed, safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -20,7 +20,7 @@ const schema = z.object({
 });
 
 // PATCH /api/categories/:id -> renommer / changer de groupe / date d'expiration / flags
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -74,13 +74,12 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de ce nom existe déjà dans ce groupe" }, { status: 409 });
     }
-    logRouteError("/api/categories PATCH", err);
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
+    return writeFailed("/api/categories PATCH", err, "Erreur serveur");
   }
 }
 
 // DELETE /api/categories/:id -> supprimer la catégorie (garde l'historique déjà saisi)
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -92,3 +91,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await prisma.category.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/categories/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/categories/[id] DELETE", deleteHandler);

@@ -3,13 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { scenarioParamsSchema } from "@/lib/schemas/scenarioSchema";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 async function own(id: string, userId: string) {
   const s = await prisma.scenario.findUnique({ where: { id } });
   return s && s.userId === userId ? s : null;
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   const parsed = z.object({ name: z.string().min(1).max(60).optional(), params: scenarioParamsSchema.optional() }).safeParse(await req.json().catch(() => null));
@@ -18,9 +19,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json(u);
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   await prisma.scenario.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/scenarios/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/scenarios/[id] DELETE", deleteHandler);

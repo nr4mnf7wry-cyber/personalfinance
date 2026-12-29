@@ -5,13 +5,14 @@ import { goalPatchSchema, goalData, targetAmountError } from "@/lib/goals/schema
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { foreignIdProblem } from "@/lib/server/ownership";
+import { safeRoute } from "@/lib/server/readError";
 
 async function own(userId: string, id: string) {
   const g = await prisma.goal.findUnique({ where: { id }, include: { lines: true, contributions: true } });
   return g && g.userId === userId ? g : null;
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const existing = await own(auth.userId, params.id);
   if (!existing) return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
@@ -47,7 +48,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json(await prisma.goal.findUnique({ where: { id: existing.id }, include: { lines: { orderBy: { order: "asc" } }, contributions: true } }));
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const existing = await own(auth.userId, params.id);
   if (!existing) return NextResponse.json({ error: "Objectif introuvable" }, { status: 404 });
@@ -56,3 +57,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await prisma.goal.delete({ where: { id: existing.id } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/goals/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/goals/[id] DELETE", deleteHandler);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   date: z.string().max(40).optional(), // par défaut : maintenant
@@ -10,7 +11,7 @@ const schema = z.object({
 });
 
 // POST /api/private-investments/:id/valuations -> ajoute un point de réévaluation
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+async function postHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -36,3 +37,4 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   return NextResponse.json(valuation, { status: 201 });
 }
+export const POST = safeRoute("/api/private-investments/[id]/valuations POST", postHandler);

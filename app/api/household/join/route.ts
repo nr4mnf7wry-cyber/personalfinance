@@ -4,12 +4,13 @@ import { hitLimit } from "@/lib/loginLimit";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { inviteCutoff, inviteExpired, normalizeInviteCode } from "@/lib/server/invite";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({ code: z.string().min(1).max(64) });
 const INVALID = () => NextResponse.json({ error: "Code invalide, expiré ou déjà utilisé" }, { status: 404 });
 
 // POST /api/household/join -> rejoint le foyer associé à un code d'invitation valide (48 h, usage unique)
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -43,3 +44,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, householdId: invite.householdId });
 }
+export const POST = safeRoute("/api/household/join POST", postHandler);

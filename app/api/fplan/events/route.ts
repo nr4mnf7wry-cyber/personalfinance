@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { lifeEventSchema } from "@/lib/server/fplanSchema";
 import { fdb } from "@/lib/server/fplanStore";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 
 const out = (e: { id: string; date: string; label: string; effects: unknown }) => ({ id: e.id, date: e.date, label: e.label, effects: e.effects });
 
@@ -18,7 +17,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = lifeEventSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -26,7 +25,7 @@ export async function POST(req: Request) {
     if ((await fdb.lifeEvent.count({ where: { userId: auth.userId } })) >= 200) return NextResponse.json({ error: "Trop d'événements" }, { status: 400 });
     return NextResponse.json(out(await fdb.lifeEvent.create({ data: { userId: auth.userId, ...p.data } })));
   } catch (err) {
-    logRouteError("/api/fplan/events POST", err);
-    return NextResponse.json({ error: "Événement non enregistré. Réessayez dans un instant." }, { status: 500 });
+    return writeFailed("/api/fplan/events POST", err, "Événement non enregistré. Réessayez dans un instant.");
   }
 }
+export const POST = safeRoute("/api/fplan/events POST", postHandler);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -17,7 +18,7 @@ const schema = z.object({
 
 // PATCH /api/debts/:id -> modifie la dette et resynchronise la catégorie liée
 // (nom + date de fin) si le nom, la date de début ou la durée changent
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -66,7 +67,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE /api/debts/:id -> supprime la dette et sa catégorie liée (garde l'historique déjà saisi)
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -82,3 +83,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
 
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/debts/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/debts/[id] DELETE", deleteHandler);

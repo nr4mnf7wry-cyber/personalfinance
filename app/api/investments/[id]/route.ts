@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
 import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, openLotTax, providedLotTax, readLotTax, sealLotTax, type LotTax } from "@/lib/server/lotTaxStore";
+import { safeRoute } from "@/lib/server/readError";
 import { NO_KEY } from "@/lib/server/taxAuth";
 
 // Colonne lotTaxEnc (migration 20261225010000_lot_tax_encrypted) absente du client Prisma non régénéré.
@@ -29,7 +30,7 @@ const schema = z.object({
 });
 
 // PATCH /api/investments/:id -> modifier une transaction (achat ou vente)
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -94,7 +95,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE /api/investments/:id -> supprimer une transaction
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -106,3 +107,5 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   await prisma.transaction.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/investments/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/investments/[id] DELETE", deleteHandler);

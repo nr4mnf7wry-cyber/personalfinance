@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 // Préférences d'interface de l'utilisateur (aucune donnée financière).
 const schema = z.object({
@@ -52,7 +52,7 @@ export async function GET() {
   }
 }
 
-export async function PATCH(req: Request) {
+async function patchHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Préférences invalides" }, { status: 400 });
@@ -66,3 +66,4 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Enregistrement impossible" }, { status: 500 });
   }
 }
+export const PATCH = safeRoute("/api/preferences PATCH", patchHandler);

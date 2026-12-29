@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -16,7 +16,7 @@ export async function GET() {
 
 const schema = z.object({ ruleKey: z.string().max(40), subjectKey: z.string().max(300), action: z.enum(["dismiss", "snooze", "reset"]), days: z.number().int().min(1).max(90).optional() });
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   const p = schema.safeParse(await req.json().catch(() => null));
@@ -29,3 +29,4 @@ export async function POST(req: Request) {
   await prisma.insightState.upsert({ where, update: { status, snoozedUntil }, create: { userId, ruleKey, subjectKey, status, snoozedUntil } });
   return NextResponse.json({ ok: true });
 }
+export const POST = safeRoute("/api/insights/state POST", postHandler);
