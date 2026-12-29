@@ -13,11 +13,26 @@ import { join } from "node:path";
 
 const PRISMA = join("node_modules", ".bin", process.platform === "win32" ? "prisma.cmd" : "prisma");
 
-function run(args) {
+// Erreurs passagères : base serverless endormie (P1001, délai de connexion P1002/P1008), connexion coupée (P1017) ou
+// verrou de migration tenu par un autre build lancé en même temps. La commande est relancée (jusqu'à 4 essais) :
+// `migrate deploy` et les scripts de données sont rejouables sans risque (migrations suivies, ON CONFLICT).
+const TRANSIENT = /P1001|P1002|P1008|P1017|advisory lock|Can't reach database|Timed out|ECONNRESET|ETIMEDOUT/i;
+const WAIT_S = [5, 15, 30];
+function sleep(s) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000); }
+
+function runOnce(args) {
   const r = spawnSync(PRISMA, args, { encoding: "utf8" });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   process.stdout.write(out);
   return { ok: r.status === 0, out };
+}
+function run(args) {
+  for (let i = 0; ; i++) {
+    const r = runOnce(args);
+    if (r.ok || i >= WAIT_S.length || !TRANSIENT.test(r.out)) return r;
+    console.log(`[db-deploy] Base momentanément indisponible — nouvel essai dans ${WAIT_S[i]} s (${i + 2}/${WAIT_S.length + 1}).`);
+    sleep(WAIT_S[i]);
+  }
 }
 
 // Scripts de données rejouables (reprise d'historique, paramètres fiscaux), exécutés après
