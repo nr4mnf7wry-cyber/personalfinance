@@ -29,6 +29,9 @@ export async function POST(req: Request) {
   const blocking = blockingChecks(v.checks, v.acknowledge);
   if (blocking) return NextResponse.json({ error: "Contrôles en erreur : confirmez pour enregistrer quand même.", code: "checks_error", errors: blocking }, { status: 409 });
   if (new Set(v.lines.map((l) => l.key)).size !== v.lines.length) return NextResponse.json({ error: "Ligne en double" }, { status: 400 });
+  // Années des cellules : atterrissage N (= baseYear − 1) à N+X ; chacune une seule fois par ligne
+  const outside = v.lines.some((l) => l.cells.some((c) => c.year < v.baseYear - 1 || c.year > v.baseYear + v.horizon - 1) || new Set(l.cells.map((c) => c.year)).size !== l.cells.length);
+  if (outside) return NextResponse.json({ error: "Année de cellule hors horizon ou en double" }, { status: 400 });
   try {
     const data = {
       userId: auth.userId, label: v.label, type: v.type, status: v.activate ? "active" : "draft", baseYear: v.baseYear, horizon: v.horizon,

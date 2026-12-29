@@ -175,12 +175,14 @@ describe("/api/fplan/versions", () => {
     expect(data.userId).toBe("u1");
     expect(data.lines.create[0]).toMatchObject({ key: "rev:salary:0", sourceKind: "salary", parentKey: null, cells: { create: [{ year: 2027, refValue: 42000, userValue: null }] } });
   });
-  it("lignes en double ou trop d'années → 400", async () => {
+  it("lignes en double, trop d'années ou année hors horizon → 400", async () => {
     setup();
     const { POST } = await import("@/app/api/fplan/versions/route");
     expect((await POST(req("/x", "POST", version({ lines: [line(), line()] })))).status).toBe(400);
     const cells = Array.from({ length: 12 }, (_, i) => ({ year: 2027 + i, refValue: 1, userValue: null, overridden: false }));
     expect((await POST(req("/x", "POST", version({ lines: [line({ cells })] })))).status).toBe(400);
+    expect((await POST(req("/x", "POST", version({ lines: [line({ cells: [{ year: 2035, refValue: 1, userValue: null, overridden: false }] })] })))).status).toBe(400);
+    expect((await POST(req("/x", "POST", version({ lines: [line({ cells: [{ year: 2026, refValue: 1, userValue: null, overridden: false }] })] })))).status).toBe(200);
   });
   it("[id] : version d'un autre utilisateur → 404 ; DELETE archive, n'efface jamais", async () => {
     setup(); h.db.planVersion.updateMany = vi.fn(async (a: any) => ({ count: a.where.userId === "u1" && a.where.id === "mine" ? 1 : 0 })); h.db.planVersion.delete = vi.fn();
