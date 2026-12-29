@@ -10,6 +10,7 @@ import PlanGrid from "@/components/fplan/PlanGrid";
 import PlanMobileList from "@/components/fplan/PlanMobileList";
 import PlanSummary from "@/components/fplan/PlanSummary";
 import PlanWizard from "@/components/fplan/PlanWizard";
+import ReforecastPanel from "@/components/fplan/ReforecastPanel";
 import { usePlanDraft } from "@/components/fplan/usePlanDraft";
 import { SaveDrawer, VersionPicker, WORKING, type SaveRequest } from "@/components/fplan/VersionBar";
 import Button from "@/components/ui/Button";
@@ -106,6 +107,7 @@ export default function PlanAnnuelClient() {
       <Segmented label="Année du plan" items={[Y, Y + 1].map((y) => ({ id: String(y), label: `Plan ${y}` }))} value={String(planYear)} onChange={(v) => setPlanYear(Number(v))} />
       {versions.length > 0 && <VersionPicker versions={versions} value={viewId} onChange={setViewId} />}
       {!wizardOpen && !readOnly && <Button size="sm" variant="secondary" onClick={() => setWizard(true)}>Préparer le plan {N1}</Button>}
+      {planYear === Y && !wizardOpen && <ReforecastPanel year={Y} />}
       {!readOnly && !wizardOpen && <Button size="sm" variant="primary" disabled={!result || busy} onClick={() => setSaving({ activate: !data.activeSummary })}>Enregistrer une version</Button>}
     </PageHeader>
   );

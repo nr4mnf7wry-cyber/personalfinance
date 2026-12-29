@@ -87,7 +87,7 @@ export default function DashboardGeneral() {
             { label: "Dettes", value: s.totalDebtRemaining, sign: "−" as const },
           ]} />
         </>}
-        status={[...(s.liquidBalance == null ? [{ tone: "warning" as const, text: <>Solde non saisi : liquidités non comptées · <Link href="/input">Saisie</Link></> }] : []), ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
+        status={[...(active.error ? [{ tone: "warning" as const, text: <>Plan indisponible : suivi plan / réel masqué</> }] : []), ...(s.liquidBalance == null ? [{ tone: "warning" as const, text: <>Solde non saisi : liquidités non comptées · <Link href="/input">Saisie</Link></> }] : []), ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
         {s.liquidAsOf && <p className="text-caption text-muted mt-2">Liquidités, placements, non coté et dettes au {formatDate(s.wealthAsOf)}</p>}
       </Statement>
 

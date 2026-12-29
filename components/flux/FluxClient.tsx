@@ -72,6 +72,7 @@ export default function FluxClient() {
     <div className="space-y-8">
       <PageHeader title="Ce mois" menu={[{ label: "Saisir", href: "/input" }, { label: "Analyse des dépenses", href: "/plan/analyse" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
         { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
+      {c.plan.error && <p className="text-caption text-warning -mt-6">Plan indisponible : objectifs du mois selon vos réglages, pas selon le plan.</p>}
       {prepare != null && <p className="text-caption text-muted -mt-6"><Link href="/plan/annuel" className="text-accent-strong hover:underline">Préparer le plan {prepare}</Link></p>}
       <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod}
         intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
