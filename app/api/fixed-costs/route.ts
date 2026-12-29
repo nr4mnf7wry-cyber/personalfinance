@@ -3,10 +3,11 @@ import { z } from "zod";
 import { fixedCostFields } from "@/lib/calendar/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeGet } from "@/lib/server/readError";
 
 
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   return NextResponse.json(await prisma.fixedCost.findMany({ where: { userId: auth.userId, archived: false }, orderBy: [{ dayOfMonth: "asc" }, { name: "asc" }] }));
 }
@@ -19,3 +20,5 @@ export async function POST(req: Request) {
   if (p.data.debtId && !(await prisma.debt.findFirst({ where: { id: p.data.debtId, userId: auth.userId } }))) return NextResponse.json({ error: "Dette introuvable" }, { status: 404 });
   return NextResponse.json(await prisma.fixedCost.create({ data: { userId: auth.userId, ...p.data, confirmed: p.data.confirmed ?? true } }));
 }
+
+export const GET = safeGet("/api/fixed-costs", getHandler);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
+import { safeGet } from "@/lib/server/readError";
 import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
 
 // Historique des calculs : on ne garde que les 20 derniers par année. Aucun montant en clair.
@@ -12,7 +13,7 @@ const runSchema = z.object({
   changes: z.array(z.object({ label: z.string().max(200), before: z.number().nullable(), after: z.number().nullable(), delta: z.number() })).max(20),
 });
 
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
@@ -35,3 +36,5 @@ export async function POST(req: Request) {
   if (old.length) await prisma.taxCalculationRun.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
   return NextResponse.json({ createdAt: row.createdAt });
 }
+
+export const GET = safeGet("/api/tax/runs", getHandler);

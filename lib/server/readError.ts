@@ -12,3 +12,12 @@ export function readFailed(route: string, err: unknown, error = "Lecture impossi
   // Le code technique (ex. P2024 = délai de connexion dépassé) part avec la réponse pour le diagnostic : jamais de donnée
   return NextResponse.json({ error, code }, { status: 500 });
 }
+
+/** Enveloppe un GET de route : toute erreur non prévue (base injoignable, pool saturé…) devient un 500 JSON
+ *  { error, code } — jamais une page d'erreur brute « Erreur 500 » sans cause. */
+export function safeGet<A extends unknown[]>(route: string, handler: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try { return await handler(...args); }
+    catch (err) { return readFailed(route, err); }
+  };
+}

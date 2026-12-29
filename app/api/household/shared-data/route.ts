@@ -5,12 +5,13 @@ import {
   foldCosts, SHARED_ACCOUNT_SELECT, SHARED_BALANCE_SELECT, SHARED_DEBT_SELECT, SHARED_ENTRY_SELECT, SHARED_ENTRY_WHERE_GROUP,
   SHARED_GOAL_SELECT, SHARED_PLAN_SELECT, SHARED_PLAN_VERSION_WHERE, SHARED_PRIVATE_SELECT, SHARED_TX_SELECT, sharedPlanSalary, TX_COST_SELECT,
 } from "@/lib/server/householdShare";
+import { safeGet } from "@/lib/server/readError";
 
 // GET /api/household/shared-data
 // Renvoie, pour chaque AUTRE membre du foyer, uniquement les modules qu'il/elle a
 // explicitement rendus visibles (rien par défaut). Les données restent attribuées
 // nommément à leur propriétaire — jamais fusionnées silencieusement avec les tiennes.
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -70,3 +71,5 @@ export async function GET() {
 
   return NextResponse.json({ members: result });
 }
+
+export const GET = safeGet("/api/household/shared-data", getHandler);

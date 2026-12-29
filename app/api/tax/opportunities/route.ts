@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeGet } from "@/lib/server/readError";
 import { yearOf } from "@/lib/server/taxAuth";
 
 // Statut choisi par l'utilisateur pour une opportunité (fait / ignoré). Aucun montant stocké.
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
@@ -22,3 +23,5 @@ export async function PUT(req: Request) {
   else await prisma.taxOpportunityState.upsert({ where, update: { status: p.data.status }, create: { userId: u.userId, incomeYear: p.data.incomeYear, key: p.data.key, status: p.data.status } });
   return NextResponse.json({ ok: true });
 }
+
+export const GET = safeGet("/api/tax/opportunities", getHandler);

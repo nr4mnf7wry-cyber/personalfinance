@@ -6,11 +6,12 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
 import { foreignIdProblem } from "@/lib/server/ownership";
+import { safeGet } from "@/lib/server/readError";
 
 const ymOf = (q: URLSearchParams) => { const y = Number(q.get("annee")), m = Number(q.get("mois")); return Number.isInteger(y) && y > 1999 && y < 2101 && m >= 1 && m <= 12 ? { y, m } : null; };
 
 // GET /api/days?annee=2026&mois=12 → tout ce qu'il faut au calendrier d'un mois (une seule requête)
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = ymOf(new URL(req.url).searchParams); if (!p) return NextResponse.json({ error: "Mois invalide" }, { status: 400 });
   const { userId } = auth;
@@ -59,3 +60,5 @@ export async function POST(req: Request) {
   });
   return NextResponse.json(out);
 }
+
+export const GET = safeGet("/api/days", getHandler);

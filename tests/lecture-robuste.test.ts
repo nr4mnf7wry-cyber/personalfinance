@@ -62,3 +62,13 @@ describe("écritures : rejouées seulement si la base n'a pas été atteinte", (
     expect(n).toBe(1);
   });
 });
+
+describe("connexions serverless", () => {
+  it("une connexion par instance sur Vercel, réglage existant respecté, rien hors serverless", async () => {
+    const { serverlessUrl } = await import("@/lib/server/dbUrl");
+    expect(serverlessUrl("postgres://u:p@h/db", true)).toBe("postgres://u:p@h/db?connection_limit=1&pool_timeout=20");
+    expect(serverlessUrl("postgres://u:p@h/db?sslmode=require", true)).toBe("postgres://u:p@h/db?sslmode=require&connection_limit=1&pool_timeout=20");
+    expect(serverlessUrl("postgres://u:p@h/db?connection_limit=3", true)).toBe("postgres://u:p@h/db?connection_limit=3");
+    expect(serverlessUrl("postgres://u:p@h/db", false)).toBe("postgres://u:p@h/db");
+  });
+});

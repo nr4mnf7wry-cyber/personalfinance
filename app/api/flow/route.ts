@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeGet } from "@/lib/server/readError";
 
 // GET /api/flow → mois du flux enregistrés (charges fixes confirmées, répartitions)
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   return NextResponse.json(await prisma.monthFlow.findMany({ where: { userId: auth.userId }, orderBy: [{ year: "asc" }, { month: "asc" }] }));
 }
@@ -44,3 +45,5 @@ export async function POST(req: Request) {
   });
   return NextResponse.json({ ok: true });
 }
+
+export const GET = safeGet("/api/flow", getHandler);

@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { inviteCutoff } from "@/lib/server/invite";
+import { safeGet } from "@/lib/server/readError";
 
 // GET /api/household -> le foyer actuel (membres, invitations en attente non expirées), ou null
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -38,3 +39,5 @@ export async function POST() {
 
   return NextResponse.json({ household }, { status: 201 });
 }
+
+export const GET = safeGet("/api/household", getHandler);
