@@ -16,7 +16,7 @@ import { monthIndex, monthKey } from "@/lib/month";
 import { r2 } from "@/lib/num";
 
 export type LandingResult = {
-  year: number; method: LandingMethod; ytd: number | null; remaining: number | null; landing: number | null;
+  year: number; asOfMonth: number; method: LandingMethod; ytd: number | null; remaining: number | null; landing: number | null;
   /** Ponctuels de l'année N (tous mois) compris dans l'atterrissage : retirés de la base de la référence N+1. */
   oneOffs: number;
   incomplete: boolean; fallback?: "run_rate_first_year"; explain: Explain;
@@ -116,5 +116,5 @@ export function landing(line: PlanLine, actualsN_1: MonthActual[], actualsN: Mon
   const land = rem == null ? null : r2((ytd ?? 0) + rem);
   if (incomplete) flag(ex, "incomplete");
   step(ex, `Atterrissage ${N}`, land);
-  return { year: N, method, ytd, remaining: rem, landing: land, oneOffs, incomplete, ...(fallback ? { fallback } : {}), explain: ex };
+  return { year: N, asOfMonth: M, method, ytd, remaining: rem, landing: land, oneOffs, incomplete, ...(fallback ? { fallback } : {}), explain: ex };
 }
