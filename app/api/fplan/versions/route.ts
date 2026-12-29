@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { blockingChecks, versionPostSchema } from "@/lib/server/fplanSchema";
-import { fdb, lineToDb, versionSummary } from "@/lib/server/fplanStore";
+import { fdb, versionRows, versionSummary } from "@/lib/server/fplanStore";
 import { logRouteError } from "@/lib/server/logError";
 import { readFailed } from "@/lib/server/readError";
 
@@ -33,15 +33,20 @@ export async function POST(req: Request) {
   const outside = v.lines.some((l) => l.cells.some((c) => c.year < v.baseYear - 1 || c.year > v.baseYear + v.horizon - 1) || new Set(l.cells.map((c) => c.year)).size !== l.cells.length);
   if (outside) return NextResponse.json({ error: "Année de cellule hors horizon ou en double" }, { status: 400 });
   try {
-    const data = {
-      userId: auth.userId, label: v.label, type: v.type, status: v.activate ? "active" : "draft", baseYear: v.baseYear, horizon: v.horizon,
-      asOfYear: v.asOf.year, asOfMonth: v.asOf.month, settingsSnapshot: v.settingsSnapshot, checks: v.checks,
-      lines: { create: v.lines.map(lineToDb) },
-    };
-    const created = await fdb.$transaction(async (tx: typeof fdb) => {
-      if (v.activate) await tx.planVersion.updateMany({ where: { userId: auth.userId, baseYear: v.baseYear, type: v.type, status: "active" }, data: { status: "archived" } });
-      return tx.planVersion.create({ data });
-    });
+    // Transaction groupée (pas interactive) : la version, ses lignes et ses cellules sont écrites ensemble ou pas du tout.
+    const id = crypto.randomUUID();
+    const { lineRows, cellRows } = versionRows(id, v.lines);
+    const ops = [
+      ...(v.activate ? [fdb.planVersion.updateMany({ where: { userId: auth.userId, baseYear: v.baseYear, type: v.type, status: "active" }, data: { status: "archived" } })] : []),
+      fdb.planVersion.create({ data: {
+        id, userId: auth.userId, label: v.label, type: v.type, status: v.activate ? "active" : "draft", baseYear: v.baseYear, horizon: v.horizon,
+        asOfYear: v.asOf.year, asOfMonth: v.asOf.month, settingsSnapshot: v.settingsSnapshot, checks: v.checks,
+      } }),
+      fdb.planLine.createMany({ data: lineRows }),
+      fdb.planCell.createMany({ data: cellRows }),
+    ];
+    const results = await fdb.$transaction(ops);
+    const created = results[v.activate ? 1 : 0];
     return NextResponse.json(versionSummary(created));
   } catch (err) {
     logRouteError("/api/fplan/versions POST", err);
