@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalVerdict } from "@/lib/goals/verdict";
+import { goalVerdict, goalView } from "@/lib/goals/verdict";
 import { savingsStatus } from "@/lib/plan/savingsStatus";
 import { lastAmountFor } from "@/lib/planner/model";
 describe("glisser une catégorie : dernier montant repris", () => {
@@ -21,13 +21,23 @@ describe("épargne du mois : atteinte ou non", () => {
   it("sans objectif : seulement l'épargne mesurée", () => expect(savingsStatus(300, null, null)).toEqual({ kind: "no_target", realised: 300 }));
 });
 
-describe("objectif : verdict", () => {
-  const base = { remaining: 82609, monthsLeft: 0, required: null, pct: 0.174, completion: new Date(2033, 10, 1), feasibility: "not_feasible" as const, reasons: [], milestones: [],
-    options: [{ kind: "delay" as const, label: "", value: 83 }, { kind: "reduce" as const, label: "", value: 82610 }] };
-  it("échéance dépassée : signalée, date au rythme prévu et choix chiffrés", () => {
-    const v = goalVerdict(base, { target: 100000, current: 17391, targetDate: new Date(2026, 11, 1) }, 1000);
-    expect(v).toMatchObject({ kind: "late", tone: "negative", passed: true, monthly: 1000, choices: [{ kind: "delay", value: 83 }, { kind: "reduce", value: 82610 }] });
+describe("objectif : verdict (d'après le plan)", () => {
+  // Avant : verdict tiré de l'ancien calcul à intérêts composés (échéance en mois, « décaler de 83 mois ») ; désormais
+  // statut, année d'atteinte et options viennent de goalOutcomes (plan pluriannuel).
+  const outcome = { id: "w", fundedByYear: { 2027: 6000, 2028: 6000 }, valueByYear: { 2027: 23000, 2028: 29500 }, completionYear: 2033, completionBeyondHorizon: true,
+    probability: 0.31, status: "not_feasible" as const, gap: 82610, explain: { steps: [], monthsUsed: [], flags: [] },
+    options: [{ kind: "increase" as const, perMonth: 120, year: 2027 }, { kind: "delay" as const, year: 2033 }, { kind: "cut_pillar" as const, pillar: "plaisir" as const, pct: 8 }] };
+  const today = new Date(2026, 11, 29);
+  it("échéance dépassée : signalée, année du plan et options chiffrées", () => {
+    const v = goalVerdict(goalView(outcome, { target: 100000, current: 17391 }, 2027), { target: 100000, current: 17391, targetDate: new Date(2026, 10, 1) }, today);
+    expect(v).toMatchObject({ kind: "late", tone: "negative", passed: true, deadlineYear: 2026, year: 2033, beyond: true, perMonth: 500,
+      choices: [{ kind: "increase", perMonth: 120, year: 2027 }, { kind: "delay", year: 2033 }, { kind: "cut_pillar", pillar: "plaisir", pct: 8 }] });
   });
-  it("atteint", () => expect(goalVerdict({ ...base, feasibility: "done", options: [] }, { target: 1, current: 1, targetDate: null }, null)).toEqual({ kind: "done" }));
-  it("montant actuel inconnu : jamais 0", () => expect(goalVerdict({ ...base, feasibility: "unknown" }, { target: 1000, current: null, targetDate: null }, 100)).toEqual({ kind: "no_current" }));
+  it("atteint", () => expect(goalVerdict(goalView(outcome, { target: 1, current: 1 }, 2027), { target: 1, current: 1, targetDate: null })).toEqual({ kind: "done" }));
+  it("montant actuel inconnu : jamais 0", () => expect(goalVerdict(goalView(outcome, { target: 1000, current: null }, 2027), { target: 1000, current: null, targetDate: null })).toEqual({ kind: "no_current" }));
+  it("hors du plan : aucun calcul de remplacement", () => {
+    const v = goalView(null, { target: 1000, current: 100 }, 2027);
+    expect(v).toMatchObject({ status: "unknown", inPlan: false, completionYear: null, perMonth: null });
+    expect(goalVerdict(v, { target: 1000, current: 100, targetDate: null })).toEqual({ kind: "no_plan" });
+  });
 });

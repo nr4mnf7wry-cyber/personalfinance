@@ -29,6 +29,8 @@ export type Preferences = {
   monthEndReflection?: boolean;
   // Épargne totale hors avoirs bloqués (actions employeur en période de blocage)
   excludeLockedSavings?: boolean;
+  // Objectifs : comparaison unique « Nouvelles dates prévues » (ancien calcul → plan) déjà vue (date ISO)
+  goalsPlanMigrationSeenAt?: string;
 };
 
 export type EmployerPlan = {

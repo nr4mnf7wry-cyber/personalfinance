@@ -41,7 +41,6 @@ export function resolveGoal(g: GoalRow, s: Sources): { input: GoalInput; current
     if (!debt) reasons.push("Liez une dette (Patrimoine › Dettes)");
   }
   return { input: { id: g.id, name: g.name, type: g.type, priority: g.priority, target, current, targetDate: g.targetDate ? new Date(g.targetDate) : null,
-    monthlyPlanned: g.monthlyPlanned, expectedReturnPct: g.type === "wealth" ? g.expectedReturnPct : null,
     contributions: g.type === "project" ? g.contributions : undefined }, currentSource, targetSource, reasons };
 }
 

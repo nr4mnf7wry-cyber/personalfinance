@@ -3,8 +3,8 @@
 // objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useMemo } from "react";
-import { FeasBadge, fmtMonth, Progress } from "@/components/goals/GoalBits";
+import { useMemo, useState } from "react";
+import { FeasBadge, fmtYear, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import Equation from "@/components/ui/Equation";
@@ -22,6 +22,7 @@ import { useAlerts } from "@/lib/hooks/useAlerts";
 import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
 import { useGoalsDataFrom } from "@/lib/hooks/useGoalsData";
+import { EMPTY_PLAN_GOALS, planGoalsLoader, useGoalViews, type PlanGoals } from "@/lib/hooks/usePlanGoals";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 import { msg } from "@/lib/i18n/dashboard";
@@ -36,7 +37,10 @@ export default function DashboardGeneral() {
   const s = useWealthSnapshot();
   const { prefs, ready: prefsReady, update } = usePreferences();
   const gd = useGoalsDataFrom(s);
-  const { alerts, act } = useAlerts(s, prefs, prefsReady, gd, 2);
+  // Objectifs : statut et année prévue d'après le plan pluriannuel (calculé hors du fil principal, après le premier affichage)
+  const [plan, setPlan] = useState<PlanGoals>(EMPTY_PLAN_GOALS);
+  const views = useGoalViews(gd.plans, plan);
+  const { alerts, act } = useAlerts(s, prefs, prefsReady, gd, 2, plan.result ? views : undefined);
   const ctx = useCalendarContext();
   const cm = useCalendarMonth(CY, CM, { plannedSavings: ctx.plannedSavings });
 
@@ -54,11 +58,13 @@ export default function DashboardGeneral() {
   if (s.loading || !prefsReady) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
   const main = gd.plans.find((p) => !p.goal.archived && p.goal.status !== "closed") ?? null;
+  const mv = main ? views.get(main.goal.id) ?? null : null;
   const t = cm.cal?.totals;
   const split = savings && savings.savings != null && savings.market != null ? { a: Math.max(0, savings.savings), b: Math.abs(savings.market) } : null;
 
   return (
     <div className="space-y-6">
+      {planGoalsLoader(0, setPlan)}
       <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
 
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && s.wealth.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
@@ -116,9 +122,9 @@ export default function DashboardGeneral() {
           <h2 className="text-small text-muted">{msg("dashboard.dashboardGeneral.objectif_principal")}</h2>
           {main ? (
             <Link href={`/plan/objectifs?objectif=${main.goal.id}`} className="block space-y-2 group">
-              <div className="flex items-center justify-between gap-2"><span className="font-medium truncate group-hover:underline">{main.goal.name}</span><FeasBadge f={main.plan.feasibility} /></div>
-              <Progress pct={main.plan.pct} label={`Progression de ${main.goal.name}`} />
-              <p className="text-small text-muted tabular-nums">{main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />} / {main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />} · {main.plan.pct === 1 ? "atteint" : `vers ${fmtMonth(main.plan.completion)}`}</p>
+              <div className="flex items-center justify-between gap-2"><span className="font-medium truncate group-hover:underline">{main.goal.name}</span>{mv && (plan.loading && !mv.inPlan ? <span className="text-caption text-muted">Calcul…</span> : <FeasBadge f={mv.status} />)}</div>
+              <Progress pct={main.pct} label={`Progression de ${main.goal.name}`} />
+              <p className="text-small text-muted tabular-nums">{main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />} / {main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />} · {mv?.status === "done" ? "atteint" : `vers ${fmtYear(mv?.completionYear ?? null, mv?.beyondHorizon)}`}</p>
             </Link>
           ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/objectifs?nouveau=1" className="underline">Créer un objectif</Link></p>}
         </section>

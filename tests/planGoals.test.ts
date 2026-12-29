@@ -1,6 +1,5 @@
 // Plan unifié : hypothèses (capacité = épargne réelle moyenne) et sources des objectifs (cascade / parts fixes).
 import { describe, it, expect } from "vitest";
-import { feasibilityCheck, planGoal } from "@/lib/goals/plan";
 import { allocateGoals, type SourceValue } from "@/lib/goals/sources";
 import { averageRealSavings, blendedReturn, effectiveAssumptions } from "@/lib/plan/assumptions";
 
@@ -58,16 +57,6 @@ describe("sources des objectifs", () => {
   });
 });
 
-describe("contrôle d'ensemble des objectifs", () => {
-  const today = new Date(2026, 11, 20);
-  const mk = (id: string, priority: number, target: number, current: number, date: Date) => { const input = { id, name: id, type: "project" as const, priority, target, current, targetDate: date, monthlyPlanned: null, expectedReturnPct: null };
-    return { id, name: id, priority, input, plan: planGoal(input, null, today) }; };
-  const gs = [mk("Mariage", 1, 12000, 0, new Date(2027, 11, 1)), mk("Voiture", 2, 6000, 0, new Date(2027, 5, 1))];
-  it("somme des versements requis vs capacité, options calculées", () => {
-    const r = feasibilityCheck(gs, 1200, today);
-    expect(r.required).toBe(1000 + 1000); expect(r.gap).toBe(800); expect(r.ok).toBe(false);
-    expect(r.options[0]).toMatchObject({ kind: "capacity", value: 800 });
-    const delay = r.options.find((o) => o.kind === "delay")!; expect(delay.goalId).toBe("Voiture"); expect(delay.value).toBe(24); // 200 €/mois → 30 mois au lieu de 6
-  });
-  it("capacité inconnue : pas de verdict", () => { expect(feasibilityCheck(gs, null, today).ok).toBeNull(); });
-});
+// Retiré : « contrôle d'ensemble des objectifs » (feasibilityCheck : versements requis à intérêts composés vs capacité des
+// Hypothèses). Le plan pluriannuel le remplace : capacité d'épargne du plan, allocation par priorité, écart et options par
+// objectif (tests/fplan/allocation.test.ts, tests/plan-D.test.ts).

@@ -38,6 +38,8 @@ const schema = z.object({
   }).optional(),
   monthEndReflection: z.boolean().optional(),
   excludeLockedSavings: z.boolean().optional(),
+  // Objectifs : comparaison unique « Nouvelles dates prévues » (ancien calcul → plan) déjà vue
+  goalsPlanMigrationSeenAt: z.string().max(40).optional(),
 }).strict();
 
 export async function GET() {

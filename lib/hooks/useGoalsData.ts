@@ -2,7 +2,8 @@
 // Objectifs + flux : une seule source pour Plan (Ce mois, Objectifs, Projection) et la Vue d'ensemble.
 // Montant actuel : calculé à partir des sources liées (comptes, placements, épargne-pension, épargne totale), réparties
 // par priorité ou parts fixes (lib/goals/sources.ts) ; sans source liée, calcul historique par type (lib/goals/current.ts).
-// Capacité d'épargne : celle des Hypothèses (par défaut, épargne réelle moyenne des 6 derniers mois).
+// Financement, année d'atteinte, probabilité et statut : PAS ici — ils viennent du plan pluriannuel (lib/hooks/usePlanGoals,
+// computePlan → goalOutcomes). Ce module ne fournit que la cible et le montant actuel (point de départ du plan).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
 import { localToday } from "@/lib/dates";
@@ -10,11 +11,10 @@ import type { Entry } from "@/lib/finance/aggregate";
 import { debtRemaining } from "@/lib/finance/metrics";
 import { computeMonthFlow, type MonthFlowRow } from "@/lib/flux/flow";
 import { allocGoalOf, resolveGoal, type GoalRow, type Sources } from "@/lib/goals/current";
-import { planGoal } from "@/lib/goals/plan";
+import { progressOf } from "@/lib/goals/plan";
 import { allocateGoals, type GoalSource, type SourceValue } from "@/lib/goals/sources";
 import { useAssumptionsFrom } from "@/lib/hooks/useAssumptions";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
-import { blendedReturn } from "@/lib/plan/assumptions";
 import { latestSavingsStock } from "@/lib/savings/savings";
 
 const endOfMonth = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
@@ -85,23 +85,15 @@ export function useGoalsDataFrom(s: ReturnType<typeof useWealthSnapshot>) {
   const allocation = useMemo(() => allocateGoals((goals ?? []).filter((g) => !g.archived && g.status !== "closed" && Array.isArray(g.sources) && g.sources.length)
     .map((g) => allocGoalOf(g, sources)),
     sourceValues, assumptions.allocationMode), [goals, sources, sourceValues, assumptions.allocationMode]);
-  const portfolioReturn = useMemo(() => {
-    const v = { equity: 0, bond: 0, cash: 0, real_estate: 0 } as Record<string, number>;
-    for (const it of (s.portfolio?.items ?? []) as any[]) { const cls = (s.instruments as any[]).find((i) => i.id === it.key)?.assetClass; const val = it.valueEur ?? it.costEur ?? 0;
-      if (cls === "bond") v.bond += val; else if (cls === "cash") v.cash += val; else if (cls === "real_estate") v.real_estate += val; else if (cls === "mixed") { v.equity += val / 2; v.bond += val / 2; } else v.equity += val; }
-    return blendedReturn(assumptions.assets, v as any);
-  }, [s.portfolio, s.instruments, assumptions.assets]);
   const plans = useMemo(() => (goals ?? []).map((g) => {
     const r = resolveGoal(g, sources);
     const al = allocation.get(g.id);
     const linked = Array.isArray(g.sources) && g.sources.length > 0;
-    const input = { ...r.input, ...(linked && al ? { current: al.current } : {}),
-      expectedReturnPct: g.type === "wealth" ? (g.expectedReturnPct ?? portfolioReturn) : null };
+    const input = { ...r.input, ...(linked && al ? { current: al.current } : {}) };
     const currentSource = linked ? al?.parts.map((p) => p.label).join(" + ") ?? "Sources" : g.currentMode === "manual" ? "Montant saisi à la main (ancien) — reliez une source" : r.currentSource;
     const reasons = linked ? [...(al?.reasons ?? [])] : r.reasons;
-    const returnSource = g.type !== "wealth" ? null : g.expectedReturnPct != null ? "propre à l'objectif" : "Hypothèses (allocation actuelle)";
-    return { goal: g, input, currentSource, targetSource: r.targetSource, reasons, allocation: linked ? al ?? null : null, returnSource, plan: planGoal(input, capacity.value) };
-  }), [goals, sources, allocation, capacity.value, portfolioReturn]);
+    return { goal: g, input, currentSource, targetSource: r.targetSource, reasons, allocation: linked ? al ?? null : null, pct: progressOf(input.target, input.current) };
+  }), [goals, sources, allocation]);
   const flowOf = useCallback((year: number, month: number) => computeMonthFlow(entries, year, month,
     { row: flows.find((f) => f.year === year && f.month === month) ?? null, goals: active }), [entries, flows, active]);
   const loading = s.loading || goals == null; const err = error ?? s.error;
