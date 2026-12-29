@@ -44,7 +44,8 @@ const cellSchema = z.object({
 });
 export const versionPostSchema = z.object({
   label: text(120).min(1), type: z.enum(["plan", "reforecast"]), baseYear: year, horizon: z.number().int().min(1).max(HORIZON_MAX),
-  asOf: z.object({ year, month }),
+  // mois 0 = aucun mois complet de l'année N (plan préparé en janvier)
+  asOf: z.object({ year, month: z.number().int().min(0).max(12) }),
   // instantané des hypothèses utilisées (réglages + hypothèses par année) : borné en taille
   settingsSnapshot: z.record(z.unknown()).refine((v) => JSON.stringify(v).length <= 200_000, "Instantané trop volumineux"),
   checks: z.array(checkSchema).max(500),

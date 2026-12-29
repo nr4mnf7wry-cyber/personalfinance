@@ -196,7 +196,7 @@ export function versionPayload(result: PlanResult, input: PlanInput, o: { label:
       ],
     } as SavedLine;
   });
-  return { label: o.label, type: o.type, baseYear: N + 1, horizon: result.years.length, asOf: { year: result.asOf.year, month: Math.max(1, result.asOf.month) },
+  return { label: o.label, type: o.type, baseYear: N + 1, horizon: result.years.length, asOf: { year: result.asOf.year, month: result.asOf.month },
     settingsSnapshot: { settings: input.settings, drivers: input.drivers }, checks: checksForSave(result), lines, activate: o.activate, acknowledge: o.acknowledge };
 }
 function underParent(result: PlanResult, l: PlanLine, k: LineKey): boolean {
