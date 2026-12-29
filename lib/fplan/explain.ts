@@ -11,6 +11,7 @@ export const FLAG_LABEL: Record<string, string> = {
   incomplete: "Données incomplètes",
   missing_month: "Mois manquant estimé",
   no_data: "Aucune donnée exploitable",
+  schedule_empty_run_rate: "Aucune échéance : estimé au rythme moyen",
   run_rate_first_year: "Première année : rythme moyen à la place",
   run_rate_short: "Moins de mois que prévu pour le rythme moyen",
   filled_run_rate: "Mois de l'an passé manquant : rythme moyen",

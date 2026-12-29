@@ -114,7 +114,9 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   // Salaire (registre mensuel, strictement personnel)
   const excluded = new Set<string>();
   if (raw.ledgers) {
-    for (const l of [raw.ledgers.n1, raw.ledgers.n]) for (const c of l?.salaryCategories ?? []) excluded.add(c.category);
+    // Catégories de salaire écartées des revenus saisis seulement si le registre a des mois de salaire : sinon les revenus
+    // reçus (saisies) restent la base de l'atterrissage (jamais un salaire perdu faute de registre rempli)
+    for (const l of [raw.ledgers.n1, raw.ledgers.n]) if ((l?.lines.length ?? 0) > 0) for (const c of l?.salaryCategories ?? []) excluded.add(c.category);
     parts.push(salaryInputs(raw.ledgers, asOf, PERSONS));
   } else flags.push({ code: "salary_unavailable", label: "Salaire mensuel illisible : lignes de salaire absentes" });
 

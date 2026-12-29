@@ -83,9 +83,14 @@ export function actualsFromEntries(input: { entries: EntryRow[]; dayEntries?: Da
   for (const [k, mm] of Array.from(amounts.entries())) {
     // reste d'une catégorie fixe entièrement couvert par ses charges fixes : pas de ligne « fix:cat »
     if (k.startsWith("fix:cat:") && Array.from(mm.values()).every((v) => Math.abs(v) < 0.005)) continue;
+    // Mois « rempli » : pour un revenu, la catégorie a une saisie ce mois-là (un revenu pas encore saisi n'est pas 0 : il est
+    // estimé) ; pour une charge, le mois a des saisies (une catégorie absente d'un mois saisi = 0 dépensé). Les soldes de fin
+    // de mois ne sont pas exigés : ils servent à l'épargne, pas à l'atterrissage des revenus et des charges.
+    const isRevenue = k.startsWith("rev:");
     parts.actuals[k] = months.map(({ year, month }) => {
-      const t = totals.get(monthKey(year, month));
-      return { year, month, amount: t ? r2(mm.get(monthKey(year, month)) ?? 0) : null, complete: !!t?.hasBalances };
+      const t = totals.get(monthKey(year, month)); const v = mm.get(monthKey(year, month));
+      const filled = isRevenue ? v != null : !!t;
+      return { year, month, amount: filled ? r2(v ?? 0) : null, complete: filled };
     });
     const l = lineOf.get(k); if (l) parts.lines.push(l);
   }

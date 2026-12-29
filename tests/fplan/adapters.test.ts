@@ -54,9 +54,9 @@ describe("actualsFromEntries", () => {
   const balances = [{ year: 2025, month: 12, startBalance: null, endBalance: 1000 }, { year: 2026, month: 1, startBalance: null, endBalance: 1500 }];
   const p = actualsFromEntries({ entries, dayEntries: days, balances, fixedCosts: [fc({ id: "auto" })], categories: [{ name: "Courses", group: "variables", pillar: "essentiel" }], asOf, excludeRevenueCategories: ["Salaire"] });
   const at = (k: string, y: number, m: number) => p.actuals[k]?.find((a) => a.year === y && a.month === m);
-  it("mois complet = soldes de début et de fin connus ; mois sans saisie → null", () => {
+  it("mois rempli = mois saisi (soldes non exigés) ; mois sans saisie → null", () => {
     expect(at("var:cat:Courses", 2026, 1)).toEqual({ year: 2026, month: 1, amount: 400, complete: true });
-    expect(at("var:cat:Courses", 2026, 2)!.complete).toBe(false);
+    expect(at("var:cat:Courses", 2026, 2)!.complete).toBe(true); // saisi, soldes non confirmés : utilisable pour l'atterrissage
     expect(at("var:cat:Courses", 2026, 3)!.amount).toBeNull();
     expect(at("var:cat:Courses", 2025, 6)!.amount).toBeNull();
   });

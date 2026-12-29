@@ -30,7 +30,7 @@ describe("Réglages de planification (schéma, défauts, versionnement)", () => 
     const d = defaultPlanSettings();
     expect(planSettingsSchema.safeParse(d).success).toBe(true);
     expect([d.horizon, d.planningMonth, d.runRateMonths, d.roundTo, d.seasonality]).toEqual([5, 10, 6, 10, true]);
-    expect(d.defaultMethod).toEqual({ revenus: "schedule", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" });
+    expect(d.defaultMethod).toEqual({ revenus: "seasonal", salary: "schedule", fixes: "schedule", variables: "seasonal", projets: "schedule" });
     expect(d.allocation).toEqual({ reserveMonths: null, order: ["reserve", "pension", "goals", "investments"], pensionAmount: null, prepayment: null });
     expect(planSettingsSchema.safeParse({ ...d, horizon: 11 }).success).toBe(false);
     expect(planSettingsSchema.safeParse({ ...d, allocation: { ...d.allocation, order: ["reserve", "reserve"] } }).success).toBe(false);
