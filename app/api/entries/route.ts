@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { datedSum } from "@/lib/server/days";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
 
 // DELETE /api/entries                              -> supprime TOUT l'historique de l'utilisateur
 // DELETE /api/entries?group=fixes&category=Loyer    -> supprime uniquement cette ligne (tous les mois)
-export async function DELETE(req: Request) {
+async function deleteHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -80,7 +80,7 @@ const bodySchema = z.object({
 });
 
 // POST /api/entries  -> upsert de toutes les lignes d'un mois en une fois
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -167,3 +167,5 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ count: results.length, entries: results });
 }
+export const POST = safeRoute("/api/entries POST", postHandler);
+export const DELETE = safeRoute("/api/entries DELETE", deleteHandler);

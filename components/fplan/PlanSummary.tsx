@@ -9,6 +9,7 @@ import type { WaterfallStep, YearPoint } from "@/components/fplan/PlanCharts";
 import InfoTip from "@/components/ui/InfoTip";
 import Statement, { type StatementStatus } from "@/components/ui/Statement";
 import { formatPct } from "@/lib/format";
+import { FLAG_LABEL } from "@/lib/fplan/explain";
 import type { PlanResult } from "@/lib/fplan/computePlan";
 import type { GoalOutcome } from "@/lib/fplan/goalOutcomes";
 import type { LifeEvent } from "@/lib/fplan/types";
@@ -29,6 +30,10 @@ export function capacityKpi(result: PlanResult) {
   const landing = groupValue(result, "capacity", landingCol);
   return { year: N1, value: cap?.capacity ?? null, pct: cap?.pctOfIncome ?? null, incomplete: !!cap?.incomplete || result.totals.landing.missing.length > 0, landing };
 }
+
+const MISSING = ["goal_target_missing", "goal_date_missing", "goal_current_missing"];
+/** Ce qui manque pour évaluer un objectif « Inconnu » (cible, échéance, montant actuel). */
+export const goalMissing = (g: GoalOutcome) => MISSING.filter((f) => g.explain.flags.includes(f)).map((f) => FLAG_LABEL[f]).join(" · ");
 
 export default function PlanSummary({ result, events, status, busy }: { result: PlanResult; events: LifeEvent[]; status: StatementStatus[]; busy: boolean }) {
   const k = capacityKpi(result); const N1 = k.year;
@@ -79,6 +84,7 @@ export default function PlanSummary({ result, events, status, busy }: { result: 
                   {g.probability != null && <span className="text-caption text-muted tabular-nums">{formatPct(g.probability * 100, 0)}</span>}
                 </p>
                 {g.gap != null && g.gap > 0 && <p className="text-caption text-muted">Écart <Money value={g.gap} /></p>}
+                {g.status === "unknown" && <p className="text-caption text-muted">{goalMissing(g)}</p>}
               </li>
             ))}
           </ul>

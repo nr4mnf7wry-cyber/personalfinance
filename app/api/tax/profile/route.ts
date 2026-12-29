@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
 import { profileSchema } from "@/lib/tax/profile";
 
@@ -18,7 +18,7 @@ async function getHandler(req: Request) {
   return NextResponse.json({ profile: parsed.success ? parsed.data : null, invalid: !parsed.success, updatedAt: row.updatedAt, encryption: true });
 }
 
-export async function PUT(req: Request) {
+async function putHandler(req: Request) {
   const u = await requireUser(); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const body = await req.json().catch(() => null);
@@ -31,7 +31,7 @@ export async function PUT(req: Request) {
 }
 
 // Suppression du profil de l'année (données fiscales effaçables à tout moment)
-export async function DELETE(req: Request) {
+async function deleteHandler(req: Request) {
   const u = await requireUser(); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
@@ -41,3 +41,5 @@ export async function DELETE(req: Request) {
 }
 
 export const GET = safeGet("/api/tax/profile", getHandler);
+export const PUT = safeRoute("/api/tax/profile PUT", putHandler);
+export const DELETE = safeRoute("/api/tax/profile DELETE", deleteHandler);

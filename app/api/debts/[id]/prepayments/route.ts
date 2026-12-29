@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   date: z.string().max(40).optional(),
@@ -11,7 +12,7 @@ const schema = z.object({
 });
 
 // POST /api/debts/:id/prepayments -> enregistre un remboursement anticipé (partiel ou total)
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+async function postHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -47,3 +48,4 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   return NextResponse.json(prepayment, { status: 201 });
 }
+export const POST = safeRoute("/api/debts/[id]/prepayments POST", postHandler);

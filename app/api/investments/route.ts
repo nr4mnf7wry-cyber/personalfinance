@@ -7,7 +7,7 @@ import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
 import { logRouteError } from "@/lib/server/logError";
 import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, needsLotTaxMigration, openLotTax, providedLotTax, readLotTax, sealLotTax } from "@/lib/server/lotTaxStore";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 import { NO_KEY } from "@/lib/server/taxAuth";
 
 // Colonne lotTaxEnc ajoutée par la migration 20261225010000_lot_tax_encrypted : absente du client
@@ -66,7 +66,7 @@ const schema = z.object({
 });
 
 // Ajout manuel d'une transaction (complément à celles générées depuis /input)
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const parsed = schema.safeParse(await req.json());
@@ -130,3 +130,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json(openLotTax(tx, taxData ?? readLotTax(tx)), { status: 201 });
 }
+export const POST = safeRoute("/api/investments POST", postHandler);

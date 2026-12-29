@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 // Saisie manuelle d'une VNI ou de la valeur d'un relevé (assurance épargne-pension)
 const schema = z.object({
@@ -11,7 +12,7 @@ const schema = z.object({
   source: z.enum(["manual", "statement"]).default("manual"),
 });
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+async function postHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const inst = await prisma.instrument.findUnique({ where: { id: params.id } });
   if (!inst || inst.userId !== auth.userId) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
@@ -28,7 +29,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   return NextResponse.json(p, { status: 201 });
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const inst = await prisma.instrument.findUnique({ where: { id: params.id } });
   if (!inst || inst.userId !== auth.userId) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
@@ -38,3 +39,5 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   await prisma.priceHistory.deleteMany({ where: { instrumentId: inst.id, date: new Date(date + "T00:00:00Z"), source: { in: ["manual", "statement"] } } });
   return NextResponse.json({ ok: true });
 }
+export const POST = safeRoute("/api/instruments/[id]/prices POST", postHandler);
+export const DELETE = safeRoute("/api/instruments/[id]/prices DELETE", deleteHandler);

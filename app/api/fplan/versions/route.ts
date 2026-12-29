@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { blockingChecks, versionPostSchema } from "@/lib/server/fplanSchema";
 import { fdb, versionRows, versionSummary } from "@/lib/server/fplanStore";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 
 // Versions du plan. GET (?baseYear=AAAA facultatif) → { versions: VersionSummary[] } (sans les lignes, plus récentes d'abord).
 export async function GET(req: Request) {
@@ -21,7 +20,7 @@ export async function GET(req: Request) {
 
 // POST → enregistre une version (lignes + cellules + contrôles). Refus 409 si un contrôle est de niveau « error »,
 // sauf `acknowledge: true`. `activate: true` → version active ; l'ancienne version active (même année, même type) est archivée.
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const p = versionPostSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: p.error.issues[0].message }, { status: 400 });
@@ -49,7 +48,7 @@ export async function POST(req: Request) {
     const created = results[v.activate ? 1 : 0];
     return NextResponse.json(versionSummary(created));
   } catch (err) {
-    logRouteError("/api/fplan/versions POST", err);
-    return NextResponse.json({ error: "Version non enregistrée. Réessayez dans un instant." }, { status: 500 });
+    return writeFailed("/api/fplan/versions POST", err, "Version non enregistrée. Réessayez dans un instant.");
   }
 }
+export const POST = safeRoute("/api/fplan/versions POST", postHandler);

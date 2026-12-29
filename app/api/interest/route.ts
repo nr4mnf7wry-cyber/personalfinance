@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { encryptionAvailable, openInterest, sealInterest, sortInterest, type InterestView } from "@/lib/server/interestStore";
 import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 import { NO_KEY } from "@/lib/server/taxAuth";
 
 // Champs ajoutés par la migration 20261225000000_interest_encrypted (dataEnc, colonnes en clair
@@ -43,7 +43,7 @@ const schema = z.object({
 });
 
 // Données fiscales : jamais enregistrées en clair (refus sans clé, comme le profil fiscal)
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   if (!encryptionAvailable()) return NO_KEY();
   const parsed = schema.safeParse(await req.json().catch(() => null));
@@ -53,3 +53,4 @@ export async function POST(req: Request) {
   const created = await table().create({ data: { userId: auth.userId, incomeYear, isRegulated, ...sealInterest(auth.userId, incomeYear, p) } });
   return NextResponse.json({ id: created.id, incomeYear, isRegulated, createdAt: created.createdAt, ...p }, { status: 201 });
 }
+export const POST = safeRoute("/api/interest POST", postHandler);

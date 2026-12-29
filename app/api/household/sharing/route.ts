@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 import { SHARING_MODULES } from "@/lib/sharing";
 
 // GET /api/household/sharing -> mes paramètres de partage, avec valeur par défaut
@@ -25,7 +25,7 @@ const schema = z.object({
 
 // PATCH /api/household/sharing -> change la visibilité d'UN module pour l'utilisateur courant
 // (toujours soi-même : impossible de modifier le paramètre d'un autre membre)
-export async function PATCH(req: Request) {
+async function patchHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -45,3 +45,4 @@ export async function PATCH(req: Request) {
 }
 
 export const GET = safeGet("/api/household/sharing", getHandler);
+export const PATCH = safeRoute("/api/household/sharing PATCH", patchHandler);

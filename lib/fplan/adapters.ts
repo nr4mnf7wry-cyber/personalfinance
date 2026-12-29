@@ -79,17 +79,19 @@ export function actualsFromEntries(input: { entries: EntryRow[]; dayEntries?: Da
     if (d.fixedCostId && fcIds.has(d.fixedCostId) && !projectLine) { add(`fix:fc:${d.fixedCostId}`, d.year, d.month, d.amount); if (k) add(k, d.year, d.month, -d.amount); }
     else if (d.projectId && !projectLine && d.group !== "revenus") { add(`proj:goal:${d.projectId}`, d.year, d.month, d.amount); if (k) add(k, d.year, d.month, -d.amount); }
   }
+  const revenueMonths = new Set([...input.entries, ...(input.dayEntries ?? [])].filter((e) => e.group === "revenus" && e.amount !== 0).map((e) => monthKey(e.year, e.month)));
   for (const f of input.fixedCosts ?? []) if (f.confirmed && !f.archived) amounts.set(`fix:fc:${f.id}`, amounts.get(`fix:fc:${f.id}`) ?? new Map());
   for (const [k, mm] of Array.from(amounts.entries())) {
     // reste d'une catégorie fixe entièrement couvert par ses charges fixes : pas de ligne « fix:cat »
     if (k.startsWith("fix:cat:") && Array.from(mm.values()).every((v) => Math.abs(v) < 0.005)) continue;
-    // Mois « rempli » : pour un revenu, la catégorie a une saisie ce mois-là (un revenu pas encore saisi n'est pas 0 : il est
-    // estimé) ; pour une charge, le mois a des saisies (une catégorie absente d'un mois saisi = 0 dépensé). Les soldes de fin
-    // de mois ne sont pas exigés : ils servent à l'épargne, pas à l'atterrissage des revenus et des charges.
+    // Mois « rempli » : pour un revenu, au moins un revenu (toute catégorie) est saisi ce mois-là — une catégorie absente
+    // d'un mois où d'autres revenus sont saisis vaut 0 (ex. pas de prime ce mois-là), tandis qu'un mois sans aucun revenu
+    // saisi n'est pas 0 : il est estimé. Pour une charge, le mois a des saisies (catégorie absente = 0 dépensé). Les soldes
+    // de fin de mois ne sont pas exigés : ils servent à l'épargne, pas à l'atterrissage des revenus et des charges.
     const isRevenue = k.startsWith("rev:");
     parts.actuals[k] = months.map(({ year, month }) => {
       const t = totals.get(monthKey(year, month)); const v = mm.get(monthKey(year, month));
-      const filled = isRevenue ? v != null : !!t;
+      const filled = isRevenue ? revenueMonths.has(monthKey(year, month)) : !!t;
       return { year, month, amount: filled ? r2(v ?? 0) : null, complete: filled };
     });
     const l = lineOf.get(k); if (l) parts.lines.push(l);

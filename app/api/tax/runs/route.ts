@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
 
 // Historique des calculs : on ne garde que les 20 derniers par année. Aucun montant en clair.
@@ -24,7 +24,7 @@ async function getHandler(req: Request) {
   return NextResponse.json({ last: { inputHash: row.inputHash, createdAt: row.createdAt, ...data } });
 }
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const u = await requireUser(); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const p = runSchema.safeParse(await req.json().catch(() => null));
@@ -38,3 +38,4 @@ export async function POST(req: Request) {
 }
 
 export const GET = safeGet("/api/tax/runs", getHandler);
+export const POST = safeRoute("/api/tax/runs POST", postHandler);

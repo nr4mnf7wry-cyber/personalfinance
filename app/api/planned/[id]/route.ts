@@ -3,11 +3,12 @@ import { plannedPatch } from "@/lib/planner/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { recomputeLine } from "@/lib/server/days";
+import { safeRoute } from "@/lib/server/readError";
 
 async function ownPlanned(userId: string, id: string) { const p = await prisma.plannedItem.findUnique({ where: { id } }); return p && p.userId === userId ? p : null; }
 
 // PATCH → déplacer (date ou « à planifier »), renommer, changer le montant. Déjà payée : la dépense réelle suit.
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const it = await ownPlanned(auth.userId, params.id); if (!it) return NextResponse.json({ error: "Dépense prévue introuvable" }, { status: 404 });
   const p = plannedPatch.safeParse(await req.json().catch(() => null));
@@ -29,9 +30,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 // DELETE → supprime la dépense prévue (si elle a été payée, la dépense réelle reste : c'est un fait)
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const it = await ownPlanned(auth.userId, params.id); if (!it) return NextResponse.json({ error: "Dépense prévue introuvable" }, { status: 404 });
   await prisma.plannedItem.delete({ where: { id: it.id } });
   return NextResponse.json({ ok: true, deleted: it });
 }
+export const PATCH = safeRoute("/api/planned/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/planned/[id] DELETE", deleteHandler);

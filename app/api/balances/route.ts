@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 // GET /api/balances?year=2025            -> tous les soldes de l'année
 // GET /api/balances?year=2025&month=6    -> le solde de ce mois précis
@@ -39,7 +39,7 @@ const schema = z.object({
 });
 
 // POST /api/balances -> upsert du solde début/fin pour un mois
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -68,3 +68,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json(balance);
 }
+export const POST = safeRoute("/api/balances POST", postHandler);

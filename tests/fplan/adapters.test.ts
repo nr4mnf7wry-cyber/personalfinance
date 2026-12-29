@@ -116,3 +116,29 @@ describe("planificateur, projets, salaire, placements", () => {
     expect(m.lines).toHaveLength(1); expect(m.schedules.a).toHaveLength(2);
   });
 });
+
+describe("revenus irréguliers (prime)", () => {
+  // Salaire saisi chaque mois, prime en janvier seulement : la prime vaut 0 les autres mois (pas « non saisie »),
+  // sinon l'atterrissage extrapole 14 000 € × 12.
+  const asOf = { year: 2026, month: 11 };
+  const entries = [] as any[];
+  for (let m = 1; m <= 11; m++) if (m !== 8) entries.push({ year: 2026, month: m, group: "revenus", category: "Salaire", subCategory: "", amount: 3100 });
+  entries.push({ year: 2026, month: 1, group: "revenus", category: "Prime", subCategory: "", amount: 14000 });
+  entries.push({ year: 2026, month: 8, group: "variables", category: "Courses", subCategory: "", amount: 300 });
+  const p = actualsFromEntries({ entries, balances: [], asOf });
+  const at = (k: string, m: number) => p.actuals[k]?.find((a) => a.year === 2026 && a.month === m);
+  it("prime absente d'un mois où un revenu est saisi → 0 ; mois sans aucun revenu saisi → null (estimé)", () => {
+    expect(at("rev:cat:Prime", 1)!.amount).toBe(14000);
+    expect(at("rev:cat:Prime", 2)).toEqual({ year: 2026, month: 2, amount: 0, complete: true });
+    expect(at("rev:cat:Prime", 8)!.amount).toBeNull();
+    expect(at("rev:cat:Salaire", 8)!.amount).toBeNull();
+    expect(at("rev:cat:Salaire", 12)).toBeUndefined();
+  });
+  it("atterrissage de la prime = 14 000 € (jamais 14 000 × 12)", async () => {
+    const { landing } = await import("@/lib/fplan/landing");
+    const line = p.lines.find((l) => l.key === "rev:cat:Prime")!;
+    const r = landing({ ...line, method: "seasonal" }, [], p.actuals["rev:cat:Prime"], [], asOf, { runRateMonths: 3, incompleteMonths: "exclude", seasonality: true });
+    expect(r.landing).toBeLessThan(15000);
+    expect(r.landing).toBeGreaterThanOrEqual(14000);
+  });
+});

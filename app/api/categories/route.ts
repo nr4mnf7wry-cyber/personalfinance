@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { logRouteError } from "@/lib/server/logError";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
 export async function GET() {
@@ -29,7 +28,7 @@ const schema = z.object({
 });
 
 // POST /api/categories -> créer une nouvelle catégorie pour l'utilisateur
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -55,7 +54,7 @@ export async function POST(req: Request) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "Une catégorie de ce nom existe déjà dans ce groupe" }, { status: 409 });
     }
-    logRouteError("/api/categories POST", err);
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
+    return writeFailed("/api/categories POST", err, "Erreur serveur");
   }
 }
+export const POST = safeRoute("/api/categories POST", postHandler);

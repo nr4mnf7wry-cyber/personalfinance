@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 type Group = "revenus" | "fixes" | "variables" | "epargne";
 
@@ -85,7 +86,7 @@ function normalize(s: any) {
   return s?.toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim() ?? "";
 }
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   // Corps annoncé trop gros : refusé avant lecture
@@ -219,3 +220,4 @@ export async function POST(req: Request) {
     months,
   });
 }
+export const POST = safeRoute("/api/import-excel POST", postHandler);

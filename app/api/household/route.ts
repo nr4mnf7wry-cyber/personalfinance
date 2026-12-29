@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { inviteCutoff } from "@/lib/server/invite";
-import { safeGet } from "@/lib/server/readError";
+import { safeGet, safeRoute } from "@/lib/server/readError";
 
 // GET /api/household -> le foyer actuel (membres, invitations en attente non expirées), ou null
 async function getHandler() {
@@ -25,7 +25,7 @@ async function getHandler() {
 }
 
 // POST /api/household -> crée un nouveau foyer et y place l'utilisateur (doit ne pas déjà en avoir un)
-export async function POST() {
+async function postHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -41,3 +41,4 @@ export async function POST() {
 }
 
 export const GET = safeGet("/api/household", getHandler);
+export const POST = safeRoute("/api/household POST", postHandler);

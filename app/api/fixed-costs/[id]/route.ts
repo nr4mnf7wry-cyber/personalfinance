@@ -5,6 +5,7 @@ import { monthKey } from "@/lib/month";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { foreignIdProblem } from "@/lib/server/ownership";
+import { safeRoute } from "@/lib/server/readError";
 
 const patchSchema = z.object({
   ...Object.fromEntries(Object.entries(fixedCostFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])),
@@ -18,7 +19,7 @@ const patchSchema = z.object({
 
 async function own(userId: string, id: string) { const f = await prisma.fixedCost.findUnique({ where: { id } }); return f && f.userId === userId ? f : null; }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const f = await own(auth.userId, params.id); if (!f) return NextResponse.json({ error: "Charge fixe introuvable" }, { status: 404 });
   const p = patchSchema.safeParse(await req.json().catch(() => null));
@@ -53,7 +54,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 // DELETE → archivée (récupérable) ; les paiements déjà saisis restent.
 // ?annuler=1 (annulation d'un « tous les mois suivants » qui vient d'être fait) : la nouvelle version est retirée
 // si aucun paiement n'y est rattaché, et l'ancienne reprend (fin rétablie).
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+async function deleteHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const f = await own(auth.userId, params.id); if (!f) return NextResponse.json({ error: "Charge fixe introuvable" }, { status: 404 });
   const q = new URL(req.url).searchParams;
@@ -70,3 +71,5 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   await prisma.fixedCost.update({ where: { id: f.id }, data: { archived: true } });
   return NextResponse.json({ ok: true });
 }
+export const PATCH = safeRoute("/api/fixed-costs/[id] PATCH", patchHandler);
+export const DELETE = safeRoute("/api/fixed-costs/[id] DELETE", deleteHandler);

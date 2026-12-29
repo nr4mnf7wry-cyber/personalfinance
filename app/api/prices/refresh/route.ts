@@ -3,13 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { fetchPrices } from "@/lib/server/priceProviders";
 import { readHistories } from "../histories";
+import { safeRoute } from "@/lib/server/readError";
 
 // POST /api/prices/refresh -> met à jour les prix de tous les instruments de l'utilisateur,
 // enregistre l'historique, puis renvoie l'historique complet par instrument.
 // Historique complété depuis la première transaction (nécessaire au TWR) quand il manque.
 // Chaque instrument est mis à jour indépendamment (allSettled) : une erreur technique sur l'un est
 // signalée pour lui seul, et l'historique enregistré de tous est toujours renvoyé.
-export async function POST() {
+async function postHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   const email = auth.email;
@@ -46,3 +47,4 @@ export async function POST() {
   const histories = await readHistories(userId);
   return NextResponse.json({ histories, errors, refreshedAt: new Date().toISOString() });
 }
+export const POST = safeRoute("/api/prices/refresh POST", postHandler);

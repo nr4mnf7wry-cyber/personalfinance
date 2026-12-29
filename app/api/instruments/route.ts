@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 const INSTRUMENT_TYPES = ["share", "etf", "fund", "pension_fund", "pension_insurance", "bond", "cash", "unclassified"] as const;
 
@@ -32,7 +32,7 @@ const schema = z.object({
   isPensionSavings: z.boolean().default(false),
 });
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
@@ -45,3 +45,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Création impossible" }, { status: 500 });
   }
 }
+export const POST = safeRoute("/api/instruments POST", postHandler);

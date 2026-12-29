@@ -4,7 +4,12 @@ import { withReadRetry } from "@/lib/server/readRetry";
 
 function create() {
   const url = serverlessUrl(process.env.DATABASE_URL, !!process.env.VERCEL);
-  return new PrismaClient({ log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"], ...(url ? { datasources: { db: { url } } } : {}) })
+  return new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"], ...(url ? { datasources: { db: { url } } } : {}),
+    // Transactions : attendre une connexion libre jusqu'à 10 s (2 s par défaut → « Unable to start a transaction in the
+    // given time » dès que le pool de l'instance est occupé) et 15 s pour s'exécuter (5 s par défaut).
+    transactionOptions: { maxWait: 10_000, timeout: 15_000 },
+  })
     .$extends({ query: { $allModels: { $allOperations({ operation, args, query }) { return withReadRetry(operation, () => query(args)); } } } });
 }
 

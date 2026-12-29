@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(120).optional(),
@@ -27,7 +28,7 @@ async function own(id: string, userId: string) {
   return i && i.userId === userId ? i : null;
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function patchHandler(req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   if (!(await own(params.id, auth.userId))) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
@@ -41,3 +42,4 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: "Modification impossible" }, { status: 500 });
   }
 }
+export const PATCH = safeRoute("/api/instruments/[id] PATCH", patchHandler);

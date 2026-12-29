@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { scenarioParamsSchema } from "@/lib/schemas/scenarioSchema";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -15,7 +15,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const parsed = z.object({ name: z.string().min(1).max(60), params: scenarioParamsSchema }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
@@ -24,3 +24,4 @@ export async function POST(req: Request) {
   const created = await prisma.scenario.create({ data: { userId, name: parsed.data.name, params: parsed.data.params } });
   return NextResponse.json(created, { status: 201 });
 }
+export const POST = safeRoute("/api/scenarios POST", postHandler);

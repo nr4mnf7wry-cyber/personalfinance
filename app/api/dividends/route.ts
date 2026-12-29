@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeRoute } from "@/lib/server/readError";
 
 export async function GET() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
@@ -24,7 +24,7 @@ const schema = z.object({
   note: z.string().max(200).optional(),
 }).refine((d) => d.withholdingTax <= d.gross, { message: "Le précompte ne peut pas dépasser le montant brut." });
 
-export async function POST(req: Request) {
+async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   const parsed = schema.safeParse(await req.json().catch(() => null));
@@ -38,3 +38,4 @@ export async function POST(req: Request) {
     ...({ fxRateToEur } as {}) } }); // colonne de la migration 20261225000000_fx_rate_to_eur (client Prisma à régénérer)
   return NextResponse.json(created, { status: 201 });
 }
+export const POST = safeRoute("/api/dividends POST", postHandler);

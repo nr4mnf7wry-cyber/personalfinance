@@ -152,7 +152,9 @@ const version = (over: any = {}) => ({ label: "Plan 2027 – v1", type: "plan", 
 
 describe("/api/fplan/versions", () => {
   function setup() {
-    h.db.planVersion = { create: vi.fn(async (a: any) => ({ id: "v1", createdAt: new Date("2026-12-29"), ...a.data })), updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) };
+    h.db.planVersion = { create: vi.fn(async (a: any) => ({ createdAt: new Date("2026-12-29"), ...a.data, id: "v1" })), updateMany: vi.fn(async () => ({ count: 1 })), findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) };
+    h.db.planLine = { createMany: vi.fn(async (a: any) => ({ count: a.data.length })) };
+    h.db.planCell = { createMany: vi.fn(async (a: any) => ({ count: a.data.length })) };
   }
   it("refuse (409) une version avec un contrôle « error » sans accord ; accepte avec acknowledge", async () => {
     setup();
@@ -173,7 +175,11 @@ describe("/api/fplan/versions", () => {
     expect(h.db.planVersion.updateMany.mock.calls[0][0]).toEqual({ where: { userId: "u1", baseYear: 2027, type: "plan", status: "active" }, data: { status: "archived" } });
     const data = h.db.planVersion.create.mock.calls[0][0].data;
     expect(data.userId).toBe("u1");
-    expect(data.lines.create[0]).toMatchObject({ key: "rev:salary:0", sourceKind: "salary", parentKey: null, cells: { create: [{ year: 2027, refValue: 42000, userValue: null }] } });
+    // 3 écritures groupées (version, lignes, cellules) — jamais une requête par ligne
+    const lines = h.db.planLine.createMany.mock.calls[0][0].data; const cells = h.db.planCell.createMany.mock.calls[0][0].data;
+    expect(lines[0]).toMatchObject({ versionId: data.id, key: "rev:salary:0", sourceKind: "salary", parentKey: null });
+    expect(lines[0].cells).toBeUndefined();
+    expect(cells[0]).toMatchObject({ lineId: lines[0].id, year: 2027, refValue: 42000, userValue: null });
   });
   it("lignes en double, trop d'années ou année hors horizon → 400", async () => {
     setup();
