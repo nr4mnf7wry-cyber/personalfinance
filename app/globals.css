@@ -602,3 +602,7 @@ html.is-consulting [data-edit] { display: none !important; }
 .compare th.is-sub { padding-left: 14px; font-size: 0.875rem; color: rgb(var(--c-muted)); }
 .compare .is-total th, .compare .is-total td { font-weight: 600; }
 .compare .is-dates td { padding-top: 28px; padding-bottom: 6px; font-size: 0.75rem; color: rgb(var(--c-muted)); } .compare .is-dates th { padding: 0; }
+@media (max-width: 639px) {
+  .compare th, .compare td { padding-left: 8px; } .compare tbody th { padding-left: 0; } .compare th.is-sub { padding-left: 6px; }
+  .compare { font-size: 0.8125rem; } .compare thead th { font-size: 0.8125rem; } .compare thead small { font-size: 0.6875rem; letter-spacing: -0.01em; } .compare th.is-sub { font-size: 0.8125rem; }
+}

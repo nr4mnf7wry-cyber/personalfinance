@@ -64,7 +64,7 @@ export default function BeforeAfterPage() {
         {c.shown.length > 1 && <div className="mt-6"><AssetsDebtsChart title="Revenus et dépenses par mois" names={["Revenus", "Dépenses"]} mark={mark} points={c.shown.map((m) => ({ label: short(ymKey(m)), assets: m.revenus, debts: m.fixes + m.variables }))} /></div>}
       </Statement>
       <div className="overflow-x-auto"><table className="compare">
-        <thead><tr><th scope="col"><span className="sr-only">Par mois</span></th>{([["Avant", b], ["Après", a]] as const).map(([t, x]) => <th key={t} scope="col">{t}<small>{x ? `${span(x)} · ${x.months} mois` : "—"}</small></th>)}<th scope="col">Écart</th></tr></thead>
+        <thead><tr><th scope="col"><span className="sr-only">Par mois</span></th>{([["Avant", b], ["Après", a]] as const).map(([t, x]) => <th key={t} scope="col">{t}{x ? <><small>{span(x)}</small><small>{x.months} mois</small></> : <small>—</small>}</th>)}<th scope="col">Écart</th></tr></thead>
         <tbody>
           {row("Revenus", b?.revenus, a?.revenus, { strong: true })}
           {people.map((p) => <Fragmented key={p.id}>{row(<span className="inline-flex items-center gap-2"><Rings kind={ring(p.id)} size={14} />{p.name}</span>, p.before, p.after, { sub: true })}</Fragmented>)}

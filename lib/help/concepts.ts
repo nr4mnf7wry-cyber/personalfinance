@@ -28,7 +28,7 @@ export const CONCEPTS: Concept[] = [
     related: ["actifs", "valorisation", "dettes"], synonyms: ["net worth", "nettovermogen", "vermogen", "patrimoine"] },
   { id: "compte-a-deux", title: "Compte à deux : ce que montre un prénom", topic: "methode", pages: ["/dashboard", "/patrimoine", "/plan", "/parametres/foyer"],
     short: "Ce qui est à la personne en entier, plus la moitié de ce qui est commun.",
-    body: ["Les charges sont communes ; chaque revenu est à une personne ; chaque bien, prêt, compte ou placement est à l'un, à l'autre ou aux deux. À deux = la somme des deux prénoms.", "La vue d'un prénom se consulte ; on modifie dans « À deux » ou dans la Saisie. Les impôts et les fiches de paie restent visibles par la personne concernée seulement."],
+    body: ["Les charges sont communes ; chaque revenu est à une personne ; chaque bien, prêt, compte ou placement est à l'un, à l'autre ou aux deux. À deux = la somme des deux prénoms.", "Avant le premier mois à deux, chacun garde ses propres dépenses, biens et comptes. Le passage au commun s'appelle « Mise en commun » : ni épargne, ni gain.", "La vue d'un prénom se consulte ; on modifie dans « À deux » ou dans la Saisie. Les impôts et les fiches de paie restent visibles par la personne concernée seulement."],
     related: ["patrimoine-net"], synonyms: ["couple", "ménage", "fusion", "partenaire", "gezin", "partner", "joint account", "household"] },
   { id: "actifs", title: "Valeur d'un bien", topic: "patrimoine", pages: ["/patrimoine"],
     short: "Prix d'achat, puis vos estimations ; ensuite l'évolution par an que vous indiquez.",
