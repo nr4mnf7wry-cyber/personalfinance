@@ -101,7 +101,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
       <Drawer open={panel?.kind === "assumptions"} title="Hypothèses" onClose={close}>
         {panel?.kind === "assumptions" && <AssumptionsPanel a={d.assumptions} compact />}
       </Drawer>
-      {panel == null && <MigrationDrawer d={d} plan={plan} goals={live} />}
+      {panel == null && !adding && <MigrationDrawer d={d} plan={plan} goals={live} />}
     </section>
   );
 }
