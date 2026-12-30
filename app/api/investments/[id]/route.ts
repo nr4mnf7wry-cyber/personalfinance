@@ -5,8 +5,8 @@ import { fetchEcbRateToEur, fxDay } from "@/lib/fx/historical";
 import { prisma } from "@/lib/prisma";
 import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
-import { ownerData, ownerInput } from "@/lib/server/owner";
 import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, openLotTax, providedLotTax, readLotTax, sealLotTax, type LotTax } from "@/lib/server/lotTaxStore";
+import { ownerData, ownerInput } from "@/lib/server/owner";
 import { safeRoute } from "@/lib/server/readError";
 import { NO_KEY } from "@/lib/server/taxAuth";
 

@@ -2,6 +2,8 @@
 // + Saisie : le calendrier en mode saisie (ouvert sur aujourd'hui), les soldes de fin de mois, et la vue « Totaux du mois ».
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { useRevenueOwners } from "@/components/couple/revenue";
+import { OwnerMark } from "@/components/couple/Rings";
 import Planner from "@/components/planner/Planner";
 import SalaryInline from "@/components/tax/SalaryInline";
 import Amount from "@/components/ui/Amount";
@@ -11,6 +13,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { MONTH_LABELS } from "@/lib/budget/categories";
+import { useCouple } from "@/lib/couple/client";
 import { useCalendarMonth } from "@/lib/hooks/useCalendarMonth";
 import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
@@ -48,6 +51,9 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
   const [params, setParams] = useState<TaxParam[]>([]);
+  const { me } = useCouple(); const owners = useRevenueOwners(ctx.cats);
+  // Compte à deux : ses fiches de paie, sous ses revenus seulement
+  const salaryOf = (cat: { name: string; group: string }) => (cat.group !== "revenus" || !salary.ledger || (owners && owners.ownerOf(cat.name) !== me) ? null : salaryPersonOf(salary.ledger, owners ? owners.short(cat.name) : cat.name));
   // Lecture en échec : « paramètres fiscaux indisponibles » (erreur technique), pas « paramètre absent » pour l'année
   useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters").then(setParams).catch(() => toast(TAX_PARAMS_UNAVAILABLE, "error")); }, [toast]);
   return (
@@ -55,9 +61,9 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
       <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
       <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
       <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod}
-        renderExtra={(cat, amount, date) => cat && cat.group === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, cat.name) != null ? (
+        renderExtra={(cat, amount, date) => cat && salary.ledger && salaryOf(cat) != null ? (
           <SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={Number(date.slice(0, 4))} month={Number(date.slice(5, 7))}
-            person={salaryPersonOf(salary.ledger, cat.name)!} net={amount} params={params} label={cat.name} />) : null} />
+            person={salaryOf(cat)!} net={amount} params={params} label={cat.name} />) : null} />
       <BalancesCard year={year} month={month} accounts={ctx.accounts} data={c.data} onSaved={() => c.reload()} />
     </div>
   );
@@ -77,7 +83,7 @@ function MissingBalances({ onPick }: { onPick: (y: number, m: number) => void })
 }
 
 // Soldes de fin de mois : la seule saisie restante pour l'épargne. Pré-remplis, confirmés d'un geste.
-function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; month: number; accounts: { id: string; name: string }[]; data: ReturnType<typeof useCalendarMonth>["data"]; onSaved: () => void }) {
+function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; month: number; accounts: { id: string; name: string; ownerId?: string | null }[]; data: ReturnType<typeof useCalendarMonth>["data"]; onSaved: () => void }) {
   const s = useWealthSnapshot(); const toast = useToast();
   const now = new Date(); const cur = year === now.getFullYear() && month === now.getMonth() + 1;
   const past = year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1;
@@ -114,7 +120,7 @@ function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; 
       </div>
       {accounts.length ? (
         <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
-          {accounts.map((a) => <CurrencyInput key={a.id} label={a.name} value={vals[a.id] ?? null} quiet onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))}
+          {accounts.map((a) => <CurrencyInput key={a.id} label={a.name} mark={<OwnerMark owner={a.ownerId ?? null} />} value={vals[a.id] ?? null} quiet onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))}
             hint={exp.perAccount[a.id] != null && !confirmed ? "Attendu d'après vos saisies" : undefined} />)}
         </div>
       ) : <div className="max-w-xs"><CurrencyInput label="Total de vos comptes (courants et épargne)" value={total} quiet onChange={setTotal} hint={exp.total != null && !confirmed ? "Attendu d'après vos saisies" : undefined} /></div>}

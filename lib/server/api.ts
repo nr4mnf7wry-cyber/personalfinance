@@ -31,7 +31,7 @@ export async function requireUser(opts: { personal?: boolean; anyView?: boolean 
   const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
   const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
   if (!space) return { userId: actorId, email, actorId, couple: null, view: null };
-  const wanted = st?.req?.headers.get(VIEW_HEADER) ?? null;
+  const wanted = st?.req?.headers.get(VIEW_HEADER) || null;
   const view = (wanted && space.members?.find((m) => m.id === wanted)) || null;
   if (view && write && !opts.anyView) return READ_ONLY(view.name);
   if (st && space.members) { st.actorId = actorId; st.spaceId = space.id; st.view = write ? null : view; }

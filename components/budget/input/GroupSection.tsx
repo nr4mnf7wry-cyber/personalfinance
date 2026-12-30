@@ -1,8 +1,10 @@
 "use client";
 // Groupe de catégories (revenus, fixes, variables) en mode détaillé, avec l'ajout d'une ligne ;
 // totaux par groupe en mode condensé.
+import { useState } from "react";
 import CategoryRow, { type RowContext } from "@/components/budget/input/CategoryRow";
 import { DETAILED_GROUPS, type Category } from "@/components/budget/input/shared";
+import { RevenueHead, type RevenueOwners } from "@/components/couple/revenue";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
@@ -19,6 +21,38 @@ export function CondensedTotals({ totals }: { totals: Record<Group, number> }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** Compte à deux : les revenus sous chaque prénom, chacun avec son total et sa propre ligne d'ajout. */
+export function RevenueSections({ cats, owners, total, row, onAdd }: { cats: Category[]; owners: RevenueOwners; total: number; row: RowContext; onAdd: (group: Group, revenue: { name: string; ownerId: string | null }) => void }) {
+  return (
+    <section aria-labelledby="grp-revenus" className="space-y-4">
+      <div className="flex items-baseline justify-between px-1">
+        <h2 id="grp-revenus" className="text-sm font-semibold text-ink">{GROUP_LABELS.revenus}</h2>
+        <span className="text-sm text-muted tabular-nums"><Amount value={total} /></span>
+      </div>
+      {owners.group(cats, (c) => c.name).map((g) => (
+        <section key={g.owner ?? "both"} aria-label={`Revenus, ${g.name}`}>
+          <div className="px-1 pb-2"><RevenueHead owner={g.owner} name={g.name} total={g.items.reduce((a, c) => a + (row.amounts[c.id] ?? 0), 0)} /></div>
+          <div className="card divide-y divide-line">
+            {g.items.map((c) => <CategoryRow key={c.id} c={c} g="revenus" ctx={row} />)}
+            <AddRevenue name={g.name} onAdd={(name) => onAdd("revenus", { name, ownerId: g.owner })} />
+          </div>
+        </section>
+      ))}
+    </section>
+  );
+}
+function AddRevenue({ name, onAdd }: { name: string; onAdd: (v: string) => void }) {
+  const [v, setV] = useState(""); const add = () => { if (v.trim()) { onAdd(v); setV(""); } };
+  return (
+    <div className="px-4 py-2.5 flex flex-wrap items-center gap-2">
+      <span className="text-muted" aria-hidden="true">+</span>
+      <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Ajouter un revenu…" aria-label={`Ajouter un revenu, ${name}`}
+        className="flex-1 min-w-[160px] text-sm bg-transparent border-none focus:outline-none placeholder:text-gray-400" />
+      {v && <Button variant="secondary" onClick={add}>{msg("budget.privateInvestments.ajouter")}</Button>}
+    </div>
   );
 }
 

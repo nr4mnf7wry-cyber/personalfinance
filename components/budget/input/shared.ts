@@ -11,6 +11,7 @@ export type Category = {
   parentGroup: string | null;
   order: number;
   defaultAmount: number | null;
+  ownerId?: string | null; // compte à deux : à qui est ce revenu
 };
 
 /** Projet lié à une ligne (tag « Projet ») */

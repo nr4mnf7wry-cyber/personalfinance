@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { OwnerMark } from "@/components/couple/Rings";
 import { AcqBadge, LotStatusBadge } from "@/components/investments/LotBadges";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -8,6 +9,7 @@ import { fieldBase, inputClass } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
+import { useCouple } from "@/lib/couple/client";
 import { localToday } from "@/lib/dates";
 import { employerPriceEur, lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
@@ -29,6 +31,10 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
   const inst = (id: string): Instrument | undefined => s.instruments.find((i: Instrument) => i.id === id);
   const pos = (key: string) => s.positions.find((p: any) => p.key === key);
 
+  // Compte à deux : à qui sont les titres encore détenus
+  const { members } = useCouple();
+  const holders = (key: string) => (members ? Array.from(new Set(allLots.filter((l) => l.key === key && l.remaining > 0).map((l) => l.ownerId ?? null))) : []);
+
   if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} />;
 
   return (
@@ -47,7 +53,8 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
             <li key={it.key} className="card lg:border-0 lg:shadow-none lg:rounded-none px-4 lg:px-5 py-3">
               <div className="grid grid-cols-2 lg:grid-cols-[1.6fr_0.9fr_0.9fr_1.1fr_1fr_1fr] gap-x-4 gap-y-1.5 items-center text-sm">
                 <div className="col-span-2 lg:col-span-1 min-w-0">
-                  <button onClick={() => setEditing(editing === it.key ? null : it.key)} className="font-medium text-ink hover:underline underline-offset-2 text-left truncate max-w-full" aria-expanded={editing === it.key}>
+                  {holders(it.key).length > 0 && <span className="inline-flex gap-1.5 mr-2">{holders(it.key).map((o) => <OwnerMark key={o ?? "both"} owner={o} />)}</span>}
+                  <button onClick={() => setEditing(editing === it.key ? null : it.key)} className="font-medium text-ink hover:underline underline-offset-2 text-left truncate max-w-full align-middle" aria-expanded={editing === it.key}>
                     {i?.name ?? p?.ticker}
                   </button>
                   <p className="text-xs text-muted truncate">

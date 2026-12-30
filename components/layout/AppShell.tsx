@@ -7,6 +7,8 @@ import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
 import { PendingPath } from "@/components/layout/pendingPath";
 import { PageSkeleton } from "@/components/ui/States";
+import { getJson, invalidateData } from "@/lib/api";
+import { activeView, applyCouple, setViewPath, useCouple } from "@/lib/couple/client";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
 import { preloadRouteData } from "@/lib/routeData";
 
@@ -19,7 +21,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const path = usePathname();
   const router = useRouter();
-  useRevealAll(main, [path]);
+  // Compte à deux : la vue de la page (ensemble, un prénom, ou fixe) est connue avant le rendu du contenu ; en changer
+  // remonte la page, qui relit ses données pour cette vue.
+  setViewPath(path ?? "/");
+  const { couple } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
+  useEffect(() => { getJson("/api/couple").then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}); }, []);
+  useRevealAll(main, [path, shown]);
   useEffect(() => {
     // En-tête condensé au-delà de 72 px : observé par un repère invisible plutôt qu'à chaque défilement.
     const mark = document.createElement("div");
@@ -104,7 +111,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </PendingPath.Provider>
       <main ref={main} id="main" aria-busy={skeleton || undefined} className="shell-pad py-6 lg:py-9 pb-24 lg:pb-12">
         {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
-        <div hidden={skeleton}>{children}</div>
+        <div key={shown} hidden={skeleton}>{children}</div>
         {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}
       </main>
       </div>

@@ -14,10 +14,10 @@ export function useCategoryActions({ confirmDialog, refetchCategories, newCatNam
   setAmounts: Dispatch<SetStateAction<Record<string, number | undefined>>>;
   setStoppingCategoryId: (id: string | null) => void; setMenuOpenId: (id: string | null) => void;
 }) {
-  async function handleAddCategory(group: Group) {
-    const name = newCatName[group].trim();
+  async function handleAddCategory(group: Group, revenue?: { name: string; ownerId: string | null }) {
+    const name = (revenue?.name ?? newCatName[group]).trim();
     if (!name) return;
-    const res = await sendJson("/api/categories", "POST", { group, name, expiresAt: newCatExpiry[group] || null });
+    const res = await sendJson("/api/categories", "POST", { group, name, ...(revenue ? { ownerId: revenue.ownerId } : {}), expiresAt: newCatExpiry[group] || null });
     if (res.ok) {
       setNewCatName((s) => ({ ...s, [group]: "" }));
       setNewCatExpiry((s) => ({ ...s, [group]: "" }));

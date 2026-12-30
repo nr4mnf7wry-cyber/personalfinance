@@ -2,6 +2,7 @@
 // Comptes : dernier solde connu par compte et total de fin de mois. Les soldes se saisissent dans la Saisie.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { OwnerMark } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
 import PageHeader from "@/components/ui/PageHeader";
@@ -16,8 +17,8 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
 type Row = { year: number; month: number; endBalance: number | null; accountBalances?: Record<string, number> | null };
 export default function CashPage() {
-  const s = useWealthSnapshot(); const [accounts, setAccounts] = useState<{ id: string; name: string }[] | null>(null);
-  useEffect(() => { let live = true; getJson<{ id: string; name: string }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, []);
+  const s = useWealthSnapshot(); const [accounts, setAccounts] = useState<{ id: string; name: string; ownerId?: string | null }[] | null>(null);
+  useEffect(() => { let live = true; getJson<{ id: string; name: string; ownerId?: string | null }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, []);
   if (s.loading || !accounts) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
   const rows = [...(s.balancesCapped as Row[])].sort((a, b) => b.year - a.year || b.month - a.month);
@@ -31,7 +32,7 @@ export default function CashPage() {
       <Statement label={s.liquidBalance != null ? `Solde au ${formatDate(s.wealthAsOf)}` : "Solde"} value={s.liquidBalance} unknown="À compléter">
         {pts.filter((p) => p.assets != null).length > 1 && <div className="mt-6"><AssetsDebtsChart title="Solde, fin de mois" names={["Solde", "—"]} points={pts} height={200} /></div>}
       </Statement>
-      {list.length > 0 && <ul className="own-list">{list.map((a) => <li key={a.id} className="own-row is-plain"><span className="own-name">{a.name}{a.at && <small>{a.at}</small>}</span><span className="own-value">{a.value == null ? <span className="text-small font-normal text-muted">à compléter</span> : <Amount value={a.value} />}</span></li>)}</ul>}
+      {list.length > 0 && <ul className="own-list">{list.map((a) => <li key={a.id} className="own-row is-plain"><span className="own-name"><span className="flex items-center gap-2"><OwnerMark owner={a.ownerId ?? null} />{a.name}</span>{a.at && <small>{a.at}</small>}</span><span className="own-value">{a.value == null ? <span className="text-small font-normal text-muted">à compléter</span> : <Amount value={a.value} />}</span></li>)}</ul>}
     </div>
   );
 }

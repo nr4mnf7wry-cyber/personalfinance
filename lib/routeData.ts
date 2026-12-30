@@ -12,5 +12,5 @@ function urlsFor(path: string): string[] {
   return [];
 }
 export function preloadRouteData(path: string) {
-  for (const u of urlsFor(path)) getJson(u).catch(() => {});
+  for (const u of urlsFor(path)) getJson(u, undefined, path).catch(() => {});
 }

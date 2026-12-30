@@ -2,6 +2,7 @@
 // Éléments du planificateur : pastille (calendrier), ligne de poste (liste et jour), montant modifiable sur place,
 // saisie rapide d'un jour, choix « ce mois / les suivants ».
 import { memo, useEffect, useRef, useState } from "react";
+import { useRevenueOwners } from "@/components/couple/revenue";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
@@ -86,6 +87,7 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
   const [expr, setExpr] = useState(initialAmount != null ? String(initialAmount).replace(".", ",") : ""); const [cat, setCat] = useState(initialCategory ? `${initialGroup ?? "variables"}|${initialCategory}` : ""); const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { setTimeout(() => { ref.current?.focus(); ref.current?.select(); }, 0); }, []);
+  const revenue = useRevenueOwners(cats);
   const opts = cats.filter((c) => !c.archived && (c.group === "variables" || c.group === "fixes" || c.group === "revenus"));
   const submit = () => {
     const a = parseAmountExpr(expr); if (a == null || a <= 0) { setErr("Montant"); ref.current?.focus(); return; }
@@ -101,10 +103,13 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
           className={`${fieldBase} w-20 px-2 py-1 text-right tabular-nums`} />
         <select aria-label="Catégorie" aria-invalid={err === "Catégorie"} value={cat} onChange={(e) => { setCat(e.target.value); setErr(null); }} className={`${fieldBase} min-w-0 flex-1 px-2 py-1 text-small`}>
           <option value="">Catégorie…</option>
-          {(["variables", "fixes", "revenus"] as const).map((g) => (
+          {(["variables", "fixes", ...(revenue ? [] : ["revenus" as const])] as const).map((g) => (
             <optgroup key={g} label={g === "variables" ? "Variables" : g === "fixes" ? "Charges fixes" : "Revenus"}>
               {opts.filter((c) => c.group === g).map((c) => <option key={g + c.name} value={`${g}|${c.name}`}>{c.name}</option>)}
             </optgroup>
+          ))}
+          {revenue?.group(opts.filter((c) => c.group === "revenus"), (c) => c.name).map((x) => (
+            <optgroup key={x.owner ?? "both"} label={`Revenus, ${x.name}`}>{x.items.map((c) => <option key={c.name} value={`revenus|${c.name}`}>{revenue.short(c.name)}</option>)}</optgroup>
           ))}
         </select>
       </div>

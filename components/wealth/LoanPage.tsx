@@ -21,6 +21,7 @@ import LoanForm from "@/components/wealth/LoanForm";
 import type { Asset, Loan } from "@/components/wealth/types";
 import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import { useCouple } from "@/lib/couple/client";
 import { localToday } from "@/lib/dates";
 import { loanStateAt, loanTimeline, simulatePrepayment } from "@/lib/finance/loan";
 import { formatDate, formatMonthYear, formatPctSmart } from "@/lib/format";
@@ -46,6 +47,7 @@ export function loanFacts(l: Loan): Fact[] {
 export default function LoanPage({ id }: { id: string }) {
   const s = useWealthSnapshot(); const router = useRouter(); const confirm = useConfirm(); const toast = useToast();
   const [form, setForm] = useState<"edit" | "prepay" | "asset" | null>(null);
+  const { view, members } = useCouple(); // vue d'un prénom : consultation
   const l = (s.debts as Loan[]).find((x) => x.id === id);
   const n = useMemo(() => (l ? loanNow(l) : null), [l]);
   const points = useMemo(() => {
@@ -70,10 +72,10 @@ export default function LoanPage({ id }: { id: string }) {
   return (
     <div className="rise space-y-9">
       <PageHeader title={l.name} back={{ href: "/patrimoine", label: "Patrimoine" }}>
-        {n.st.remainingBalance > 0.005 && <Button variant="primary" onClick={() => setForm("prepay")}>Rembourser en avance</Button>}
-        <RowMenu label="Autres actions" actions={[{ label: "Modifier", icon: "edit", onClick: () => setForm("edit") }, { label: "Supprimer", icon: "delete", destructive: true, onClick: remove }]} />
+        {n.st.remainingBalance > 0.005 && !view && <Button variant="primary" onClick={() => setForm("prepay")}>Rembourser en avance</Button>}
+        {!view && <RowMenu label="Autres actions" actions={[{ label: "Modifier", icon: "edit", onClick: () => setForm("edit") }, { label: "Supprimer", icon: "delete", destructive: true, onClick: remove }]} />}
       </PageHeader>
-      <Statement label="Reste à rembourser" value={n.st.remainingBalance} aside={[{ label: "Emprunté", value: l.amount }, { label: "Intérêts à venir", value: n.interest }]}
+      <Statement owner={members ? l.ownerId ?? null : undefined} label="Reste à rembourser" value={n.st.remainingBalance} aside={[{ label: "Emprunté", value: l.amount }, { label: "Intérêts à venir", value: n.interest }]}
         status={n.st.insufficientPayment ? [{ text: "Mensualité inférieure aux intérêts" }] : undefined}>
         {points.length > 2 && <div className="mt-6"><AssetsDebtsChart title="Capital restant dû" names={["Restant dû", "—"]} points={points} height={200} /></div>}
       </Statement>

@@ -7,6 +7,7 @@
 //  • « Suivi N » (si un plan de l'année en cours est enregistré) : plan face au réel saisi, mois par mois.
 // Entrées : usePlanInput (données existantes) ; brouillon : usePlanDraft ; calcul : usePlanCompute (worker, incrémental).
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
 import CellDrawer, { type DrawerTarget } from "@/components/fplan/CellDrawer";
 import EventsTimeline from "@/components/fplan/EventsTimeline";
 import { useWide } from "@/components/fplan/parts";
@@ -23,6 +24,8 @@ import Segmented from "@/components/ui/Segmented";
 import type { StatementStatus } from "@/components/ui/Statement";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { useCouple } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { sameNameKey } from "@/lib/fplan/adapters";
 import { DEFAULT_PLAN_SETTINGS, PLAN_HORIZON } from "@/lib/fplan/settings";
 import type { Group, LandingMethod, PhasingRule, PlanLine } from "@/lib/fplan/types";
@@ -57,9 +60,9 @@ export default function PlanAnnuelClient() {
     let live = true; loadVersion(currentSummary.id).then((v) => { if (live) setCurrent(v); }).catch(() => { if (live) setCurrent(null); });
     return () => { live = false; };
   }, [currentSummary, loadVersion]);
-  const [view, setView] = useState<View | null>(null);
-  useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setView("plan"); }, []);
-  const shown: View = currentSummary ? view ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
+  const [tab, setTab] = useState<View | null>(null); const { view } = useCouple(); // vue d'un prénom : consultation
+  useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setTab("plan"); }, []);
+  const shown: View = currentSummary ? tab ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
 
   const previous = useMemo(() => {
     if (!current) return undefined;
@@ -81,12 +84,12 @@ export default function PlanAnnuelClient() {
 
   const { overrides, setOverrides, patchLine } = draft;
   const onInput = useCallback((key: string, year: number, text: string): string | null => {
-    if (!result || pin.readOnly.includes(key)) return "Lecture seule";
+    if (!result || view || pin.readOnly.includes(key)) return "Lecture seule";
     const r = result.lines[key]; if (!r || r.isAggregate) return "Ligne de regroupement : modifiez ses sous-lignes";
     const res = applyCellInput(overrides, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, text);
     if ("error" in res) return res.error;
     setOverrides(res.overrides, [key]); return null;
-  }, [result, pin.readOnly, overrides, setOverrides]);
+  }, [result, view, pin.readOnly, overrides, setOverrides]);
   const onNote = useCallback((key: string, year: number, note: string) => {
     const r = result?.lines[key]; if (!r) return;
     setOverrides((o) => setNote(o, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, note), [key]);
@@ -112,8 +115,8 @@ export default function PlanAnnuelClient() {
     <PageHeader title="Plan annuel"
       menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, { label: showEvents ? "Masquer les événements de vie" : "Événements de vie", onClick: () => setShowEvents((s) => !s) },
         ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
-      {currentSummary && <Segmented label="Vue" items={[{ id: "suivi", label: `Suivi ${Y}` }, { id: "plan", label: `Plan ${P}–${P + PLAN_HORIZON - 1}` }]} value={shown} onChange={(v) => setView(v as View)} />}
-      {shown === "plan" && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
+      {currentSummary && <Segmented label="Vue" items={[{ id: "suivi", label: `Suivi ${Y}` }, { id: "plan", label: `Plan ${P}–${P + PLAN_HORIZON - 1}` }]} value={shown} onChange={(v) => setTab(v as View)} />}
+      {shown === "plan" && !view && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
     </PageHeader>
   );
   if (shown === "suivi") return <div className="space-y-6">{header}{track ? <TrackView track={track} /> : <PageSkeleton rows={8} />}</div>;
@@ -132,14 +135,14 @@ export default function PlanAnnuelClient() {
       {header}
       <PlanSummary result={result} events={events} status={status} busy={busy} />
       <Suspense fallback={null}><GoalsPanel d={pin.goals} plan={planGoals} /></Suspense>
-      {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={false}
+      {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={!!view}
         onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
       {wide === false
         ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} />
-        : wide && <PlanGrid result={result} overrides={overrides} readOnly={false} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
+        : wide && <PlanGrid result={result} overrides={overrides} readOnly={!!view} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
             cols={cols} flat previous={previous} onRemove={draft.removeLine} />}
-      <AddLine lines={draft.input.lines} onAdd={draft.addLine} />
-      <CellDrawer result={result} target={drawer} readOnly={!!drawer && pin.readOnly.includes(drawer.key)} onClose={() => setDrawer(null)}
+      {!view && <AddLine lines={draft.input.lines} onAdd={draft.addLine} />}
+      <CellDrawer result={result} target={drawer} readOnly={!!view || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />
     </div>
   );
@@ -149,6 +152,7 @@ const ADD_GROUPS: { id: Exclude<Group, "projets">; label: string }[] = [{ id: "f
 
 /** Nouvelle ligne pour une charge ou un revenu qui n'existe pas encore : 0 tant qu'aucun montant n'est saisi. */
 function AddLine({ lines, onAdd }: { lines: PlanLine[]; onAdd: (l: PlanLine) => void }) {
+  const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(""); const [group, setGroup] = useState<Exclude<Group, "projets">>("fixes");
   const [err, setErr] = useState<string | null>(null);
@@ -156,7 +160,8 @@ function AddLine({ lines, onAdd }: { lines: PlanLine[]; onAdd: (l: PlanLine) => 
     const label = name.trim(); if (!label) { setErr("Nom requis"); return; }
     const fam = (g: Group) => (g === "revenus" ? "rev" : g === "projets" ? "proj" : "charge");
     if (lines.some((l) => !l.key.startsWith("var:pillar:") && fam(l.group) === fam(group) && sameNameKey(l.label) === sameNameKey(label))) { setErr(`« ${label} » existe déjà`); return; }
-    onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
+    if (own.needed && group === "revenus" && owner === undefined) { setErr("À qui ?"); return; }
+    onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, ...(group === "revenus" && owner ? { person: owner } : {}), label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
     setName(""); setErr(null); setOpen(false);
   };
   if (!open) return <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Ajouter une ligne</Button>;
@@ -167,6 +172,7 @@ function AddLine({ lines, onAdd }: { lines: PlanLine[]; onAdd: (l: PlanLine) => 
       <select aria-label="Type de ligne" className={`${inputClass} w-40`} value={group} onChange={(e) => setGroup(e.target.value as typeof group)}>
         {ADD_GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
       </select>
+      {own.needed && group === "revenus" && <div className="w-72"><OwnerPicker compact value={owner} onChange={setOwner} /></div>}
       <Button size="sm" variant="primary" onClick={add}>Ajouter</Button>
       <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Annuler</Button>
       {err && <p role="alert" className="w-full text-caption text-negative">{err}</p>}

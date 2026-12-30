@@ -552,3 +552,36 @@ html .hero .seg-indicator, html[data-theme] .hero .seg-indicator { background: r
 .proj-table tbody th { text-align: left; font-weight: 500; color: rgb(var(--c-ink)); }
 .proj-table td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 16px; }
 .proj-table tfoot :where(th, td) { font-weight: 600; font-size: 1.0625rem; color: rgb(var(--c-ink)); border-top: 1px solid rgb(var(--c-ink)); } .proj-table tfoot th { text-align: left; }
+
+/* ---------- Compte à deux : un anneau par personne, deux anneaux entrelacés pour le couple ---------- */
+:root { --own-a: 168 130 60; --own-b: 74 116 178; }
+:root[data-theme="dark"], .on-navy { --own-a: 201 164 94; --own-b: 143 176 220; }
+.ring-a { stroke: rgb(var(--own-a)); } .ring-b { stroke: rgb(var(--own-b)); }
+.owner-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); vertical-align: middle; }
+.panel-owner { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9375rem; font-weight: 500; color: rgb(var(--c-ink)); }
+.owner-group + .owner-group, .owner-group + .own-list:not(:empty) { margin-top: 28px; }
+.owner-head { display: flex; align-items: center; gap: 12px; padding-bottom: 6px; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; color: rgb(var(--c-ink)); }
+.owner-head strong { margin-left: auto; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.owner-picker, .view-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: rgb(var(--c-gray-100)); }
+.owner-picker > button, .view-switch > button { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 8px; border-radius: 9px; font-size: 0.8125rem; color: rgb(var(--c-muted)); transition: background-color var(--motion-base) var(--ease-standard), color var(--motion-base) var(--ease-standard); }
+.owner-picker > button:hover, .view-switch > button:not(:disabled):hover { color: rgb(var(--c-ink)); }
+.owner-picker > [aria-checked="true"], .view-switch > [aria-checked="true"] { background: rgb(var(--c-surface)); color: rgb(var(--c-ink)); font-weight: 600; box-shadow: var(--elev-1); }
+.view-switch > button:disabled { opacity: 0.4; }
+.side .view-switch { background: rgb(var(--c-ink) / 0.06); }
+.side .view-switch > button { flex-direction: column; gap: 4px; min-height: 52px; padding: 6px 2px; font-size: 0.75rem; }
+.side .view-switch > button > .side-label { max-width: 100%; }
+.side .view-switch > [aria-checked="true"] { background: rgb(var(--c-ink) / 0.13); box-shadow: none; }
+@media (min-width: 1024px) {
+  html.side-rail .side-panel:not(.is-peek) .view-switch { grid-template-columns: 1fr; padding: 0; background: transparent; }
+  html.side-rail .side-panel:not(.is-peek) .view-switch > [aria-checked="false"] { display: none; }
+  html.side-rail .side-panel:not(.is-peek) .view-switch .side-label { display: none; }
+}
+.couple-card { display: grid; gap: 20px; max-width: 42rem; padding: 24px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.couple-code { font-size: 1.25rem; font-weight: 600; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: rgb(var(--c-ink)); }
+.revenue-head { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 500; color: rgb(var(--c-ink)); }
+.revenue-group { padding: 6px 12px 4px; } .revenue-group > ul { margin: 2px -12px 0; }
+.revenue-row td { padding-top: 10px !important; border-bottom: 0 !important; }
+.log-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; font-size: 0.875rem; }
+.log-who { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: rgb(var(--c-muted)); }
+.log-changes { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 2px; font-size: 0.8125rem; color: rgb(var(--c-muted)); font-variant-numeric: tabular-nums; } .log-changes b { font-weight: 500; color: rgb(var(--c-ink)); }
+@media (min-width: 640px) { .log-row { grid-template-columns: 8rem minmax(0, 1fr) auto; } .log-who { grid-column: auto; align-self: start; padding-top: 2px; } }

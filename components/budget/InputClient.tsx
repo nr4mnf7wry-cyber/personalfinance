@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import BalancesSection from "@/components/budget/input/BalancesSection";
 import type { RowContext } from "@/components/budget/input/CategoryRow";
-import GroupSection, { CondensedTotals } from "@/components/budget/input/GroupSection";
+import GroupSection, { CondensedTotals, RevenueSections } from "@/components/budget/input/GroupSection";
 import MonthHeader from "@/components/budget/input/MonthHeader";
 import MonthlyCheckPanel from "@/components/budget/input/MonthlyCheckPanel";
 import MonthSummary from "@/components/budget/input/MonthSummary";
@@ -13,16 +13,23 @@ import { DETAILED_GROUPS, type Category, type GoalOption, type ProjectLink } fro
 import { useCategoryActions } from "@/components/budget/input/useCategoryActions";
 import { useInvestedThisMonth } from "@/components/budget/input/useInvestedThisMonth";
 import { useMonthAutosave } from "@/components/budget/input/useMonthAutosave";
+import { useRevenueOwners } from "@/components/couple/revenue";
 import { useConfirm } from "@/components/ui/Dialog";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { adjustmentOf, monthCheck, saveOutcome, type MonthFlows } from "@/lib/budget/monthInput";
+import { useCouple } from "@/lib/couple/client";
 import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { msg } from "@/lib/i18n/budget";
 import type { TaxParam } from "@/lib/tax/params";
+
+/** État enregistré d'une ligne (montant, tags, projet), comparable à ce qui est affiché. */
+const lineState = (l: { amount?: number | null; tags?: string[]; projectId?: string | null; projectLineId?: string | null }) => JSON.stringify([l.amount == null ? null : Math.round(l.amount * 100) / 100, l.tags ?? [], l.projectId ?? null, l.projectLineId ?? null]);
+const EMPTY_LINE = lineState({});
+const balanceState = (start?: number | null, end?: number | null) => JSON.stringify([start ?? null, end ?? null]);
 
 export default function InputClient() {
   const confirmDialog = useConfirm();
@@ -52,6 +59,10 @@ export default function InputClient() {
   const [stopMonthValue, setStopMonthValue] = useState("");
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [prevMonthRevenus, setPrevMonthRevenus] = useState(0);
+  const { me } = useCouple(); const owners = useRevenueOwners(categories);
+  // Ce que la base contient déjà pour ce mois : seules les lignes modifiées ici partent à l'enregistrement, pour ne pas
+  // écraser ce que l'autre membre (ou un autre appareil) vient de changer.
+  const known = useRef<{ lines: Map<string, string>; balances: string }>({ lines: new Map(), balances: "" });
   function refetchCategories() {
     getJson("/api/categories").then((c) => { setCategories(c); setLoadError(null); setCatsLoaded(true); })
       .catch((e: Error) => setLoadError(`Lecture des catégories impossible : ${e.message}`));
@@ -98,6 +109,7 @@ export default function InputClient() {
       // Revenus du mois précédent, pour le contrôle mensuel plus bas
       setPrevMonthRevenus(revenusOf(prevData));
 
+      known.current = { lines: new Map((currentData as any[]).filter((e) => !e.subCategory).map((e) => [`${e.group}|${e.category}`, lineState(e)])), balances: balanceState(balanceData[0]?.startBalance ?? prevBalanceData[0]?.endBalance, balanceData[0]?.endBalance) };
       const b = balanceData[0];
       const prevB = prevBalanceData[0];
       // le solde de fin du mois précédent devient le solde de début de ce mois-ci,
@@ -150,14 +162,15 @@ export default function InputClient() {
       projectId: projects[c.id]?.projectId ?? null, projectLineId: projects[c.id]?.lineId ?? null,
     }));
 
+    const start = startBalance === "" ? null : Number(startBalance), end = endBalance === "" ? null : Number(endBalance);
+    const base = known.current; const keyOf = (l: any) => `${l.group}|${l.category}`;
+    const changed = lines.filter((l) => (base.lines.get(keyOf(l)) ?? EMPTY_LINE) !== lineState(l)); const balances = balanceState(start, end);
+    const same = () => Promise.resolve(new Response(null, { status: 204 })); // rien à enregistrer
     const [entriesRes, balancesRes] = await Promise.all([
-      sendJson("/api/entries", "POST", { year, month, lines }).catch(() => null),
-      sendJson("/api/balances", "POST", {
-        year, month,
-        startBalance: startBalance === "" ? null : Number(startBalance),
-        endBalance: endBalance === "" ? null : Number(endBalance),
-      }).catch(() => null),
+      changed.length ? sendJson("/api/entries", "POST", { year, month, lines: changed }).catch(() => null) : same(),
+      balances !== base.balances ? sendJson("/api/balances", "POST", { year, month, startBalance: start, endBalance: end }).catch(() => null) : same(),
     ]);
+    if (known.current === base) { if (entriesRes?.ok) for (const l of changed) base.lines.set(keyOf(l), lineState(l)); if (balancesRes?.ok) base.balances = balances; }
     // Les DEUX réponses comptent : « enregistré » seulement si montants ET soldes le sont
     return saveOutcome(entriesRes, balancesRes);
   }
@@ -187,7 +200,7 @@ export default function InputClient() {
   const row: RowContext = {
     year, month, amounts, setAmounts, tags, setTags, projects, setProjects, goalList, adjustmentAmount,
     menuOpenId, setMenuOpenId, stoppingCategoryId, setStoppingCategoryId, stopMonthValue, setStopMonthValue,
-    salary, taxParams, taxParamsError,
+    owners, me, salary, taxParams, taxParamsError,
     handleRenameCategory, handleSwitchFixedVariable, handleToggleFlag, handleSetParentGroup, handleStopCategory, handleDeleteCategory,
   };
 
@@ -213,7 +226,9 @@ export default function InputClient() {
           {!catsLoaded ? null : !detailed ? (
             <CondensedTotals totals={totals} />
           ) : (
-            DETAILED_GROUPS.map((g) => (
+            DETAILED_GROUPS.map((g) => g === "revenus" && owners ? (
+              <RevenueSections key={g} cats={activeCategories.filter((c) => c.group === g)} owners={owners} total={totals[g]} row={row} onAdd={handleAddCategory} />
+            ) : (
               <GroupSection key={g} g={g} cats={activeCategories.filter((c) => c.group === g)} total={totals[g]} row={row}
                 newCatName={newCatName} setNewCatName={setNewCatName} newCatExpiry={newCatExpiry} setNewCatExpiry={setNewCatExpiry} handleAddCategory={handleAddCategory} />
             ))

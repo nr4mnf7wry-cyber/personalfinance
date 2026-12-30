@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
+import { useCouple } from "@/lib/couple/client";
 import { debtRemaining } from "@/lib/finance/metrics";
 import type { DayRow } from "@/lib/fplan/adapters";
 import { planSettingsOf } from "@/lib/fplan/settings";
@@ -42,6 +43,9 @@ const MC = { runs: 400, seed: 42 };
 export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull, "lines"> | null } = {}) {
   const s = useWealthSnapshot();
   const g = useGoalsDataFrom(s);
+  // Compte à deux : le plan est le même pour les deux. Fiches de paie et fiscalité, privées, n'y entrent pas : les revenus
+  // viennent de la saisie, par prénom.
+  const { couple } = useCouple();
   const portfolio = useMemo(() => portfolioAllocation(g), [s.portfolio, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
   const [today] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() + 1 }; });
   const planYear = data.planYear; const N = planYear - 1;
@@ -62,7 +66,7 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
   const built = useMemo(() => {
     if (!ready || !settings || !asOfFor(planYear, today)) return null;
     const tax: PlanInputRaw["taxResults"] = {};
-    for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); // seul un calcul complet sert d'hypothèse : un profil incomplet donne « 0 » qui n'est pas un résultat
+    if (!couple) for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); // seul un calcul complet sert d'hypothèse : un profil incomplet donne « 0 » qui n'est pas un résultat
       if (v?.last) tax[y] = { value: v.last.summary.complete === true ? v.last.summary.result : null, date: String(v.last.createdAt).slice(0, 10) }; }
     const member = valueOf(shared)?.members.find((m) => m.data?.plan);
     const pension = data.settings?.pension;
@@ -71,7 +75,7 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
       entries: s.error ? null : (s.entriesAll as PlanInputRaw["entries"]), balances: s.error ? null : (s.balancesCapped as PlanInputRaw["balances"]),
       categories: s.error ? null : (s.categories as PlanInputRaw["categories"]),
       days: valueOf(inputs)?.days ?? null, planned: valueOf(inputs)?.planned ?? null, fixedCosts: valueOf(fixedCosts),
-      ledgers: ledN1.loadError || ledN.loadError ? null : { n1: ledN1.ledger, n: ledN.ledger },
+      ledgers: couple ? { n1: null, n: null } : ledN1.loadError || ledN.loadError ? null : { n1: ledN1.ledger, n: ledN.ledger },
       goals: g.error ? null : g.plans.map((p) => ({ row: p.goal, target: p.input.target ?? null, current: p.input.current ?? null })),
       dividends: s.error ? null : (s.dividends as PlanInputRaw["dividends"]), rates: s.rates,
       taxResults: tax, version,
@@ -82,8 +86,10 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
       partner: member ? { id: member.id, name: member.name, plan: member.data.plan ?? null } : null,
       monteCarlo: MC,
     };
-    return buildPlanInput(raw);
-  }, [ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesAll, s.balancesCapped, s.categories,
+    const out = buildPlanInput(raw);
+    if (out && couple) out.flags.push({ code: "tax_private", label: "Régularisation d'impôt non comprise" });
+    return out;
+  }, [couple, ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesAll, s.balancesCapped, s.categories,
     inputs, fixedCosts, ledN1.loadError, ledN.loadError, ledN1.ledger, ledN.ledger, g.error, g.plans, s.dividends, s.rates, version, g.assumptions.assets,
     g.assumptions.inflationPct, portfolio, s.liquidBalance, s.debts]);
 

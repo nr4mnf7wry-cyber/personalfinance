@@ -4,7 +4,8 @@
 // (total et évolution) et lib/finance/wealthLines (lignes et mouvements), à la même date.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Rings, useRing } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
@@ -19,11 +20,15 @@ import HouseholdWealth from "@/components/wealth/HouseholdWealth";
 import LoanForm from "@/components/wealth/LoanForm";
 import Movers from "@/components/wealth/Movers";
 import type { Asset, Loan } from "@/components/wealth/types";
+import { getJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import { useCouple } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { ASSET_KIND_LABEL, ownedAt, type AssetKind } from "@/lib/finance/assets";
 import { startedBy } from "@/lib/finance/metrics";
 import { computeWealthEvolution, valueDate } from "@/lib/finance/wealth";
 import { wealthLinesAt, wealthMoves, type WealthLine } from "@/lib/finance/wealthLines";
+import { linesByOwner, type OwnerGroup } from "@/lib/finance/wealthOwners";
 import { formatDate } from "@/lib/format";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
@@ -34,6 +39,10 @@ export default function PatrimoineEnsemble() {
   const s = useWealthSnapshot(); const router = useRouter();
   const [span, setSpan] = useState<"1" | "5">("5"); const [adding, setAdding] = useState<Adding | null>(null);
   const employerIds: Set<string> = s.employer.instrumentIds;
+  // Compte à deux, vue commune : mêmes lignes, rangées par propriétaire
+  const { members, view } = useCouple(); const ring = useRing(); const grouped = !!members && !view;
+  const [accounts, setAccounts] = useState<{ id: string; ownerId?: Owner }[] | null>(null);
+  useEffect(() => { if (!grouped) return; let live = true; getJson<{ id: string; ownerId?: Owner }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, [grouped]);
 
   const evolution = useMemo(() => (s.loading ? [] : computeWealthEvolution(s.wealthData, "market", s.referenceDate as Date)), [s.loading, s.wealthData, s.referenceDate]);
   // Dernier mouvement : entre les deux derniers soldes connus
@@ -50,7 +59,16 @@ export default function PatrimoineEnsemble() {
     return new Map(wealthLinesAt(s.wealthData, valueDate(move.from.year, move.from.month, new Date()), liquid, employerIds).filter((l) => l.value != null).map((l) => [l.key, l.value! - l.debt]));
   }, [move, evolution, s.wealthData, employerIds]);
 
-  if (s.loading) return <PageSkeleton />;
+  // Lignes par propriétaire à une date (fin du mois du solde) ; null pour un compte seul ou une vue séparée
+  const groupsAt = useMemo(() => (year: number, month: number, at: Date, liquid: number | null): OwnerGroup[] | null => grouped && members && accounts
+    ? linesByOwner(s.wealthData, at, liquid, s.balancesCapped.find((b) => b.year === year && b.month === month) as Parameters<typeof linesByOwner>[3], accounts, members, employerIds) : null, [grouped, members, accounts, s.wealthData, s.balancesCapped, employerIds]);
+  const groups = useMemo(() => { if (s.loading) return null; const d = s.wealthAsOf as Date; return groupsAt(d.getFullYear(), d.getMonth() + 1, d, s.liquidBalance); }, [s.loading, s.wealthAsOf, s.liquidBalance, groupsAt]);
+  const groupsBefore = useMemo(() => {
+    if (!move) return new Map<string, number>(); const { year, month } = move.from; const liquid = evolution.find((p) => p.year === year && p.month === month)?.liquid ?? null;
+    return new Map((groupsAt(year, month, valueDate(year, month, new Date()), liquid) ?? []).flatMap((g) => g.lines.filter((l) => l.value != null).map((l) => [`${g.owner}|${l.key}`, l.value! - l.debt])));
+  }, [move, evolution, groupsAt]);
+
+  if (s.loading || (grouped && !groups)) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
 
   const assets = s.privateInvestments as Asset[]; const loans = s.debts as Loan[];
@@ -62,6 +80,8 @@ export default function PatrimoineEnsemble() {
 
   const total = lines.reduce((a, l) => a + (l.value ?? 0), 0) + s.unvestedIncluded; const debts = lines.reduce((a, l) => a + l.debt, 0);
   const max = Math.max(1, ...lines.map((l) => Math.max(l.value ?? 0, l.debt)));
+  const row = (l: WealthLine, was: number | undefined) => <Row key={l.key} l={l} max={max} move={l.value != null && was != null ? l.value - l.debt - was : null}
+    onAddAsset={l.kind === "loan" && !view ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />;
   const shown = evolution.slice(span === "1" ? -13 : -61);
   const mv = s.marketValueInfo;
   const status = [
@@ -78,7 +98,7 @@ export default function PatrimoineEnsemble() {
 
   return (
     <div className="rise space-y-9">
-      <PageHeader title="Patrimoine"><Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button></PageHeader>
+      <PageHeader title="Patrimoine">{!view && <Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button>}</PageHeader>
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
         explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
         aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>
@@ -90,11 +110,16 @@ export default function PatrimoineEnsemble() {
       {move && <Movers label="Ce qui a bougé" saved={move.saved} revalued={move.revalued} repaid={move.repaid} />}
 
       <section aria-labelledby="h-own">
-        <h2 id="h-own" className="text-h2 text-ink pb-3">Ce que je possède</h2>
-        {debts > 0 && <p className="own-legend" aria-hidden="true"><span className="is-own">À moi</span><span className="is-owed">À rembourser</span></p>}
+        <h2 id="h-own" className={groups ? "sr-only" : "text-h2 text-ink pb-3"}>{members ? "Actifs et dettes" : "Ce que je possède"}</h2>
+        {debts > 0 && <p className="own-legend" aria-hidden="true"><span className="is-own">{members ? "Acquis" : "À moi"}</span><span className="is-owed">À rembourser</span></p>}
+        {groups?.map((g) => (
+          <section key={g.owner ?? "both"} aria-label={g.name} className="owner-group">
+            <h3 className="owner-head"><Rings kind={ring(g.owner)} size={22} /><span>{g.name}</span><strong><Amount value={g.net} digits={0} /></strong></h3>
+            <ul className="own-list">{g.lines.map((l) => row(l, groupsBefore.get(`${g.owner}|${l.key}`)))}</ul>
+          </section>
+        ))}
         <ul className="own-list">
-          {lines.map((l) => <Row key={l.key} l={l} max={max} move={l.value != null && before.has(l.key) ? l.value - l.debt - before.get(l.key)! : null}
-            onAddAsset={l.kind === "loan" ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />)}
+          {!groups && lines.map((l) => row(l, before.get(l.key)))}
           {s.unvestedIncluded > 0 && <li className="own-row"><Link href="/patrimoine/actions-employeur" className="own-name">Actions non acquises</Link><span className="own-bar" /><span className="own-move" /><span className="own-value"><Amount value={s.unvestedIncluded} digits={0} /></span></li>}
         </ul>
         {later.length > 0 && <>
@@ -120,7 +145,7 @@ function Row({ l, max, move, onAddAsset }: { l: WealthLine; max: number; move: n
     <li className="own-row">
       <span className="own-name">
         <Link href={l.href} className="own-link">{l.label}</Link>
-        {l.kind !== "loan" && l.debt > 0 && l.value != null && <small>À moi <Amount value={l.value - l.debt} digits={0} /></small>}
+        {l.kind !== "loan" && l.debt > 0 && l.value != null && <small><Acquired /> <Amount value={l.value - l.debt} digits={0} /></small>}
         {onAddAsset && <button type="button" onClick={onAddAsset}>Ajouter le bien</button>}
       </span>
       <span className="own-bar" aria-hidden="true"><span className="is-own" style={{ width: `${(own / max) * 100}%` }} /><span className="is-owed" style={{ width: `${(owed / max) * 100}%` }} /></span>
@@ -129,6 +154,8 @@ function Row({ l, max, move, onAddAsset }: { l: WealthLine; max: number; move: n
     </li>
   );
 }
+
+const Acquired = () => <>{useCouple().members ? "Acquis" : "À moi"}</>;
 
 const TILES: { label: string; add: Adding | string }[] = [
   { label: ASSET_KIND_LABEL.real_estate, add: { type: "asset", kind: "real_estate" } }, { label: ASSET_KIND_LABEL.vehicle, add: { type: "asset", kind: "vehicle" } },

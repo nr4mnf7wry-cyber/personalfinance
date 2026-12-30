@@ -26,7 +26,7 @@ import type { Ledger } from "@/lib/tax/salarySchema";
 
 export type PlannedRow = { year: number; month: number; group: string; category: string; amount: number; name?: string; projectId?: string | null };
 export type DividendRow = { date: string; gross: number; withholdingTax: number; currency: string; fxRateToEur?: number | null };
-export type SavedLineLike = { key: string; label?: string; group?: PlanLine["group"]; method: PlanLine["method"]; methodOverridden?: boolean; phasing: PlanLine["phasing"];
+export type SavedLineLike = { key: string; label?: string; person?: string | null; group?: PlanLine["group"]; method: PlanLine["method"]; methodOverridden?: boolean; phasing: PlanLine["phasing"];
   cells: { year: number; refValue: number | null; userValue: number | null; overridden: boolean; note?: string | null; baseRefAtOverride?: number | null }[] };
 export type PartnerPlan = { id: string; name: string; plan: { baseYear: number; salary: { year: number; annual: number | null }[] } | null };
 
@@ -187,7 +187,7 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   }
   // Lignes ajoutées à la main (années futures) : reprises de la version enregistrée
   for (const l of raw.version?.lines ?? []) if (l.key.startsWith("man:") && l.label && l.group && !lines.some((x) => x.key === l.key))
-    lines.push({ key: l.key, group: l.group, label: l.label, method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
+    lines.push({ key: l.key, group: l.group, label: l.label, ...(l.person ? { person: l.person } : {}), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
   lines = pillarParents(lines);
   const lineKeys = new Set(lines.map((l) => l.key));
 

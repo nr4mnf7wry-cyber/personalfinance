@@ -7,6 +7,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EntrySheet from "@/components/calendar/EntrySheet";
+import { RevenueHead, useRevenueOwners, type RevenueOwners } from "@/components/couple/revenue";
 import { useDragDrop, type DropTarget } from "@/components/planner/dnd";
 import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/components/planner/parts";
 import StatementHeader, { type Focus } from "@/components/planner/StatementHeader";
@@ -59,6 +60,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
     if (window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
   }, [focus, p.model, p.today]);
 
+  const revenue = useRevenueOwners(p.ctx.cats);
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
   const color = useCallback((it: Item) => colorOf(it, pillarOf), [pillarOf]);
   const byKey = useMemo(() => { const m = new Map<string, Item>(); if (p.model) { for (const it of p.model.items) m.set(it.key, it); for (const s of SECTIONS) for (const it of p.model.panel[s]) m.set(it.key, it); } return m; }, [p.model]);
@@ -129,7 +131,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const nav = (d: number) => { const i = year * 12 + month - 1 + d; onMonth(Math.floor(i / 12), (i % 12) + 1); };
 
   const panel = (
-    <PostesPanel m={m} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} drop={!!drag}
+    <PostesPanel m={m} revenue={revenue} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} drop={!!drag}
       onAddPlanned={() => setQuick({ date: selDay })} />
   );
 
@@ -171,7 +173,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
       )}
 
       {view === "liste" ? (
-        <ListView m={m} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={onAmount} />
+        <ListView m={m} revenue={revenue} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={onAmount} />
       ) : (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:items-start">
           <aside className="hidden lg:block lg:order-2 lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:max-h-[calc(100vh-var(--header-h,0px)-3rem)] lg:overflow-auto planner-aside" aria-label="Postes du mois">{panel}</aside>
@@ -227,20 +229,20 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-function PostesPanel({ m, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onAddPlanned }: {
-  m: NonNullable<P["model"]>; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
+function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onAddPlanned }: {
+  m: NonNullable<P["model"]>; revenue: RevenueOwners | null; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
   onAmount: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onAddPlanned: () => void;
 }) {
   return (
     <div data-drop-list className={`planner-panel ${drop ? "is-drop-zone" : ""}`}>
-      {SECTIONS.map((s) => <PanelSection key={s} s={s} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
+      {SECTIONS.map((s) => <PanelSection key={s} s={s} revenue={s === "revenus" ? revenue : null} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
       <button type="button" className="text-small text-muted hover:text-ink px-2 py-2" onClick={onAddPlanned}>+ Prévoir une dépense</button>
       {drop && <p className="text-caption text-muted px-2 pb-2">À planifier</p>}
     </div>
   );
 }
-const PanelSection = memo(function PanelSection({ s, items, sel, color, onSelect, onPay, onAmount, onDragStart }: {
-  s: Section; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
+const PanelSection = memo(function PanelSection({ s, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart }: {
+  s: Section; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
   onAmount: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
 }) {
   const total = items.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
@@ -248,10 +250,16 @@ const PanelSection = memo(function PanelSection({ s, items, sel, color, onSelect
   const zero = items.filter((i) => i.kind === "category" && i.amount === 0);
   const shown = items.filter((i) => !(i.kind === "category" && i.amount === 0));
   const row = (it: Item) => <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} />;
+  const sum = (l: Item[]) => l.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
   return (
     <details open className="planner-section">
       <summary><span>{SECTION_LABEL[s]} <span className="text-muted font-normal tabular-nums">{items.length}</span></span><span className="planner-sectiontotal"><Amount value={total} digits={0} subtle /></span></summary>
-      {items.length === 0 ? null : (
+      {revenue ? revenue.group(items, (it) => it.category).map((g) => (
+        <section key={g.owner ?? "both"} aria-label={`Revenus, ${g.name}`} className="revenue-group">
+          <RevenueHead owner={g.owner} name={g.name} total={sum(g.items)} />
+          <ul>{g.items.map((it) => row(it.kind === "category" ? { ...it, name: revenue.short(it.category) } : it))}</ul>
+        </section>
+      )) : items.length === 0 ? null : (
         <ul>
           {shown.map(row)}
           {zero.length > 0 && (
@@ -423,7 +431,7 @@ function ActionBar({ items, selDay, onClear, onPlan, onPlanHere, onPaid, onUnsch
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-function ListView({ m, filter, setFilter, color, onPay, onAmount }: { m: NonNullable<P["model"]>; filter: Filter; setFilter: (f: Filter) => void; color: (it: Item) => string;
+function ListView({ m, revenue, filter, setFilter, color, onPay, onAmount }: { m: NonNullable<P["model"]>; revenue: RevenueOwners | null; filter: Filter; setFilter: (f: Filter) => void; color: (it: Item) => string;
   onPay: (it: Item, paid: boolean) => void; onAmount: (it: Item, v: number) => void }) {
   const STATUS = { planned: "Prévu", paid: "Payé", unscheduled: "À planifier", info: "" } as const;
   return (
@@ -440,19 +448,21 @@ function ListView({ m, filter, setFilter, color, onPay, onAmount }: { m: NonNull
               <tbody key={g.id}>
                 <tr className="planner-group"><th scope="rowgroup" colSpan={6} className="text-left">{g.label} <span className="text-muted font-normal">· {rows.length}{rows.length !== g.count ? ` sur ${g.count}` : ""}</span></th></tr>
                 {rows.length === 0 && <tr><td colSpan={6} className="text-muted">Aucun poste pour ce filtre.</td></tr>}
-                {rows.map((r) => (
+                {(g.id === "revenus" && revenue ? revenue.group(rows, (r) => r.item?.category ?? "").flatMap((x) => [{ head: x }, ...x.items]) : rows).map((r) => ("head" in r ? (
+                  <tr key={`h-${r.head.owner}`} className="revenue-row"><td colSpan={6} className="text-left"><RevenueHead owner={r.head.owner} name={r.head.name} /></td></tr>
+                ) : (
                   <tr key={r.key} className={r.status === "info" ? "text-muted" : ""}>
                     <td className="text-left"><span className="flex items-center gap-2 min-w-0">
                       {r.item && (r.item.kind === "fixed" || r.item.kind === "planned") ? <input type="checkbox" className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
                       {r.item && <span className="h-3.5 w-[3px] rounded-full shrink-0" style={{ background: color(r.item) }} aria-hidden="true" />}
-                      <span className="truncate">{r.name}</span></span></td>
+                      <span className="truncate">{g.id === "revenus" && revenue && r.item?.kind === "category" ? revenue.short(r.name) : r.name}</span></span></td>
                     <td className="text-left text-muted">{r.date ? dayLabel(r.date) : r.status === "info" || r.item?.kind === "category" ? "" : "—"}</td>
                     <td className="tabular-nums">{r.planned == null ? "" : r.item?.editableAmount && r.status !== "paid" ? <AmountCell it={r.item} v={r.planned} onAmount={onAmount} /> : <Amount value={r.planned} />}</td>
                     <td className="tabular-nums">{r.paid == null ? "" : <Amount value={r.paid} />}</td>
                     <td className={`tabular-nums ${r.diff != null && r.diff > 0.004 ? "text-negative" : ""}`}>{r.diff == null || Math.abs(r.diff) < 0.005 ? "" : <Amount value={r.diff} />}</td>
                     <td className="text-left">{r.status !== "info" && r.item?.kind !== "category" && r.item?.kind !== "entry" && <span className={`planner-status is-${r.status}`}>{STATUS[r.status]}</span>}</td>
                   </tr>
-                ))}
+                )))}
                 <tr className="planner-subtotal"><td colSpan={4} className="text-left">{g.subtotalLabel}</td><td className="tabular-nums" colSpan={2}>{g.subtotal == null ? "—" : <Amount value={g.subtotal} />}</td></tr>
               </tbody>
             );
