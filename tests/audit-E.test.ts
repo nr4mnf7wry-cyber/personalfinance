@@ -103,7 +103,7 @@ describe("H9 foyer : données partagées", () => {
 describe("M21 foyer : partage réinitialisé", () => {
   it("M21 quitter le foyer remet tous les modules à privé", async () => {
     const reset = vi.fn(async () => ({ count: 6 }));
-    h.db.user = { update: vi.fn(async () => ({})) };
+    h.db.user = { findUnique: vi.fn(async () => ({ household: null })), update: vi.fn(async () => ({})) };
     h.db.sharingSetting = { updateMany: reset };
     h.db.$transaction = vi.fn(async (x: any) => (typeof x === "function" ? x(h.db) : Promise.all(x)));
     const { POST } = await import("@/app/api/household/leave/route");
@@ -115,6 +115,7 @@ describe("M21 foyer : partage réinitialisé", () => {
     const reset = vi.fn(async () => ({ count: 6 }));
     h.db.user = { findUnique: vi.fn(async () => ({ id: "u1", householdId: null })), update: vi.fn(async () => ({})) };
     h.db.householdInvite = { findUnique: vi.fn(async () => ({ id: "inv", householdId: "h9", code: "X", createdAt: new Date(), usedAt: null })), update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: 1 })) };
+    h.db.household = { findUnique: vi.fn(async () => ({ spaceUserId: null })) };
     h.db.sharingSetting = { updateMany: reset };
     h.db.loginAttempt = { create: vi.fn(async () => ({ id: "a" })), count: vi.fn(async () => 1), findMany: vi.fn(async () => []), deleteMany: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) };
     h.db.$transaction = vi.fn(async (x: any) => (typeof x === "function" ? x(h.db) : Promise.all(x)));
@@ -132,6 +133,7 @@ describe("M22 foyer : codes d'invitation", () => {
   function joinDb(invite: any, opts: { updated?: number; attempts?: number } = {}) {
     h.db.user = { findUnique: vi.fn(async () => ({ id: "u1", householdId: null })), update: vi.fn(async () => ({})) };
     h.db.householdInvite = { findUnique: vi.fn(async () => invite), update: vi.fn(async () => ({})), updateMany: vi.fn(async () => ({ count: opts.updated ?? 1 })) };
+    h.db.household = { findUnique: vi.fn(async () => ({ spaceUserId: null })) };
     h.db.sharingSetting = { updateMany: vi.fn(async () => ({ count: 0 })) };
     h.db.loginAttempt = { create: vi.fn(async () => ({ id: "a" })), count: vi.fn(async () => opts.attempts ?? 1), findMany: vi.fn(async () => []), deleteMany: vi.fn(async () => ({})), delete: vi.fn(async () => ({})) };
     h.db.$transaction = vi.fn(async (x: any) => (typeof x === "function" ? x(h.db) : Promise.all(x)));

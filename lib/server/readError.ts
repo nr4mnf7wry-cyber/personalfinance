@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { currentRequest, runRequest } from "@/lib/server/context";
 import { dbErrorCode } from "@/lib/server/dbError";
+import { flushHistory } from "@/lib/server/history";
 
 /**
  * Lecture impossible (base de données en panne, migration non appliquée…) : 500 { error }, jamais une liste vide.
@@ -23,8 +25,13 @@ export function writeFailed(route: string, err: unknown, error = "Enregistrement
 /** Enveloppe n'importe quel gestionnaire de route (POST, PUT…) : erreur imprévue → 500 { error, code }. */
 export function safeRoute<A extends unknown[]>(route: string, handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
-    try { return await handler(...args); }
-    catch (err) { return writeFailed(route, err); }
+    return runRequest(args[0], async () => {
+      try {
+        const r = await handler(...args);
+        if (r.ok && currentRequest()?.log.length) await flushHistory((await import("@/lib/prisma")).prismaBase); // compte à deux : qui a changé quoi
+        return r;
+      } catch (err) { return writeFailed(route, err); }
+    });
   };
 }
 
@@ -32,7 +39,12 @@ export function safeRoute<A extends unknown[]>(route: string, handler: (...args:
  *  { error, code } — jamais une page d'erreur brute « Erreur 500 » sans cause. */
 export function safeGet<A extends unknown[]>(route: string, handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
-    try { return await handler(...args); }
-    catch (err) { return readFailed(route, err); }
+    return runRequest(args[0], async () => {
+      try {
+        const r = await handler(...args);
+        if (r.ok && currentRequest()?.log.length) await flushHistory((await import("@/lib/prisma")).prismaBase); // ex. charges payées automatiquement
+        return r;
+      } catch (err) { return readFailed(route, err); }
+    });
   };
 }

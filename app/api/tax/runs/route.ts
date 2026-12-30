@@ -14,7 +14,7 @@ const runSchema = z.object({
 });
 
 async function getHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json({ last: null });
@@ -25,7 +25,7 @@ async function getHandler(req: Request) {
 }
 
 async function postHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const p = runSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Calcul invalide" }, { status: 400 });

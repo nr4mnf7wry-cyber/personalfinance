@@ -1,10 +1,39 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import type { Member } from "@/lib/couple/names";
+import { currentRequest } from "@/lib/server/context";
+import { spaceOf } from "@/lib/server/space";
 
-/** Utilisateur connecté, ou réponse 401 à renvoyer telle quelle. Seul point d'authentification des routes API. */
-export async function requireUser(): Promise<{ userId: string; email: string | null } | NextResponse> {
+export type Auth = {
+  /** compte qui contient les données : celui de la personne, ou l'espace commun d'un compte à deux */
+  userId: string; email: string | null;
+  /** personne connectée */
+  actorId: string;
+  /** compte à deux : ses membres (null = compte seul) */
+  couple: Member[] | null;
+  /** membre dont on regarde les chiffres séparément */
+  view: Member | null;
+};
+export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space";
+const READ_ONLY = (name: string) => NextResponse.json({ error: `Vue de ${name} : passez sur « À deux » pour modifier.` }, { status: 409 });
+
+/**
+ * Utilisateur connecté, ou réponse 401 à renvoyer telle quelle. Seul point d'authentification des routes API.
+ *  • `personal` : données strictement personnelles (fiscalité, fiches de paie, foyer) — jamais l'espace commun.
+ *  • Une vue séparée se consulte : une écriture y est refusée, sauf `anyView` (cours, taux : sans montant saisi).
+ */
+export async function requireUser(opts: { personal?: boolean; anyView?: boolean } = {}): Promise<Auth | NextResponse> {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
-  return { userId: (session.user as { id: string }).id, email: session.user.email ?? null };
+  const actorId = (session.user as { id: string }).id, email = session.user.email ?? null;
+  if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null };
+  const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
+  const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
+  if (!space) return { userId: actorId, email, actorId, couple: null, view: null };
+  const wanted = st?.req?.headers.get(VIEW_HEADER) ?? null;
+  const view = (wanted && space.members?.find((m) => m.id === wanted)) || null;
+  if (view && write && !opts.anyView) return READ_ONLY(view.name);
+  if (st && space.members) { st.actorId = actorId; st.spaceId = space.id; st.view = write ? null : view; }
+  return { userId: space.id, email, actorId, couple: space.members, view };
 }

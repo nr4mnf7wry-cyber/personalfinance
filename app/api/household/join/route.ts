@@ -11,7 +11,7 @@ const INVALID = () => NextResponse.json({ error: "Code invalide, expiré ou déj
 
 // POST /api/household/join -> rejoint le foyer associé à un code d'invitation valide (48 h, usage unique)
 async function postHandler(req: Request) {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
@@ -30,6 +30,10 @@ async function postHandler(req: Request) {
 
   const invite = await prisma.householdInvite.findUnique({ where: { code: normalizeInviteCode(parsed.data.code) } });
   if (!invite || invite.usedAt || inviteExpired(invite.createdAt)) return INVALID();
+
+  // Compte à deux : deux personnes, pas davantage
+  const home = await prisma.household.findUnique({ where: { id: invite.householdId }, select: { spaceUserId: true } });
+  if (home?.spaceUserId) return INVALID();
 
   // Usage unique atomique : seule la requête qui marque le code comme utilisé rejoint le foyer.
   // Le partage repart de zéro (tous les modules privés) dans le nouveau foyer.

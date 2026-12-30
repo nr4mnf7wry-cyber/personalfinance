@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
 const INSTRUMENT_TYPES = ["share", "etf", "fund", "pension_fund", "pension_insurance", "bond", "cash", "unclassified"] as const;
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
     const list = await prisma.instrument.findMany({ where: { userId: auth.userId }, orderBy: { name: "asc" } });
@@ -46,3 +46,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/instruments POST", postHandler);
+export const GET = safeGet("/api/instruments", getHandler);

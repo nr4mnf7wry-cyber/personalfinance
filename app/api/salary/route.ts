@@ -8,7 +8,7 @@ import { ledgerSchema } from "@/lib/tax/salarySchema";
 
 // Salaire mensuel (document chiffré, strictement personnel : jamais exposé au foyer). GET ?annee=2026
 async function getHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json({ ledger: null, encryption: false });
@@ -18,7 +18,7 @@ async function getHandler(req: Request) {
   return NextResponse.json({ ledger: parsed.success ? parsed.data : null, invalid: !parsed.success, encryption: true, updatedAt: row.updatedAt });
 }
 async function putHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const body = await req.json().catch(() => null);
   const year = yearOf(String(body?.incomeYear ?? ""));
@@ -29,7 +29,7 @@ async function putHandler(req: Request) {
   return NextResponse.json({ updatedAt: row.updatedAt });
 }
 async function deleteHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   await prisma.salaryLedger.deleteMany({ where: { userId: u.userId, incomeYear: year } });

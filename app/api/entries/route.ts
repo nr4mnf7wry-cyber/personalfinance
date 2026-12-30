@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { datedSum } from "@/lib/server/days";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { ownerData } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
 // GET /api/entries?year=2025            -> toutes les lignes de l'année
 // GET /api/entries?year=2025&month=6    -> toutes les lignes du mois
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(req.url);
@@ -96,6 +96,11 @@ async function postHandler(req: Request) {
   // Un projet n'est lié que s'il appartient bien à l'utilisateur
   const myGoals = new Set((await prisma.goal.findMany({ where: { userId }, select: { id: true } })).map((g) => g.id));
   const ownProject = (id: string | null | undefined) => (id && myGoals.has(id) ? id : null);
+  // État actuel du mois, lu une fois : une ligne renvoyée sans changement (enregistrement automatique) n'est pas réécrite
+  const keyOf = (l: { group: string; category: string; subCategory?: string | null }) => `${l.group}|${l.category}|${l.subCategory ?? ""}`;
+  const current = new Map((await prisma.monthEntry.findMany({ where: { userId, year, month } })).map((e) => [keyOf(e), e]));
+  const datedOf = new Map<string, number>();
+  for (const x of await prisma.dayEntry.findMany({ where: { userId, year, month }, select: { group: true, category: true, subCategory: true, amount: true } })) datedOf.set(keyOf(x), (datedOf.get(keyOf(x)) ?? 0) + x.amount);
 
   const results = [];
   for (const line of lines) {
@@ -104,10 +109,11 @@ async function postHandler(req: Request) {
     const key = { userId, year, month, group: line.group, category: line.category, subCategory: line.subCategory ?? "" };
 
     // Montants datés (calendrier) : le total du mois ne peut pas descendre sous leur somme ; le reste est « sans date »
-    const dated = await datedSum(key);
+    const dated = Math.round((datedOf.get(keyOf(line)) ?? 0) * 100) / 100, existing = current.get(keyOf(line));
     if (line.amount === null) {
+      if (!existing) continue;
       if (dated > 0) { await prisma.monthEntry.updateMany({ where: key, data: { amount: dated, undated: 0 } }); continue; }
-      await prisma.monthEntry.deleteMany({ where: { ...key, transactionId: null } });
+      await prisma.monthEntry.deleteMany({ where: { ...key, transactionId: null } }); current.delete(keyOf(line));
       continue;
     }
     const amount = line.amount;
@@ -116,13 +122,10 @@ async function postHandler(req: Request) {
 
     // Catégorie marquée "Investissement" -> crée une transaction liée, UNE seule fois
     // (l'enregistrement automatique renvoie la ligne à chaque modification)
-    const existing = catInfo?.isInvestment && line.investment
-      ? await prisma.monthEntry.findUnique({ where: { userId_year_month_group_category_subCategory: key } })
-      : null;
     if (catInfo?.isInvestment && line.investment && !existing?.transactionId) {
       const tx = await prisma.transaction.create({
         data: {
-          userId,
+          userId, ...ownerData(auth.couple ? auth.actorId : undefined),
           date: new Date(year, month - 1, 1),
           ticker: line.investment.ticker.toUpperCase(),
           label: line.investment.label,
@@ -136,6 +139,11 @@ async function postHandler(req: Request) {
       transactionId = tx.id;
     }
 
+    const projectId = ownProject(line.projectId), projectLineId = projectId ? line.projectLineId ?? null : null;
+    if (existing && !transactionId && Math.abs(existing.amount - amount) < 0.005 && Math.abs((existing.undated ?? (dated ? NaN : amount)) - undated) < 0.005
+      && (line.tags === undefined || line.tags.join("\n") === existing.tags.join("\n"))
+      && (line.projectId === undefined || (existing.projectId === projectId && existing.projectLineId === projectLineId))) { results.push(existing); continue; }
+
     const entry = await prisma.monthEntry.upsert({
       where: {
         userId_year_month_group_category_subCategory: {
@@ -148,7 +156,7 @@ async function postHandler(req: Request) {
         },
       },
       update: { amount, undated, ...(line.tags !== undefined ? { tags: line.tags } : {}), ...(transactionId ? { transactionId } : {}),
-        ...(line.projectId !== undefined ? { projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null } : {}) },
+        ...(line.projectId !== undefined ? { projectId, projectLineId } : {}) },
       create: {
         userId,
         year,
@@ -158,14 +166,15 @@ async function postHandler(req: Request) {
         subCategory: line.subCategory ?? "",
         amount, undated,
         tags: line.tags ?? [],
-        projectId: ownProject(line.projectId), projectLineId: ownProject(line.projectId) ? line.projectLineId ?? null : null,
+        projectId, projectLineId,
         ...(transactionId ? { transactionId } : {}),
       },
     });
-    results.push(entry);
+    current.set(keyOf(line), entry); results.push(entry);
   }
 
   return NextResponse.json({ count: results.length, entries: results });
 }
 export const POST = safeRoute("/api/entries POST", postHandler);
 export const DELETE = safeRoute("/api/entries DELETE", deleteHandler);
+export const GET = safeGet("/api/entries", getHandler);

@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { versionPatchSchema } from "@/lib/server/fplanSchema";
 import { fdb, lineFromDb, versionSummary } from "@/lib/server/fplanStore";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 const NOT_FOUND = () => NextResponse.json({ error: "Version introuvable" }, { status: 404 });
 
 // GET → { ...VersionSummary, settingsSnapshot, lines: PlanLine & { order, cells[] } } (version de l'utilisateur uniquement)
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+async function getHandler(_req: Request, { params }: { params: { id: string } }) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
     const v = await fdb.planVersion.findFirst({ where: { id: params.id, userId: auth.userId }, include: { lines: { include: { cells: true }, orderBy: { order: "asc" } } } });
@@ -50,3 +50,4 @@ async function deleteHandler(_req: Request, { params }: { params: { id: string }
 }
 export const PATCH = safeRoute("/api/fplan/versions/[id] PATCH", patchHandler);
 export const DELETE = safeRoute("/api/fplan/versions/[id] DELETE", deleteHandler);
+export const GET = safeGet("/api/fplan/versions/[id]", getHandler);

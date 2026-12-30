@@ -216,7 +216,7 @@ describe("Foyer : module « plan » (privé par défaut, salaire net planifié s
     expect((await (await GET()).json()).find((r: any) => r.module === "plan")).toEqual({ module: "plan", visible: false });
   });
   it("quitter / rejoindre un foyer remet TOUS les modules (dont « plan ») en privé : updateMany sans filtre de module", async () => {
-    h.db.user = { update: vi.fn(() => "u") }; h.db.sharingSetting = { updateMany: vi.fn(() => "s") }; h.db.$transaction = vi.fn(async () => []);
+    h.db.user = { findUnique: vi.fn(async () => ({ household: null })), update: vi.fn(() => "u") }; h.db.sharingSetting = { updateMany: vi.fn(() => "s") }; h.db.$transaction = vi.fn(async () => []);
     const { POST } = await import("@/app/api/household/leave/route");
     await POST();
     expect(h.db.sharingSetting.updateMany).toHaveBeenCalledWith({ where: { userId: "u1" }, data: { visible: false } });

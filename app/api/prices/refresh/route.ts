@@ -11,7 +11,7 @@ import { readHistories } from "../histories";
 // Chaque instrument est mis à jour indépendamment (allSettled) : une erreur technique sur l'un est
 // signalée pour lui seul, et l'historique enregistré de tous est toujours renvoyé.
 async function postHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   const email = auth.email;
 

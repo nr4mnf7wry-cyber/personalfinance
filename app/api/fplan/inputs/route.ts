@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed } from "@/lib/server/readError";
+import { readFailed, safeGet } from "@/lib/server/readError";
 
 // Entrées du plan pluriannuel qui ne sont lues ailleurs que mois par mois (lecture seule, sans effet de bord —
 // contrairement à /api/days qui enregistre les charges payées automatiquement) :
@@ -10,7 +10,7 @@ import { readFailed } from "@/lib/server/readError";
 // GET ?from=AAAA-MM&to=AAAA-MM (13 ans au plus).
 const ym = (s: string | null) => { const m = /^(\d{4})-(\d{2})$/.exec(s ?? ""); if (!m) return null; const y = +m[1], mo = +m[2]; return y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 ? y * 12 + mo - 1 : null; };
 
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const q = new URL(req.url).searchParams;
   const from = ym(q.get("from")), to = ym(q.get("to"));
@@ -31,3 +31,4 @@ export async function GET(req: Request) {
     return readFailed("/api/fplan/inputs", err);
   }
 }
+export const GET = safeGet("/api/fplan/inputs", getHandler);

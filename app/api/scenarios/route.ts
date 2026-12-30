@@ -3,9 +3,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { scenarioParamsSchema } from "@/lib/schemas/scenarioSchema";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
     const list = await prisma.scenario.findMany({ where: { userId: auth.userId }, orderBy: { updatedAt: "desc" } });
@@ -25,3 +25,4 @@ async function postHandler(req: Request) {
   return NextResponse.json(created, { status: 201 });
 }
 export const POST = safeRoute("/api/scenarios POST", postHandler);
+export const GET = safeGet("/api/scenarios", getHandler);

@@ -6,7 +6,7 @@ import { safeRoute } from "@/lib/server/readError";
 
 // POST /api/household/invite -> génère un code d'invitation à usage unique, valable 48 h (128 bits)
 async function postHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const user = await prisma.user.findUnique({ where: { id: userId } });

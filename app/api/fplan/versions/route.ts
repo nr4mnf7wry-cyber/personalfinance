@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { blockingChecks, versionPostSchema } from "@/lib/server/fplanSchema";
 import { fdb, versionRows, versionSummary } from "@/lib/server/fplanStore";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 // Versions du plan. GET (?baseYear=AAAA facultatif) → { versions: VersionSummary[] } (sans les lignes, plus récentes d'abord).
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const raw = new URL(req.url).searchParams.get("baseYear");
   const baseYear = raw == null ? null : Number(raw);
@@ -52,3 +52,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/fplan/versions POST", postHandler);
+export const GET = safeGet("/api/fplan/versions", getHandler);

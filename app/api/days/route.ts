@@ -19,7 +19,7 @@ async function getHandler(req: Request) {
   // Charges fixes « payées automatiquement » dont la date est passée : enregistrées une fois (statut visible « auto »)
   const today = localToday(); // jour à Bruxelles (Vercel tourne en UTC)
   const existing = await prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } });
-  const due = occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
+  const due = auth.view ? [] : occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
   for (const o of due) {
     await prisma.dayEntry.create({ data: { userId, date: o.date, year: p.y, month: p.m, group: "fixes", category: o.category, amount: o.amount, fixedCostId: o.fixedCostId, note: "Payée automatiquement" } });
     await recomputeLine(prisma, { userId, year: p.y, month: p.m, group: "fixes", category: o.category, subCategory: "" });

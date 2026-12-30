@@ -3,10 +3,11 @@ import { z } from "zod";
 import { ASSET_KINDS } from "@/lib/finance/assets";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { ownerData, ownerInput } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
 // GET /api/private-investments -> liste avec leur historique de valorisation
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
@@ -32,6 +33,7 @@ const schema = z.object({
   estimate: z.object({ date: z.string().max(40), value: z.number().finite().min(0) }).nullable().optional(), // valeur aujourd'hui
   debtId: z.string().max(60).nullable().optional(), // prêt qui finance cet actif
   notes: z.string().max(2000).optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 // POST /api/private-investments -> créer un actif (prix et date d'achat, estimation éventuelle, prêt lié)
@@ -44,12 +46,13 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const owner = ownerInput(auth, d.ownerId, true); if (owner instanceof NextResponse) return owner;
 
   if (d.debtId && !(await prisma.debt.findFirst({ where: { id: d.debtId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Prêt introuvable" }, { status: 404 });
 
   const investment = await prisma.privateInvestment.create({
     data: {
-      userId,
+      userId, ...ownerData(owner),
       name: d.name,
       kind: d.kind ?? null,
       amountInvested: d.amountInvested,
@@ -67,3 +70,4 @@ async function postHandler(req: Request) {
   return NextResponse.json(investment, { status: 201 });
 }
 export const POST = safeRoute("/api/private-investments POST", postHandler);
+export const GET = safeGet("/api/private-investments", getHandler);

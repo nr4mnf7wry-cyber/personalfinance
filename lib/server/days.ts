@@ -1,6 +1,5 @@
 // Écriture des montants datés : maintient l'invariant « total du mois = sans date + somme des datées ».
 import { monthTotal } from "@/lib/calendar/consistency";
-import { prisma } from "@/lib/prisma";
 
 type Key = { userId: string; year: number; month: number; group: string; category: string; subCategory: string };
 
@@ -14,10 +13,4 @@ export async function recomputeLine(db: any, k: Key) {
   if (days.length === 0 && t.undated === 0 && existing && !existing.transactionId) { await db.monthEntry.delete({ where: { id: existing.id } }); return null; }
   return db.monthEntry.upsert({ where: { userId_year_month_group_category_subCategory: k }, update: { amount: t.amount, undated: t.undated },
     create: { ...k, amount: t.amount, undated: t.undated, tags: [] } });
-}
-
-/** Somme des montants datés d'une catégorie-mois (pour la saisie des totaux du mois). */
-export async function datedSum(k: Key) {
-  const days = await prisma.dayEntry.findMany({ where: { userId: k.userId, year: k.year, month: k.month, group: k.group, category: k.category, subCategory: k.subCategory } });
-  return Math.round(days.reduce((a, d) => a + d.amount, 0) * 100) / 100;
 }

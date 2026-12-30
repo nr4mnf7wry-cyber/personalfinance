@@ -40,7 +40,7 @@ export function fixedCostLines(fixedCosts: FixedCost[]): PlanLine[] {
 
 export type EntryRow = Entry & { projectId?: string | null; subCategory?: string };
 export type DayRow = { year: number; month: number; group: string; category: string; amount: number; fixedCostId?: string | null; projectId?: string | null };
-export type CategoryRow = { name: string; group: string; pillar?: string | null; archived?: boolean };
+export type CategoryRow = { name: string; group: string; pillar?: string | null; archived?: boolean; ownerId?: string | null };
 const PILLARS = new Set(["essentiel", "plaisir", "culture", "imprevu"]);
 
 /** Réel mensuel par ligne (catégories, charges fixes payées, projets) à partir des saisies et des soldes. */
@@ -79,7 +79,10 @@ export function actualsFromEntries(input: { entries: EntryRow[]; dayEntries?: Da
     if (d.fixedCostId && fcIds.has(d.fixedCostId) && !projectLine) { add(`fix:fc:${d.fixedCostId}`, d.year, d.month, d.amount); if (k) add(k, d.year, d.month, -d.amount); }
     else if (d.projectId && !projectLine && d.group !== "revenus") { add(`proj:goal:${d.projectId}`, d.year, d.month, d.amount); if (k) add(k, d.year, d.month, -d.amount); }
   }
-  const revenueMonths = new Set([...input.entries, ...(input.dayEntries ?? [])].filter((e) => e.group === "revenus" && e.amount !== 0).map((e) => monthKey(e.year, e.month)));
+  // Compte à deux : un mois est rempli personne par personne (le salaire de l'un saisi ne met pas celui de l'autre à 0)
+  const ownerOf = new Map((input.categories ?? []).filter((c) => c.group === "revenus").map((c) => [c.name, c.ownerId ?? ""]));
+  const revenueKey = (category: string, y: number, m: number) => `${ownerOf.get(category) ?? ""}|${monthKey(y, m)}`;
+  const revenueMonths = new Set([...input.entries, ...(input.dayEntries ?? [])].filter((e) => e.group === "revenus" && e.amount !== 0).map((e) => revenueKey(e.category, e.year, e.month)));
   for (const f of input.fixedCosts ?? []) if (f.confirmed && !f.archived) amounts.set(`fix:fc:${f.id}`, amounts.get(`fix:fc:${f.id}`) ?? new Map());
   for (const [k, mm] of Array.from(amounts.entries())) {
     // reste d'une catégorie fixe entièrement couvert par ses charges fixes : pas de ligne « fix:cat »
@@ -91,7 +94,7 @@ export function actualsFromEntries(input: { entries: EntryRow[]; dayEntries?: Da
     const isRevenue = k.startsWith("rev:");
     parts.actuals[k] = months.map(({ year, month }) => {
       const t = totals.get(monthKey(year, month)); const v = mm.get(monthKey(year, month));
-      const filled = isRevenue ? revenueMonths.has(monthKey(year, month)) : !!t;
+      const filled = isRevenue ? revenueMonths.has(revenueKey(k.slice("rev:cat:".length), year, month)) : !!t;
       return { year, month, amount: filled ? r2(v ?? 0) : null, complete: filled };
     });
     const l = lineOf.get(k); if (l) parts.lines.push(l);

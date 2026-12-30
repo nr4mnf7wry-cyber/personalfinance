@@ -4,13 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { settingsPutSchema } from "@/lib/server/fplanSchema";
 import { fdb, planYearParam } from "@/lib/server/fplanStore";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 import type { TaxParam } from "@/lib/tax/params";
 
 // Hypothèses de planification, versionnées par année de plan (?planYear=AAAA, défaut : l'an prochain).
 // GET → { planYear, settings, origin: saved|inherited|default, inheritedFrom, updatedAt, pension } ;
 // `pension` = plafond d'épargne-pension de l'année (Fiscalité) utilisé quand allocation.pensionAmount est null.
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const planYear = planYearParam(req);
   if (planYear == null) return NextResponse.json({ error: "Année de plan invalide" }, { status: 400 });
@@ -45,3 +45,4 @@ async function putHandler(req: Request) {
   }
 }
 export const PUT = safeRoute("/api/fplan/settings PUT", putHandler);
+export const GET = safeGet("/api/fplan/settings", getHandler);
