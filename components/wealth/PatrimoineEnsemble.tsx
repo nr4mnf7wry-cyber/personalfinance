@@ -20,7 +20,8 @@ import LoanForm from "@/components/wealth/LoanForm";
 import Movers from "@/components/wealth/Movers";
 import type { Asset, Loan } from "@/components/wealth/types";
 import { MONTH_SHORT } from "@/lib/budget/categories";
-import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/finance/assets";
+import { ASSET_KIND_LABEL, ownedAt, type AssetKind } from "@/lib/finance/assets";
+import { startedBy } from "@/lib/finance/metrics";
 import { computeWealthEvolution, valueDate } from "@/lib/finance/wealth";
 import { wealthLinesAt, wealthMoves, type WealthLine } from "@/lib/finance/wealthLines";
 import { formatDate } from "@/lib/format";
@@ -70,6 +71,10 @@ export default function PatrimoineEnsemble() {
     ...(mv.excluded.length ? [{ text: `Taux de change manquant : ${mv.excluded.join(", ")}` }] : []),
   ];
   const closed = assets.filter((a) => a.closedAt);
+  // Achetés ou empruntés après la date du total : visibles tout de suite, comptés dès le prochain solde de fin de mois
+  const asOf = s.wealthAsOf as Date;
+  const later = [...assets.filter((a) => !a.closedAt && !ownedAt(a, asOf)).map((a) => ({ id: a.id, name: a.name, date: a.startDate, href: `/patrimoine/actifs/${a.id}`, value: a.amountInvested * (a.ownershipPct ?? 100) / 100, currency: a.currency })),
+    ...loans.filter((l) => !startedBy(l, asOf)).map((l) => ({ id: l.id, name: l.name, date: l.startDate, href: `/patrimoine/prets/${l.id}`, value: -l.amount, currency: "EUR" }))];
 
   return (
     <div className="rise space-y-9">
@@ -92,6 +97,10 @@ export default function PatrimoineEnsemble() {
             onAddAsset={l.kind === "loan" ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />)}
           {s.unvestedIncluded > 0 && <li className="own-row"><Link href="/patrimoine/actions-employeur" className="own-name">Actions non acquises</Link><span className="own-bar" /><span className="own-move" /><span className="own-value"><Amount value={s.unvestedIncluded} digits={0} /></span></li>}
         </ul>
+        {later.length > 0 && <>
+          <h3 className="text-small text-muted pt-6 pb-1">Après le {formatDate(asOf)}</h3>
+          <ul className="own-list">{later.map((x) => <li key={x.id} className="own-row is-plain"><span className="own-name"><Link href={x.href} className="own-link">{x.name}</Link><small>{formatDate(x.date)}</small></span><span className="own-value">{x.value < 0 && "−"}<Amount value={Math.abs(x.value)} digits={0} currency={x.currency} /></span></li>)}</ul>
+        </>}
         {closed.length > 0 && (
           <details className="mt-4"><summary className="cursor-pointer text-small text-muted">Vendus · {closed.length}</summary>
             <ul className="own-list mt-2">{closed.map((a) => <li key={a.id} className="own-row is-closed"><Link href={`/patrimoine/actifs/${a.id}`} className="own-name">{a.name}<small>{formatDate(a.closedAt!)}</small></Link><span className="own-bar" /><span className="own-move" /><span className="own-value">{a.closedAmount == null ? "—" : <Amount value={a.closedAmount} digits={0} currency={a.currency} />}</span></li>)}</ul>
