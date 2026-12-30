@@ -560,6 +560,8 @@ html .hero .seg-indicator, html[data-theme] .hero .seg-indicator { background: r
 .owner-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); vertical-align: middle; }
 .panel-owner { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9375rem; font-weight: 500; color: rgb(var(--c-ink)); }
 .owner-group + .owner-group, .owner-group + .own-list:not(:empty) { margin-top: 28px; }
+.owner-group[data-ring="b"] .own-bar > .is-own { background: rgb(var(--own-b)); }
+.owner-group[data-ring="both"] .own-bar > .is-own { background: linear-gradient(90deg, rgb(var(--own-a)) 50%, rgb(var(--own-b)) 50%); }
 .owner-head { display: flex; align-items: center; gap: 12px; padding-bottom: 6px; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; color: rgb(var(--c-ink)); }
 .owner-head strong { margin-left: auto; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .owner-picker, .view-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: rgb(var(--c-gray-100)); }

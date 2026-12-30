@@ -113,7 +113,7 @@ export default function PatrimoineEnsemble() {
         <h2 id="h-own" className={groups ? "sr-only" : "text-h2 text-ink pb-3"}>{members ? "Actifs et dettes" : "Ce que je possède"}</h2>
         {debts > 0 && <p className="own-legend" aria-hidden="true"><span className="is-own">{members ? "Acquis" : "À moi"}</span><span className="is-owed">À rembourser</span></p>}
         {groups?.map((g) => (
-          <section key={g.owner ?? "both"} aria-label={g.name} className="owner-group">
+          <section key={g.owner ?? "both"} aria-label={g.name} className="owner-group" data-ring={ring(g.owner)}>
             <h3 className="owner-head"><Rings kind={ring(g.owner)} size={22} /><span>{g.name}</span><strong><Amount value={g.net} digits={0} /></strong></h3>
             <ul className="own-list">{g.lines.map((l) => row(l, groupsBefore.get(`${g.owner}|${l.key}`)))}</ul>
           </section>
