@@ -24,19 +24,26 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
 const short = (ym: string) => `${MONTH_SHORT[Number(ym.slice(5)) - 1]} ${ym.slice(2, 4)}`;
 const span = (s: Side) => (s.first === s.last ? short(s.first) : `${short(s.first)} – ${short(s.last)}`);
-type Entry = { year: number; month: number; group: string; category: string; amount: number };
+type Entry = { year: number; month: number; group: string; category: string; amount: number; pastShare?: Record<string, number> | null };
 
 export default function BeforeAfterPage() {
   const s = useWealthSnapshot(); const { members, view, from } = useCouple(); const ring = useRing(); const mark = useCommonMark("flow");
   const current = localToday().slice(0, 7);
-  const c = useMemo(() => (from && !s.loading ? beforeAfter(s.monthTotals, from, current) : null), [from, s.loading, s.monthTotals, current]);
+  const ownerOf = useMemo(() => new Map((s.categories as { group: string; name: string; ownerId?: string | null }[]).filter((x) => x.group === "revenus").map((x) => [x.name, x.ownerId ?? null])), [s.categories]);
+  const c = useMemo(() => {
+    if (!from || s.loading) return null;
+    // À deux, avant : seulement les mois que les deux ont saisis (sinon la moyenne mélange un et deux comptes)
+    const seen = new Map<string, Set<string>>(); const add = (ym: string, id: string) => seen.set(ym, (seen.get(ym) ?? new Set()).add(id));
+    if (members && !view) for (const e of s.entriesAll as Entry[]) { const ym = ymKey(e); if (e.group === "revenus") { const o = ownerOf.get(e.category); if (o) add(ym, o); } else for (const m of members) if (!e.pastShare || (e.pastShare[m.id] ?? 0) > 0) add(ym, m.id); }
+    return beforeAfter(s.monthTotals, from, current, 12, members && !view ? (ym) => (seen.get(ym)?.size ?? 0) === members.length : undefined);
+  }, [from, s.loading, s.monthTotals, s.entriesAll, current, members, view, ownerOf]);
   // Revenus de chacun, sur les mêmes mois (à deux seulement)
   const people = useMemo(() => {
     if (!c || !members || view || !from) return [];
-    const owner = new Map((s.categories as { group: string; name: string; ownerId?: string | null }[]).filter((x) => x.group === "revenus").map((x) => [x.name, x.ownerId ?? null]));
-    const of = (id: string, side: Side | null) => side && (s.entriesAll as Entry[]).filter((e) => e.group === "revenus" && owner.get(e.category) === id && ymKey(e) >= side.first && ymKey(e) <= side.last && (ymKey(e) < from) === (side.first < from)).reduce((a, e) => a + e.amount, 0) / side.months;
+    const months = new Set(c.shown.map(ymKey));
+    const of = (id: string, side: Side | null) => side && (s.entriesAll as Entry[]).filter((e) => e.group === "revenus" && ownerOf.get(e.category) === id && months.has(ymKey(e)) && ymKey(e) >= side.first && ymKey(e) <= side.last && (ymKey(e) < from) === (side.first < from)).reduce((a, e) => a + e.amount, 0) / side.months;
     return members.map((m) => ({ ...m, before: of(m.id, c.before), after: of(m.id, c.after) }));
-  }, [c, members, view, from, s.categories, s.entriesAll]);
+  }, [c, members, view, from, ownerOf, s.entriesAll]);
   // Patrimoine de la veille au soir, avec les parts d'avant
   const start = useMemo(() => { if (!from || s.loading) return null; const [year, month] = prevYm(from).split("-").map(Number); return netWorthOfMonth(withPastShares(s.wealthData, { year, month }), "market", year, month).value; }, [from, s.loading, s.wealthData]);
 
@@ -52,7 +59,7 @@ export default function BeforeAfterPage() {
       <PageHeader title="Avant / après" back={back} />
       <Statement label={a ? `Épargne par mois depuis ${ymLabel(from)}` : `Épargne par mois avant ${ymLabel(from)}`} value={a ? a.savings : b?.savings ?? null} unknown="À compléter"
         explain={a?.savings != null && b?.savings != null ? <><Signed value={a.savings - b.savings} /> face à avant</> : undefined}
-        aside={a ? [{ label: "Avant", value: b?.savings ?? null }, { label: "Après", value: a.savings }] : undefined}
+        aside={a ? [{ label: "Avant", value: b?.savings ?? null }] : undefined}
         status={a ? undefined : [{ text: from >= current ? `Premier mois à deux : ${ymLabel(from)}, encore en cours` : `Saisie à compléter depuis ${ymLabel(from)}`, tone: from >= current ? "muted" : "warning" }]}>
         {c.shown.length > 1 && <div className="mt-6"><AssetsDebtsChart title="Revenus et dépenses par mois" names={["Revenus", "Dépenses"]} mark={mark} points={c.shown.map((m) => ({ label: short(ymKey(m)), assets: m.revenus, debts: m.fixes + m.variables }))} /></div>}
       </Statement>
