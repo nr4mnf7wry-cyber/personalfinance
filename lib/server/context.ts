@@ -11,7 +11,9 @@ export type RequestState = {
   view: { id: string; name: string } | null; viewContext: Promise<ViewContext> | null;
   log: LogEntry[];
 };
-const als = new AsyncLocalStorage<RequestState>();
+// Une seule instance par serveur : chaque route est empaquetée à part, mais le client Prisma est partagé entre elles
+const shared = globalThis as unknown as { __requestState?: AsyncLocalStorage<RequestState> };
+const als = (shared.__requestState ??= new AsyncLocalStorage<RequestState>());
 export const currentRequest = () => als.getStore() ?? null;
 export function runRequest<T>(req: unknown, run: () => Promise<T>): Promise<T> {
   return als.run({ req: req && typeof req === "object" && "headers" in req && "method" in req ? (req as Request) : null, actorId: null, spaceId: null, view: null, viewContext: null, log: [] }, run);

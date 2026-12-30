@@ -4,7 +4,9 @@ import { prisma } from "@/lib/prisma";
 
 export type Space = { id: string; members: Member[] };
 const TTL = 20_000;
-const cache = new Map<string, { at: number; space: Space | { id: string; members: null } | null }>();
+type Entry = { at: number; space: Space | { id: string; members: null } | null };
+const shared = globalThis as unknown as { __spaces?: Map<string, Entry> }; // commun à toutes les routes du serveur
+const cache = (shared.__spaces ??= new Map<string, Entry>());
 export const forgetSpace = (userId: string) => cache.delete(userId);
 
 /**
