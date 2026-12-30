@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { ASSET_KINDS } from "@/lib/finance/assets";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { readFailed, safeRoute } from "@/lib/server/readError";
@@ -22,15 +23,18 @@ export async function GET() {
 
 const schema = z.object({
   name: z.string().min(1).max(200),
-  amountInvested: z.number(),
+  amountInvested: z.number().finite().min(0),
   currency: z.string().max(10).optional(),
   startDate: z.string().max(40),
-  expectedReturnPct: z.number().nullable().optional(),
+  kind: z.enum(ASSET_KINDS).optional(),
+  evolutionPct: z.number().min(-90).max(100).nullable().optional(),
+  ownershipPct: z.number().gt(0).max(100).optional(),
+  estimate: z.object({ date: z.string().max(40), value: z.number().finite().min(0) }).nullable().optional(), // valeur aujourd'hui
+  debtId: z.string().max(60).nullable().optional(), // prêt qui finance cet actif
   notes: z.string().max(2000).optional(),
 });
 
-// POST /api/private-investments -> créer un investissement non coté
-// (crée automatiquement une première valorisation = montant investi, à date de début)
+// POST /api/private-investments -> créer un actif (prix et date d'achat, estimation éventuelle, prêt lié)
 async function postHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
@@ -41,18 +45,21 @@ async function postHandler(req: Request) {
   }
   const d = parsed.data;
 
+  if (d.debtId && !(await prisma.debt.findFirst({ where: { id: d.debtId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Prêt introuvable" }, { status: 404 });
+
   const investment = await prisma.privateInvestment.create({
     data: {
       userId,
       name: d.name,
+      kind: d.kind ?? null,
       amountInvested: d.amountInvested,
       currency: d.currency?.toUpperCase() || "EUR",
       startDate: new Date(d.startDate),
-      expectedReturnPct: d.expectedReturnPct ?? null,
+      evolutionPct: d.evolutionPct ?? null,
+      ownershipPct: d.ownershipPct ?? 100,
       notes: d.notes,
-      valuations: {
-        create: [{ date: new Date(d.startDate), estimatedValue: d.amountInvested, note: "Valeur initiale" }],
-      },
+      ...(d.estimate ? { valuations: { create: [{ date: new Date(d.estimate.date), estimatedValue: d.estimate.value }] } } : {}),
+      ...(d.debtId ? { loans: { connect: [{ id: d.debtId }] } } : {}),
     },
     include: { valuations: true },
   });

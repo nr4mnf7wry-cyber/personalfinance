@@ -5,7 +5,8 @@
 //  • Capital investi  = valeur d'acquisition de ce qui est encore détenu, lot par lot (FIFO) :
 //                       capital propre (prix payé + frais) + apport employeur + revenus réinvestis (lib/lots)
 //  • Valeur de marché = quantité restante × dernier cours connu
-//  • Patrimoine net   = liquidités + investissements (sur la base choisie) + non coté − dettes restantes
+//  • Patrimoine net   = actifs (liquidités + investissements + actifs saisis à la main) − dettes restantes
+import { assetValueAt, ownedAt } from "@/lib/finance/assets";
 import { loanStateAt } from "@/lib/finance/loan";
 import { buildLots, heldLots, type LotTx } from "@/lib/finance/lots";
 import { rateOf, Rates } from "@/lib/fx/rates";
@@ -77,30 +78,29 @@ export function marketValue(positions: Position[], prices: Record<string, number
   return { total, unpriced, excluded, complete: unpriced.length === 0 && excluded.length === 0 };
 }
 
-export type PrivateInv = { name?: string | null; amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[] };
+export type PrivateInv = { name?: string | null; amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[];
+  kind?: string | null; evolutionPct?: number | null; ownershipPct?: number | null };
 
-/** Non coté : dernière valorisation connue (sinon montant investi), placements clôturés exclus.
- *  Devise sans taux de change : placement exclu du total et listé dans `excluded` (jamais compté pour 0 en silence). */
-export function privateValue(list: PrivateInv[], rates: Rates) {
-  return sumPrivate(list.filter((i) => !i.closedAt), rates, () => true);
+/** Actifs saisis à la main (immobilier, véhicule, prêt accordé…) aujourd'hui, actifs clôturés exclus.
+ *  Devise sans taux de change : actif exclu du total et listé dans `excluded` (jamais compté pour 0 en silence). */
+export function privateValue(list: PrivateInv[], rates: Rates, now: Date = new Date()) {
+  return sumPrivate(list.filter((i) => !i.closedAt), rates, now);
 }
 
 export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number; date?: string | null }[] };
 
-/** Non coté à une date : placements ouverts à cette date, dernière valorisation ≤ date (sinon montant investi). */
+/** Actifs saisis à la main à une date : ceux détenus à cette date, valeur de lib/finance/assets.assetValueAt. */
 export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
-  const iso = at.toISOString();
-  return sumPrivate(list.filter((i) => (!i.startDate || i.startDate <= iso) && (!i.closedAt || i.closedAt > iso)), rates, (v) => v.date <= iso);
+  return sumPrivate(list.filter((i) => ownedAt(i, at)), rates, at);
 }
 
-function sumPrivate(list: PrivateInv[], rates: Rates, keep: (v: { date: string }) => boolean) {
+function sumPrivate(list: PrivateInv[], rates: Rates, at: Date) {
   let total = 0;
   const excluded: string[] = [];
   for (const i of list) {
     const r = rateOf(rates, i.currency);
     if (r === 0) { excluded.push(i.name ?? i.currency ?? "?"); continue; }
-    const last = [...(i.valuations ?? [])].filter(keep).sort((a, b) => a.date.localeCompare(b.date)).pop();
-    total += (last?.estimatedValue ?? i.amountInvested) * r;
+    total += assetValueAt(i, at) * r;
   }
   return { total, excluded };
 }
@@ -111,10 +111,13 @@ export function liquidBalanceOfMonth(balances: BalanceLike[], year: number, mont
   return b ? (b.endBalance as number) : null;
 }
 
-/** Capital restant dû à `asOf` : seuls les remboursements anticipés datés au plus tard à `asOf` sont déduits. */
+/** Capital restant dû à `asOf` : prêts déjà commencés à cette date ; remboursements anticipés datés au plus tard à `asOf` déduits. */
 export function debtRemaining(debts: DebtLike[], asOf: Date = new Date()) {
-  return debts.reduce((s, d) => s + loanStateAt(d, asOf).remainingBalance, 0);
+  return debts.reduce((s, d) => s + (startedBy(d, asOf) ? loanStateAt(d, asOf).remainingBalance : 0), 0);
 }
+/** Prêt commencé au plus tard ce jour-là (un prêt futur n'est pas encore dû). */
+export const startedBy = (d: Pick<DebtLike, "startDate">, at: Date) => String(d.startDate).slice(0, 10) <= localDay(at);
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export type BalanceLike = { year: number; month: number; endBalance: number | null };
 

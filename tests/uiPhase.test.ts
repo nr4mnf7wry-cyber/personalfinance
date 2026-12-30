@@ -47,8 +47,10 @@ describe("patrimoine à une date", () => {
       { amountInvested: 500, startDate: "2026-11-15T00:00:00.000Z" },
       { amountInvested: 700, startDate: "2025-01-01T00:00:00.000Z", closedAt: "2026-03-01T00:00:00.000Z" },
     ];
-    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-10-31T23:00:00Z")).total).toBe(1200);
-    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-02-01T00:00:00Z")).total).toBe(1000 + 700);
+    // entre deux estimations : ligne droite (1200 le 1/6 → 1500 le 1/12), lib/finance/assets
+    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-06-01T00:00:00Z")).total).toBe(1200);
+    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-10-31T23:00:00Z")).total).toBeCloseTo(1200 + 300 * (152.958333 / 183), 2);
+    expect(privateValueAt(list, { EUR: 1 }, new Date("2026-02-01T00:00:00Z")).total).toBeCloseTo(1000 + 200 * (31 / 151) + 700, 6);
   });
 });
 

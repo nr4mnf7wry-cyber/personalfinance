@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { isAdminEmail } from "@/lib/admin";
 import { authOptions } from "@/lib/auth";
+import { assetValueAt } from "@/lib/finance/assets";
 import { computeMonthTotals } from "@/lib/finance/aggregate";
 import { computeLoanState } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
@@ -106,7 +107,7 @@ async function getHandler() {
       prisma.monthEntry.findMany({ where: { userId: { in: userIds } }, select: { userId: true, year: true, month: true, group: true, category: true, amount: true } }),
       prisma.monthBalance.findMany({ where: { userId: { in: userIds } }, select: { userId: true, year: true, month: true, startBalance: true, endBalance: true } }),
       prisma.transaction.findMany({ where: { userId: { in: userIds } }, select: { userId: true, ticker: true, type: true, quantity: true, amount: true, currency: true } }),
-      prisma.privateInvestment.findMany({ where: { userId: { in: userIds } }, select: { userId: true, amountInvested: true, currency: true, closedAt: true, valuations: { select: { estimatedValue: true, date: true } } } }),
+      prisma.privateInvestment.findMany({ where: { userId: { in: userIds } }, select: { userId: true, amountInvested: true, currency: true, startDate: true, closedAt: true, evolutionPct: true, ownershipPct: true, valuations: { select: { estimatedValue: true, date: true } } } }),
       prisma.debt.findMany({ where: { userId: { in: userIds } }, select: { userId: true, amount: true, interestRatePct: true, durationMonths: true, monthlyPayment: true, startDate: true, prepayments: { select: { amount: true } } } }),
     ]);
 
@@ -141,8 +142,7 @@ async function getHandler() {
       }
 
       const privateValue = allPrivateInvestments.filter((p) => p.userId === uid && !p.closedAt).reduce((s, p) => {
-        const last = [...p.valuations].sort((a, b) => a.date.getTime() - b.date.getTime()).pop();
-        return s + (last?.estimatedValue ?? p.amountInvested);
+        return s + assetValueAt({ ...p, startDate: p.startDate.toISOString(), closedAt: null, valuations: p.valuations.map((v) => ({ ...v, date: v.date.toISOString() })) }, new Date());
       }, 0);
 
       const debtRemaining = allDebts.filter((d) => d.userId === uid).reduce((s, d) => {

@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { ASSET_KINDS } from "@/lib/finance/assets";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
   name: z.string().min(1).max(200).optional(),
-  amountInvested: z.number().optional(),
+  amountInvested: z.number().finite().min(0).optional(),
   currency: z.string().max(10).optional(),
   startDate: z.string().max(40).optional(),
-  expectedReturnPct: z.number().nullable().optional(),
+  kind: z.enum(ASSET_KINDS).optional(),
+  evolutionPct: z.number().min(-90).max(100).nullable().optional(),
+  ownershipPct: z.number().gt(0).max(100).optional(),
   notes: z.string().max(2000).optional(),
   closedAt: z.string().max(40).nullable().optional(),
   closedAmount: z.number().nullable().optional(),
@@ -37,12 +40,19 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
       ...(d.amountInvested !== undefined ? { amountInvested: d.amountInvested } : {}),
       ...(d.currency !== undefined ? { currency: d.currency.toUpperCase() } : {}),
       ...(d.startDate !== undefined ? { startDate: new Date(d.startDate) } : {}),
-      ...(d.expectedReturnPct !== undefined ? { expectedReturnPct: d.expectedReturnPct } : {}),
+      ...(d.kind !== undefined ? { kind: d.kind } : {}),
+      ...(d.evolutionPct !== undefined ? { evolutionPct: d.evolutionPct } : {}),
+      ...(d.ownershipPct !== undefined ? { ownershipPct: d.ownershipPct } : {}),
       ...(d.notes !== undefined ? { notes: d.notes } : {}),
       ...(d.closedAt !== undefined ? { closedAt: d.closedAt ? new Date(d.closedAt) : null } : {}),
       ...(d.closedAmount !== undefined ? { closedAmount: d.closedAmount } : {}),
     },
   });
+
+  // Anciens actifs : la première estimation était une copie du prix d'achat ; elle suit le prix et la date corrigés
+  if (d.amountInvested !== undefined || d.startDate !== undefined) {
+    await prisma.privateInvestmentValuation.updateMany({ where: { investmentId: params.id, note: "Valeur initiale" }, data: { date: updated.startDate, estimatedValue: updated.amountInvested } });
+  }
 
   return NextResponse.json(updated);
 }

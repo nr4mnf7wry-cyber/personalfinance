@@ -262,8 +262,13 @@ model PrivateInvestment {
   amountInvested    Float     // capital initialement engagé
   currency          String    @default("EUR")
   startDate         DateTime
-  expectedReturnPct Float?    // rendement annuel attendu, en % (optionnel)
+  expectedReturnPct Float?    // rendement annuel attendu, en % (ancien champ, plus affiché)
   notes             String?
+
+  // Actif au sens large (lib/finance/assets.ts) : real_estate | vehicle | private_loan | company | other (null = other)
+  kind              String?
+  evolutionPct      Float?    // évolution annuelle après la dernière estimation, en % (null = valeur stable)
+  ownershipPct      Float     @default(100) // part détenue, en % (appliquée à la valeur)
 
   // Clôture : une fois renseignée, l'investissement sort du calcul du patrimoine
   // (le montant reçu doit être ajouté manuellement au solde en banque par l'utilisateur)
@@ -271,6 +276,7 @@ model PrivateInvestment {
   closedAmount      Float?
 
   valuations        PrivateInvestmentValuation[]
+  loans             Debt[]    // prêts qui financent cet actif
   createdAt         DateTime  @default(now())
 
   @@index([userId])
@@ -309,12 +315,17 @@ model Debt {
   // active jusqu'à la fin théorique du remboursement (via son expiresAt)
   linkedCategoryId String? @unique
 
+  // Actif financé par ce prêt (null : prêt sans actif)
+  assetId         String?
+  asset           PrivateInvestment? @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
   notes           String?
   createdAt       DateTime @default(now())
 
   prepayments     DebtPrepayment[]
 
   @@index([userId])
+  @@index([assetId])
 }
 
 // Remboursement anticipé (partiel ou total) : réduit le solde restant dû sans

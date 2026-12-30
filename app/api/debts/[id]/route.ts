@@ -14,6 +14,7 @@ const schema = z.object({
   durationMonths: z.number().int().positive().optional(),
   monthlyPayment: z.number().optional(),
   notes: z.string().max(2000).optional(),
+  assetId: z.string().max(60).nullable().optional(), // actif financé
 });
 
 // PATCH /api/debts/:id -> modifie la dette et resynchronise la catégorie liée
@@ -32,6 +33,7 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  if (d.assetId && !(await prisma.privateInvestment.findFirst({ where: { id: d.assetId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Actif introuvable" }, { status: 404 });
 
   const updated = await prisma.debt.update({
     where: { id: params.id },
@@ -44,6 +46,7 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
       ...(d.durationMonths !== undefined ? { durationMonths: d.durationMonths } : {}),
       ...(d.monthlyPayment !== undefined ? { monthlyPayment: d.monthlyPayment } : {}),
       ...(d.notes !== undefined ? { notes: d.notes } : {}),
+      ...(d.assetId !== undefined ? { assetId: d.assetId } : {}),
     },
   });
 
