@@ -478,7 +478,9 @@ thead .plan-grid-first { z-index: 3; }
    Une lueur or dérive lentement derrière le patrimoine net (transform seul) ; la courbe se trace à l'arrivée. */
 .hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 18px; padding: 28px 20px 18px; background: rgb(var(--c-canvas)); }
 @media (min-width: 768px) { .hero { padding: 36px 36px 22px; } .hero .statement-figure { font-size: 3.75rem; } }
-.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; will-change: transform; }
+.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; }
+/* Pendant un changement de page, la lueur s'arrête : la capture de la transition reste rapide */
+html.is-navigating .hero::before, html.is-navigating .hero::after { animation-play-state: paused; }
 .hero::before { width: 620px; height: 620px; right: -160px; top: -340px; background: radial-gradient(closest-side, rgb(var(--c-accent) / 0.34), transparent); animation: drift-a 19s ease-in-out infinite alternate; }
 .hero::after { width: 700px; height: 700px; left: -260px; bottom: -480px; background: radial-gradient(closest-side, rgb(74 116 178 / 0.42), transparent); animation: drift-b 25s ease-in-out infinite alternate; }
 @keyframes drift-a { to { transform: translate3d(-240px, 90px, 0) scale(1.15); } }

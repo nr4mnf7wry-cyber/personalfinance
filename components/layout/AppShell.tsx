@@ -43,6 +43,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const viaVT = settle.current != null;
     settle.current?.(); settle.current = null; setTarget(null); setSkeleton(false);
+    document.documentElement.classList.remove("is-navigating");
     if (first.current) { first.current = false; return; }
     if (!viaVT && !reducedMotion()) main.current?.animate([{ opacity: 0.4, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" });
   }, [path]);
@@ -62,6 +63,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin || url.pathname === location.pathname || url.pathname.startsWith("/api")) return;
       targetHref.current = url.pathname + url.search + url.hash;
+      document.documentElement.classList.add("is-navigating");
       // Écrans tactiles (mobiles) : pas de capture de transition (trop coûteuse sur un processeur lent) ; l'onglet
       // s'allume à l'image suivante et le contenu apparaît en fondu (opacité seule). Le lien navigue lui-même.
       if (!doc.startViewTransition || reducedMotion() || matchMedia("(pointer: coarse)").matches) { flushSync(() => setTarget(url.pathname)); return; }
