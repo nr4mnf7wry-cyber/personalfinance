@@ -116,7 +116,7 @@ export default function FluxClient() {
             <div key={name} className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <p>« {displayCategory(name)} » ressemble à un projet.</p>
               <div className="flex gap-2">
-                <Link href={`/plan/objectifs?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
+                <Link href={`/plan/annuel?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
                 <Button onClick={() => update({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Non merci</Button>
               </div>
             </div>))}
@@ -144,7 +144,7 @@ function StartCard({ cal, avgIncome, flow, onConfirm }: { cal: CalendarMonth; av
       <p className="text-small text-ink">Confirmez ce mois pour fixer le reste à dépenser.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-44"><CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} /></div>
-        <div className="pb-1"><p className="text-caption text-muted">{cal.totals.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"}</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/objectifs" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
+        <div className="pb-1"><p className="text-caption text-muted">{cal.totals.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"}</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/annuel" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
         <div className="pb-1"><p className="text-caption text-muted">Disponible</p><p className="tabular-nums font-medium">{avail == null ? "—" : <Amount value={avail} digits={0} />}</p></div>
         <Button variant="primary" className="mb-1" disabled={income == null} onClick={async () => { const e = await onConfirm({ expectedIncome: income, confirmStart: true }); if (e) toast(e, "error"); }}>Confirmer</Button>
       </div>
@@ -206,7 +206,7 @@ function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthS
         <p className="text-small text-muted"><span className="overview-figure text-ink mr-1.5"><Amount value={st.realised} digits={0} /></span>
           {st.kind === "reached" && <>sur <Amount value={st.target} digits={0} /> visés{st.over >= 1 && <> · <Amount value={st.over} digits={0} /> de plus</>}</>}
           {st.kind === "short" && <>sur <Amount value={st.target} digits={0} /> visés · il manque <Amount value={st.missing} digits={0} /></>}
-          {st.kind === "no_target" && <>épargnés · <Link href="/plan/objectifs" className="text-accent-strong">fixer une épargne visée</Link></>}
+          {st.kind === "no_target" && <>épargnés · <Link href="/plan/annuel" className="text-accent-strong">fixer une épargne visée</Link></>}
         </p>
       )}
       {savings && savings.savings != null && (savings.rate != null || savings.market != null || savings.employerReceived > 0) && (

@@ -81,8 +81,12 @@ export function cssVariables(): string {
   const vizVars = viz.map((v, i) => `--viz-${i + 1}:${v};`).join("");
   const m = `--motion-fast:${motion.fast};--motion-base:${motion.base};--motion-slow:${motion.slow};--motion-reveal:${motion.reveal};--motion-number:${motion.number};--ease-standard:${motion.easeStandard};--ease-emphasized:${motion.easeEmphasized};--reveal-distance:${motion.revealDistance};--stagger:${motion.stagger};--press-scale:${motion.press};--elev-1:${elevation[1]};--elev-2:${elevation[2]};`;
   return `:root{${m}${block(light)}${vizVars}--bg:${light.canvas};--surface:${light.surface};--border:${light.line};--text:${light.ink};--text-muted:${light.muted};--accent:${light.accent};--ink:${light.ink};--green:${light.positive};--red:${light.negative};}`
-    + `:root[data-theme="dark"]{${block(dark)}--bg:${dark.canvas};--surface:${dark.surface};--border:${dark.line};--text:${dark.ink};--text-muted:${dark.muted};--accent:${dark.accent};--ink:${dark.ink};--green:${dark.positive};--red:${dark.negative};}`;
+    + `:root[data-theme="dark"]{${block(dark)}--bg:${dark.canvas};--surface:${dark.surface};--border:${dark.line};--text:${dark.ink};--text-muted:${dark.muted};--accent:${dark.accent};--ink:${dark.ink};--green:${dark.positive};--red:${dark.negative};}`
+    + `.on-navy{${block(navy)}--bg:${navy.canvas};--surface:${navy.surface};--border:${navy.line};--text:${navy.ink};--text-muted:${navy.muted};--accent:${navy.accent};--ink:${navy.ink};--green:${navy.positive};--red:${navy.negative};color:${navy.ink};}`;
 }
+
+/** Panneaux bleu nuit (menu latéral, en-tête de la Vue d'ensemble) : jetons du mode sombre sur fond marine, dans les deux thèmes. */
+export const navy: Palette = { ...dark, canvas: "#12233f", surface: "#1a2d4c", line: "#2c4063", "gray-50": "#1d3153", "gray-100": "#22375a", "gray-200": "#2c4063", "gray-300": "#38507a" };
 
 /** Couleur Tailwind adossée à une variable (supporte l'opacité : bg-ink/10). */
 export const tw = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;

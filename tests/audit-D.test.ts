@@ -248,7 +248,7 @@ describe("M2 : cache des lectures et écritures concurrentes", () => {
 describe("M14 M18 : devises signalées et affichées", () => {
   test("M14 bandeau des taux sur les pages qui utilisent rateOf (Saisie, profil fiscal, plan)", async () => {
     const { needsFxNotice } = await import("@/components/layout/RatesNotice") as any;
-    for (const p of ["/input", "/parametres/profil-fiscal", "/plan", "/plan/analyse", "/plan/objectifs", "/plan/projection", "/dashboard", "/patrimoine", "/patrimoine/investissements", "/patrimoine/fiscalite"])
+    for (const p of ["/input", "/parametres/profil-fiscal", "/plan", "/plan/analyse", "/plan/projection", "/dashboard", "/patrimoine", "/patrimoine/investissements", "/patrimoine/fiscalite"])
       expect([p, needsFxNotice(p)]).toEqual([p, true]);
     for (const p of ["/patrimoine/dettes", "/input/historique", "/parametres/categories", "/aide"]) expect([p, needsFxNotice(p)]).toEqual([p, false]);
   });

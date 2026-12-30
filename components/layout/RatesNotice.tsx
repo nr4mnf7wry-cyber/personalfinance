@@ -17,7 +17,7 @@ export default function RatesNotice() {
   const fmt = (d: string | null) => (d ? formatDate(d) : "date inconnue");
   return (
     <div role="status" className="rates-note">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-1.5 space-y-0.5">
+      <div className="shell-pad py-1.5 space-y-0.5">
         {cached.length > 0 && (
           <p>
             Taux du jour indisponible — dernier taux connu :{" "}

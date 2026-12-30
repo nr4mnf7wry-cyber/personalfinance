@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
+import { BrandMark, Wordmark } from "@/components/layout/Brand";
 import { fieldBase } from "@/components/ui/Field";
 import { sendJson } from "@/lib/api";
 import { msg } from "@/lib/i18n/app";
@@ -44,8 +45,9 @@ export default function RegisterPage() {
   }
 
   return (
-    <main id="main" className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4">
-      <form onSubmit={handleSubmit} className="card w-full max-w-sm p-8 space-y-4">
+    <main id="main" className="hero on-navy !rounded-none min-h-screen flex flex-col items-center justify-center gap-8 px-4">
+      <div className="flex items-center gap-3"><BrandMark size={40} /><Wordmark className="!text-[1.75rem]" /></div>
+      <form onSubmit={handleSubmit} className="card fade-in w-full max-w-sm p-8 space-y-4">
         <h1 className="text-xl font-semibold">{msg("app.register.creer_un_compte")}</h1>
         {error && <p className="text-sm text-negative">{error}</p>}
         <div className="space-y-1">

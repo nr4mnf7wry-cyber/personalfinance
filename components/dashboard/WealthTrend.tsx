@@ -3,13 +3,15 @@
 // principal (lib/finance/wealth.computeWealthEvolution → netWorthOfMonth). Mois sans solde = trou, jamais 0.
 import Link from "next/link";
 import { useMemo } from "react";
-import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
-import { ChartFrame, MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import { Area, CartesianGrid, ComposedChart, Tooltip, XAxis, YAxis } from "recharts";
+import { CHART_MOTION, ChartFrame, MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import { MONTH_SHORT } from "@/lib/budget/categories";
 import { computeWealthEvolution } from "@/lib/finance/wealth";
 import type { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
-import { AXIS_LINE, AXIS_TICK, GRID, INK, axisEuro } from "@/lib/theme";
+import { axisEuro } from "@/lib/theme";
+
+const TICK = { fontSize: 11, fill: "rgb(var(--c-muted))" };
 
 export default function WealthTrend({ s }: { s: ReturnType<typeof useWealthSnapshot> }) {
   const pts = useMemo(() => {
@@ -21,21 +23,19 @@ export default function WealthTrend({ s }: { s: ReturnType<typeof useWealthSnaps
   if (pts.filter((p) => p["Patrimoine net"] != null).length < 2) return null;
   return (
     <section aria-label="Évolution du patrimoine" className="space-y-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-small text-muted">Patrimoine net, fin de mois</h2>
-        <Link href="/patrimoine" className="text-small text-accent-strong hover:underline">Détail</Link>
-      </div>
-      <ChartFrame title="Patrimoine net en fin de mois" question={`${pts[0].label} → ${pts[pts.length - 1].label}`}
+      <ChartFrame title="Évolution, fin de mois" actions={<Link href="/patrimoine" className="text-caption text-muted hover:text-ink hover:underline underline-offset-2">Détail</Link>} question={`${pts[0].label} → ${pts[pts.length - 1].label}`}
         summary="Patrimoine net à chaque fin de mois, même définition que le chiffre ci-dessus. Un mois sans solde saisi est un trou, pas un zéro."
         table={{ columns: [{ label: "Mois" }, { label: "Patrimoine net", numeric: true }], rows: pts.map((p) => [p.label, p["Patrimoine net"]]) }}>
-        <LazyChart width="100%" height={170}>
-          <LineChart data={pts} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
-            <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: AXIS_LINE }} minTickGap={16} />
-            <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} />
-            <Tooltip content={<MoneyTooltip statusKey="status" />} />
-            <Line isAnimationActive={false} type="linear" dataKey="Patrimoine net" stroke={INK} strokeWidth={2} dot={false} connectNulls={false} />
-          </LineChart>
+        <LazyChart width="100%" height={210}>
+          <ComposedChart data={pts} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
+            <defs><linearGradient id="wt-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--c-accent))" stopOpacity={0.38} /><stop offset="100%" stopColor="rgb(var(--c-accent))" stopOpacity={0} /></linearGradient></defs>
+            <CartesianGrid stroke="rgb(var(--c-line))" strokeOpacity={0.6} vertical={false} />
+            <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} minTickGap={16} />
+            <YAxis className={MONEY_AXIS} tick={TICK} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} />
+            <Tooltip cursor={{ stroke: "rgb(var(--c-accent))", strokeOpacity: 0.5 }} content={<MoneyTooltip statusKey="status" />} />
+            <Area {...CHART_MOTION()} animationDuration={1100} type="linear" dataKey="Patrimoine net" stroke="rgb(var(--c-accent))" strokeWidth={2.25} fill="url(#wt-fill)" dot={false}
+              activeDot={{ r: 4, fill: "rgb(var(--c-accent))", stroke: "rgb(var(--c-canvas))", strokeWidth: 2 }} connectNulls={false} />
+          </ComposedChart>
         </LazyChart>
       </ChartFrame>
     </section>

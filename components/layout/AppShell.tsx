@@ -44,7 +44,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const viaVT = settle.current != null;
     settle.current?.(); settle.current = null; setTarget(null); setSkeleton(false);
     if (first.current) { first.current = false; return; }
-    if (!viaVT && !reducedMotion()) main.current?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+    if (!viaVT && !reducedMotion()) main.current?.animate([{ opacity: 0.4, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" });
   }, [path]);
   useEffect(() => {
     if (!target) return;
@@ -96,14 +96,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <BlurProvider>
+      <div className="shell">
       <PendingPath.Provider value={target}>
         <Nav />
       </PendingPath.Provider>
-      <main ref={main} id="main" aria-busy={skeleton || undefined} className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-10">
+      <main ref={main} id="main" aria-busy={skeleton || undefined} className="shell-pad py-6 lg:py-9 pb-24 lg:pb-12">
         {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
         <div hidden={skeleton}>{children}</div>
         {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}
       </main>
+      </div>
     </BlurProvider>
   );
 }

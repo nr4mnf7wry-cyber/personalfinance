@@ -1,17 +1,13 @@
 "use client";
 // Synthèse du plan : UN chiffre (capacité d'épargne du Plan N+1, € et % des revenus nets, écart à l'atterrissage N),
-// cascade N+1 (revenus → charges → projets → capacité → allocation), petite vue pluriannuelle avec les événements de vie,
-// bandeau des objectifs (année d'atteinte attendue + statut).
-import clsx from "clsx";
+// cascade N+1 (revenus → charges → projets → capacité → allocation), petite vue pluriannuelle avec les événements de vie.
 import dynamic from "next/dynamic";
-import { Delta, Money } from "@/components/fplan/parts";
+import { Delta } from "@/components/fplan/parts";
 import type { WaterfallStep, YearPoint } from "@/components/fplan/PlanCharts";
 import InfoTip from "@/components/ui/InfoTip";
 import Statement, { type StatementStatus } from "@/components/ui/Statement";
 import { formatPct } from "@/lib/format";
 import type { PlanResult } from "@/lib/fplan/computePlan";
-import { FLAG_LABEL } from "@/lib/fplan/explain";
-import type { GoalOutcome } from "@/lib/fplan/goalOutcomes";
 import type { LifeEvent } from "@/lib/fplan/types";
 import { gridCols, groupValue } from "@/lib/plan/grid";
 
@@ -19,21 +15,12 @@ const Box = () => <div className="h-full w-full animate-pulse rounded-md bg-gray
 const Waterfall = dynamic(() => import("@/components/fplan/PlanCharts").then((m) => m.Waterfall), { ssr: false, loading: Box });
 const MultiYear = dynamic(() => import("@/components/fplan/PlanCharts").then((m) => m.MultiYear), { ssr: false, loading: Box });
 
-export const GOAL_STATUS: Record<GoalOutcome["status"], { label: string; cls: string }> = {
-  on_track: { label: "En bonne voie", cls: "bg-positive-soft text-positive" }, at_risk: { label: "À risque", cls: "bg-warning-soft text-warning" },
-  not_feasible: { label: "Non réalisable", cls: "bg-negative-soft text-negative" }, unknown: { label: "Inconnu", cls: "bg-gray-100 text-gray-600" },
-};
-
 export function capacityKpi(result: PlanResult) {
   const N1 = result.years[0]; const cap = result.capacity.find((c) => c.year === N1) ?? null;
   const landingCol = gridCols(result).find((c) => c.key === "landing")!;
   const landing = groupValue(result, "capacity", landingCol);
   return { year: N1, value: cap?.capacity ?? null, pct: cap?.pctOfIncome ?? null, incomplete: !!cap?.incomplete || result.totals.landing.missing.length > 0, landing };
 }
-
-const MISSING = ["goal_target_missing", "goal_date_missing", "goal_current_missing"];
-/** Ce qui manque pour évaluer un objectif « Inconnu » (cible, échéance, montant actuel). */
-export const goalMissing = (g: GoalOutcome) => MISSING.filter((f) => g.explain.flags.includes(f)).map((f) => FLAG_LABEL[f]).join(" · ");
 
 export default function PlanSummary({ result, events, status, busy }: { result: PlanResult; events: LifeEvent[]; status: StatementStatus[]; busy: boolean }) {
   const k = capacityKpi(result); const N1 = k.year;
@@ -51,7 +38,6 @@ export default function PlanSummary({ result, events, status, busy }: { result: 
     return { year: y, revenus: p.revenus, charges: ch, capacite: c?.capacity ?? null };
   });
   const marks = events.map((e) => ({ year: Number(e.date.slice(0, 4)), label: e.label })).filter((e) => result.years.includes(e.year));
-  const names = new Map(result.goalInputs.map((g) => [g.id, g.name]));
   return (
     <div className="space-y-6">
       <Statement label={`Capacité d'épargne · Plan ${N1}`} value={k.value} tone={k.value != null && k.value < 0 ? "negative" : undefined}
@@ -72,24 +58,6 @@ export default function PlanSummary({ result, events, status, busy }: { result: 
           <div className="h-56"><MultiYear data={years} events={marks} /></div>
         </section>
       </div>
-      {result.goals.length > 0 && (
-        <section aria-label="Objectifs" className="border-t border-line pt-4">
-          <ul className="flex flex-wrap gap-x-8 gap-y-3">
-            {result.goals.map((g) => (
-              <li key={g.id} className="min-w-[10rem]">
-                <p className="text-small text-ink truncate">{names.get(g.id) ?? g.id}</p>
-                <p className="flex items-center gap-2 mt-0.5">
-                  <span className="text-small tabular-nums text-ink">{g.completionYear ?? "—"}{g.completionBeyondHorizon && <span className="text-muted"> ›</span>}</span>
-                  <span className={clsx("rounded px-1.5 py-0.5 text-caption font-medium", GOAL_STATUS[g.status].cls)}>{GOAL_STATUS[g.status].label}</span>
-                  {g.probability != null && <span className="text-caption text-muted tabular-nums">{formatPct(g.probability * 100, 0)}</span>}
-                </p>
-                {g.gap != null && g.gap > 0 && <p className="text-caption text-muted">Écart <Money value={g.gap} /></p>}
-                {g.status === "unknown" && <p className="text-caption text-muted">{goalMissing(g)}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

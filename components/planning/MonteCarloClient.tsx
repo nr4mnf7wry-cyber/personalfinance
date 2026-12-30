@@ -294,7 +294,7 @@ export default function MonteCarloClient() {
                     {/* Jalons : objectifs à leur date (cible en euros d'aujourd'hui) — clic : ouvre l'objectif */}
                     {view === "real" && goals.filter((g) => g.targetDate && new Date(g.targetDate).getFullYear() - NOW_Y <= p.years).map((g) => (
                       <ReferenceDot key={g.id} x={String(Math.max(NOW_Y, new Date(g.targetDate!).getFullYear()))} y={g.targetAmount} r={6} fill={GOLD} stroke="#fff" strokeWidth={2}
-                        style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/objectifs?objectif=${g.id}`)}
+                        style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/annuel?objectif=${g.id}`)}
                         label={{ value: g.name, position: "top", fontSize: 10, fill: SLATE }} />))}
                   </ComposedChart>
                 </LazyChart>
@@ -306,7 +306,7 @@ export default function MonteCarloClient() {
                   {out.goals.length === 0 ? <p className="text-sm text-muted">{msg("planning.monteCarloClient.aucun_objectif_defini_projeter")}</p> : (
                     <ul className="space-y-3">
                       {out.goals.map((g, gi) => (
-                        <li key={g.name} className="cursor-pointer" onClick={() => { const id = goals[gi]?.id; if (id) router.push(`/plan/objectifs?objectif=${id}`); }}>
+                        <li key={g.name} className="cursor-pointer" onClick={() => { const id = goals[gi]?.id; if (id) router.push(`/plan/annuel?objectif=${id}`); }}>
                           <div className="flex justify-between text-sm"><span>{g.name} <span className="text-muted text-xs"><span className="money">{eur0(g.target)}</span> en {NOW_Y + g.yearOffset}</span></span><span className="font-semibold tabular-nums">{Math.round(g.probability * 100)} %</span></div>
                           <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1" aria-hidden="true"><div className="h-full bg-ink" style={{ width: `${g.probability * 100}%` }} /></div>
                         </li>

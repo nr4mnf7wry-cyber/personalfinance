@@ -177,7 +177,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
         <ListView m={m} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={onAmount} />
       ) : (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:items-start">
-          <aside className="hidden lg:block lg:order-2 lg:sticky lg:top-[calc(var(--header-h,56px)+1.5rem)] lg:max-h-[calc(100vh-var(--header-h,56px)-3rem)] lg:overflow-auto planner-aside" aria-label="Postes du mois">{panel}</aside>
+          <aside className="hidden lg:block lg:order-2 lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:max-h-[calc(100vh-var(--header-h,0px)-3rem)] lg:overflow-auto planner-aside" aria-label="Postes du mois">{panel}</aside>
           <div className="space-y-6 min-w-0 lg:order-1">
             <MonthGrid days={cal.days.map((d) => d.date)} lead={lead} byDay={m.byDay} highlight={highlight} today={p.today} selDay={selDay} sel={sel} quick={quick} picking={!!picking} dragging={!!drag}
               color={color} cats={p.ctx.cats} year={year} month={month}

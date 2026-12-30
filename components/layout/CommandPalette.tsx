@@ -8,25 +8,30 @@ import { msg } from "@/lib/i18n/layout";
 // Le contenu de la recherche (index, définitions) n'est chargé qu'à la première ouverture.
 const Palette = dynamic(() => import("@/components/layout/SearchPalette"), { ssr: false });
 
-export function CommandPaletteTrigger() {
+const OPEN_EVENT = "app:recherche";
+
+/** Palette et raccourci ⌘K / Ctrl K : monté UNE fois ; les boutons « Rechercher » l'ouvrent par un événement. */
+export default function CommandPaletteHost() {
   const [open, setOpen] = useState(false);
-  const [isMac, setIsMac] = useState(false);
   useEffect(() => {
-    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform));
     const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((o) => !o); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onOpen = () => setOpen(true);
+    window.addEventListener("keydown", onKey); window.addEventListener(OPEN_EVENT, onOpen);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(OPEN_EVENT, onOpen); };
   }, []);
-  const icon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>;
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={msg("layout.commandPalette.rechercher")} className="press md:hidden w-9 h-9 rounded-lg border border-gray-300 flex items-center justify-center text-gray-600">{icon}</button>
-      <button type="button" onClick={() => setOpen(true)} aria-label={msg("layout.commandPalette.rechercher")}
-        className="press hidden md:flex items-center gap-2 h-9 px-3 rounded-lg border border-gray-300 text-small text-muted hover:bg-gray-50">
-        {icon}Rechercher<kbd className="text-caption border border-line rounded px-1 font-sans">{isMac ? "⌘" : "Ctrl"} K</kbd>
-      </button>
-      {open && createPortal(<Palette onClose={() => setOpen(false)} />, document.body)}
-    </>
-  );
+  return open ? createPortal(<Palette onClose={() => setOpen(false)} />, document.body) : null;
 }
 
+/** Bouton de recherche : icône seule (barre mobile) ou large avec raccourci (menu latéral). */
+export function SearchButton({ wide = false }: { wide?: boolean }) {
+  const [isMac, setIsMac] = useState(false);
+  useEffect(() => { setIsMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
+  const icon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="shrink-0"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>;
+  const open = () => window.dispatchEvent(new Event(OPEN_EVENT));
+  if (!wide) return <button type="button" onClick={open} aria-label={msg("layout.commandPalette.rechercher")} className="press w-9 h-9 rounded-lg border border-gray-300 flex items-center justify-center text-gray-600">{icon}</button>;
+  return (
+    <button type="button" onClick={open} aria-label={msg("layout.commandPalette.rechercher")} className="side-search press">
+      {icon}<span className="side-label flex-1 flex items-center justify-between">Rechercher<kbd className="text-caption border border-line rounded px-1 font-sans">{isMac ? "⌘" : "Ctrl"} K</kbd></span>
+    </button>
+  );
+}

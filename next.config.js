@@ -30,11 +30,13 @@ const nextConfig = {
       // Section « Plan » (Ce mois, Objectifs, Projection) et Fiscalité sous Patrimoine
       { source: "/budget", destination: "/plan", permanent: false },
       { source: "/budget/analyse", destination: "/plan/analyse", permanent: false },
-      { source: "/objectifs", destination: "/plan/objectifs", permanent: false },
-      { source: "/objectifs/nouveau", destination: "/plan/objectifs?nouveau=1", permanent: false },
-      { source: "/plan/objectifs/nouveau", destination: "/plan/objectifs?nouveau=1", permanent: false },
-      { source: "/plan/objectifs/:id", destination: "/plan/objectifs?objectif=:id", permanent: false },
-      { source: "/objectifs/:id", destination: "/plan/objectifs?objectif=:id", permanent: false },
+      // Objectifs : intégrés au Plan annuel (les paramètres ?objectif=, ?nouveau=1… sont conservés)
+      { source: "/plan/objectifs", destination: "/plan/annuel", permanent: false },
+      { source: "/objectifs", destination: "/plan/annuel", permanent: false },
+      { source: "/objectifs/nouveau", destination: "/plan/annuel?nouveau=1", permanent: false },
+      { source: "/plan/objectifs/nouveau", destination: "/plan/annuel?nouveau=1", permanent: false },
+      { source: "/plan/objectifs/:id", destination: "/plan/annuel?objectif=:id", permanent: false },
+      { source: "/objectifs/:id", destination: "/plan/annuel?objectif=:id", permanent: false },
       { source: "/projeter", destination: "/plan/projection", permanent: false },
       { source: "/projeter/simulateur", destination: "/plan/projection", permanent: false },
       { source: "/projeter/fiscalite", destination: "/patrimoine/fiscalite", permanent: false },

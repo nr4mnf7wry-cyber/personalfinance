@@ -1,6 +1,6 @@
 "use client";
 // Vue d'ensemble — uniquement : patrimoine net, épargne totale (épargne vs effet marché), reste à dépenser ce mois,
-// objectif principal et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
+// trois premiers objectifs et au plus 2 alertes. Le détail vit dans Flux, Patrimoine et Projets & objectifs.
 // Plan actif de l'année : une bande « Plan vs réel » depuis janvier (capacité d'épargne et charges, mois complets).
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -65,16 +65,17 @@ export default function DashboardGeneral() {
 
   if (s.loading || !prefsReady) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
-  const main = gd.plans.find((p) => !p.goal.archived && p.goal.status !== "closed") ?? null;
-  const mv = main ? views.get(main.goal.id) ?? null : null;
+  const goals = gd.plans.filter((p) => !p.goal.archived && p.goal.status !== "closed").sort((a, b) => a.goal.priority - b.goal.priority).slice(0, 3);
   const t = cm.cal?.totals;
   const split = savings && savings.savings != null && savings.market != null ? { a: Math.max(0, savings.savings), b: Math.abs(savings.market) } : null;
 
   return (
-    <div className="space-y-6">
+    <>
       {planGoalsLoader(0, setPlan)}
+      <div className="rise space-y-8">
       <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
 
+      <div className="hero on-navy">
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && s.wealth.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
         tip="Liquidités (dernier solde saisi, mois en cours compris) + placements + non coté − dettes restantes, tous à la date de ce solde (fin du mois, ou aujourd'hui pour le mois en cours)."
         explain={<>
@@ -92,6 +93,7 @@ export default function DashboardGeneral() {
       </Statement>
 
       <WealthTrend s={s} />
+      </div>
 
       {ytd && <PlanBand rows={ytd.rows} upto={ytd.upto} label={ytd.label} />}
 
@@ -128,21 +130,27 @@ export default function DashboardGeneral() {
           <Link href="/plan" className="text-caption text-accent-strong hover:underline">Ouvrir le calendrier</Link>
         </section>
 
-        <section className="space-y-2" aria-label={msg("dashboard.dashboardGeneral.objectif_principal")}>
-          <h2 className="text-small text-muted">{msg("dashboard.dashboardGeneral.objectif_principal")}</h2>
-          {main ? (
-            <Link href={`/plan/objectifs?objectif=${main.goal.id}`} className="block space-y-2 group">
-              <div className="flex items-center justify-between gap-2"><span className="font-medium truncate group-hover:underline">{main.goal.name}</span>{mv && (plan.loading && !mv.inPlan ? <span className="text-caption text-muted">Calcul…</span> : <FeasBadge f={mv.status} />)}</div>
-              <Progress pct={main.pct} label={`Progression de ${main.goal.name}`} />
-              <p className="text-small text-muted tabular-nums">{main.input.current == null ? "—" : <Amount value={main.input.current} digits={0} />} / {main.input.target == null ? "—" : <Amount value={main.input.target} digits={0} />} · {mv?.status === "done" ? "atteint" : `vers ${fmtYear(mv?.completionYear ?? null, mv?.beyondHorizon)}`}</p>
-            </Link>
-          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/objectifs?nouveau=1" className="underline">Créer un objectif</Link></p>}
+        <section className="space-y-2" aria-label="Objectifs">
+          <h2 className="text-small text-muted">Objectifs</h2>
+          {goals.length ? (
+            <ul className="space-y-3">
+              {goals.map((p) => { const mv = views.get(p.goal.id); return (
+                <li key={p.goal.id}>
+                  <Link href={`/plan/annuel?objectif=${p.goal.id}`} className="block space-y-1.5 group">
+                    <span className="flex items-center justify-between gap-2"><span className="text-small font-medium truncate group-hover:underline">{p.goal.name}</span>{mv && (plan.loading && !mv.inPlan ? <span className="text-caption text-muted">Calcul…</span> : <FeasBadge f={mv.status} />)}</span>
+                    <Progress pct={p.pct} label={`Progression de ${p.goal.name}`} />
+                    <span className="block text-caption text-muted tabular-nums">{p.input.current == null ? "—" : <Amount value={p.input.current} digits={0} />} / {p.input.target == null ? "—" : <Amount value={p.input.target} digits={0} />} · {mv?.status === "done" ? "atteint" : `vers ${fmtYear(mv?.completionYear ?? null, mv?.beyondHorizon)}`}</span>
+                  </Link>
+                </li>); })}
+            </ul>
+          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/annuel?nouveau=1" className="underline">Créer un objectif</Link></p>}
         </section>
       </div>
       {!s.balances.some((b: any) => b.endBalance != null) && !prefs.onboardingDismissed && (
         <p className="text-small text-muted">Pour commencer : ajoutez vos dépenses dans la <Link href="/input" className="underline">Saisie</Link> et confirmez le solde de fin de mois. <Button variant="ghost" size="sm" onClick={() => update({ onboardingDismissed: true })}>Masquer</Button></p>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

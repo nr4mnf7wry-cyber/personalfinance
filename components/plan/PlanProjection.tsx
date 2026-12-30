@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceDot, Tooltip, XAxis, YAxis } from "recharts";
-import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
+import { CHART_MOTION, MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
 import InfoTip from "@/components/ui/InfoTip";
@@ -45,14 +45,17 @@ export default function PlanProjection() {
   const series = useMemo(() => (out && proj ? out.years.map((k) => ({ label: pointLabel(proj.from, k, MONTH_SHORT),
     band: [Math.round(out.nominal.p10[k]), Math.round(out.nominal.p90[k])], P50: Math.round(out.nominal.p50[k]), "Sans volatilité": Math.round(out.deterministic.nominal[k]) })) : []), [out, proj]);
 
-  const loader = planGoalsLoader(0, setPlan);
-  if (plan.error) return <>{loader}<ErrorState message="Plan indisponible" /></>;
-  if (plan.loading || s.loading) return <>{loader}<PageSkeleton rows={3} /></>;
-  if (!proj) return <>{loader}<p className="text-sm text-muted">Aucune année du plan à projeter. <Link href="/plan/annuel" className="underline">Préparer le plan</Link></p></>;
+  // Le chargeur garde TOUJOURS la même place dans l'arbre : déplacé d'un rendu à l'autre, il serait démonté puis remonté,
+  // relirait tout le plan et repasserait la page en chargement, sans fin.
+  return <>{planGoalsLoader(0, setPlan)}{content()}</>;
+
+  function content() {
+  if (plan.error) return <ErrorState message="Plan indisponible" />;
+  if (plan.loading || s.loading) return <PageSkeleton rows={3} />;
+  if (!proj) return <p className="text-sm text-muted">Aucune année du plan à projeter. <Link href="/plan/annuel" className="underline">Préparer le plan</Link></p>;
   const n = proj.input.years; const added = proj.added.reduce((a, x) => a + x.amount, 0);
   return (
     <div className="space-y-6">
-      {loader}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted">Patrimoine net médian fin {proj.added[proj.added.length - 1].year} (euros courants)<InfoTip text="Patrimoine net actuel + capacité d'épargne de chaque année du plan + effet marché (rendements, volatilité et inflation des Hypothèses, répartition actuelle du patrimoine)." /></p>
@@ -74,12 +77,12 @@ export default function PlanProjection() {
             <YAxis className={MONEY_AXIS} tick={{ fontSize: 11, fill: SLATE }} tickFormatter={axisEuro} width={60} tickLine={false} axisLine={false} />
             <Tooltip content={<MoneyTooltip />} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Area dataKey="band" name="Fourchette P10–P90" stroke="none" fill={GOLD} fillOpacity={0.18} isAnimationActive={false} />
-            <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} />
-            <Line dataKey="Sans volatilité" stroke={SLATE} strokeDasharray="4 3" strokeWidth={1.25} dot={false} isAnimationActive={false} />
+            <Area dataKey="band" name="Fourchette P10–P90" stroke="none" fill={GOLD} fillOpacity={0.18} {...CHART_MOTION()} />
+            <Line dataKey="P50" name="Médiane (P50)" stroke={INK} strokeWidth={2} dot={false} {...CHART_MOTION()} />
+            <Line dataKey="Sans volatilité" stroke={SLATE} strokeDasharray="4 3" strokeWidth={1.25} dot={false} {...CHART_MOTION()} />
             {proj.milestones.map((m) => (
               <ReferenceDot key={m.id} x={pointLabel(proj.from, m.yearOffset, MONTH_SHORT)} y={Math.round(out.nominal.p50[m.yearOffset])} r={6} fill={GOLD} stroke="#fff" strokeWidth={2}
-                style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/objectifs?objectif=${m.id}`)} label={{ value: `${m.name} · ${m.year}`, position: "top", fontSize: 10, fill: SLATE }} />))}
+                style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/annuel?objectif=${m.id}`)} label={{ value: `${m.name} · ${m.year}`, position: "top", fontSize: 10, fill: SLATE }} />))}
           </ComposedChart>
         </LazyChart>
       )}
@@ -90,4 +93,5 @@ export default function PlanProjection() {
       </p>
     </div>
   );
+  }
 }

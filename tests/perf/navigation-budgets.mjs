@@ -77,6 +77,13 @@ async function measure(browser, mobile) {
     for (const k of ["first", "interactive", "inp"]) res[k] = res[k] == null ? null : Math.round(res[k]);
     out.push(res);
   }
+  // Non-régression : la projection « Selon le plan » sort de son chargement (elle se relançait sans fin) et le reste.
+  if (!mobile) {
+    await p.goto(`http://localhost:${PORT}/plan/projection?mode=plan`);
+    const busy = () => p.locator("main .animate-pulse").count();
+    for (let i = 0; i < 60 && (await busy()); i++) await p.waitForTimeout(250);
+    for (let i = 0; i < 10; i++) { await p.waitForTimeout(200); if (await busy()) { console.error("Projection « Selon le plan » bloquée en chargement"); process.exit(1); } }
+  }
   await ctx.close();
   return out;
 }

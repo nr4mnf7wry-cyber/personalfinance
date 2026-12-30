@@ -5,19 +5,10 @@ export type Section = { href: string; label: string; tabs?: Tab[]; base?: string
 
 // Architecture : 3 sections + la Saisie (une action, à part).
 //  Vue d'ensemble — où j'en suis ?
-//  Plan — plan annuel (pluriannuel), ce mois (planificateur), objectifs, projection : un modèle et un jeu d'hypothèses communs
 //  Patrimoine — ce que je possède, mes dettes et ma fiscalité
+//  Plan — plan annuel (3 ans, avec les objectifs), ce mois (planificateur), projection : un modèle et un jeu d'hypothèses communs
 export const SECTIONS: Section[] = [
   { href: "/dashboard", label: msg("common.dashboardGeneral.vue_d_ensemble") },
-  {
-    href: "/plan", label: "Plan",
-    tabs: [
-      { href: "/plan/annuel", label: "Plan annuel" },
-      { href: "/plan", label: "Ce mois" },
-      { href: "/plan/objectifs", label: "Objectifs" },
-      { href: "/plan/projection", label: "Projection" },
-    ],
-  },
   {
     href: "/patrimoine", label: msg("common.patrimoineEnsemble.patrimoine"),
     tabs: [
@@ -25,6 +16,14 @@ export const SECTIONS: Section[] = [
       { href: "/patrimoine/investissements", label: msg("common.adminDashboard.investissements") },
       { href: "/patrimoine/dettes", label: msg("common.debtsClient.dettes") },
       { href: "/patrimoine/fiscalite", label: msg("common.taxYearView.fiscalite") },
+    ],
+  },
+  {
+    href: "/plan", label: "Plan",
+    tabs: [
+      { href: "/plan/annuel", label: "Plan annuel" },
+      { href: "/plan", label: "Ce mois" },
+      { href: "/plan/projection", label: "Projection" },
     ],
   },
 ];

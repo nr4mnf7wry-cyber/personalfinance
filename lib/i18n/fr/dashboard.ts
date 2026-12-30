@@ -20,7 +20,6 @@ export const fr = {
   "dashboard.dashboardGeneral.masquez_un_module_pour": " (masquez un module pour l'afficher)",
   "dashboard.dashboardGeneral.modules_affiches": "Modules affichés",
   "dashboard.dashboardGeneral.mois_en_cours": "mois en cours",
-  "dashboard.dashboardGeneral.objectif_principal": "Objectif principal",
   "dashboard.dashboardGeneral.ouvrir_le_budget": "Ouvrir le budget",
   "dashboard.dashboardGeneral.pas_encore_assez_d": "Pas encore assez d'historique.",
   "dashboard.dashboardGeneral.pas_encore_de_mois": "Pas encore de mois saisi.",
