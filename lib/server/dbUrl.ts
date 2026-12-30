@@ -1,10 +1,25 @@
 /**
- * Fonctions serverless (Vercel) : chaque instance ouvre son propre pool. Une page lance une dizaine de lectures en
- * parallèle → une dizaine d'instances → par défaut 5 connexions chacune, assez pour saturer une base gratuite
- * (« too many connections » : lectures en erreur, connexion refusée). Pool réduit à 3 connexions par instance (une instance
- * Vercel sert plusieurs requêtes à la fois : avec 1 seule connexion, elles s'attendaient toutes), attente du pool plus longue. Un réglage déjà présent dans l'URL est respecté.
+ * Adresse de la base utilisée par l'application (pas par les migrations, qui gardent DATABASE_URL).
+ * Prisma Postgres a deux adresses : directe (db.prisma.io, 45 connexions au plus sur l'offre gratuite, gardées ouvertes
+ * par chaque instance Vercel même endormie) et mutualisée (pooled.db.prisma.io, 500 connexions, PgBouncer). L'intégration
+ * Vercel met la directe dans DATABASE_URL : quelques instances suffisaient à la saturer, et chaque nouvelle requête échouait
+ * avec PrismaClientInitializationError. Sur Vercel, l'application passe donc toujours par l'adresse mutualisée.
+ * Source : https://www.prisma.io/docs/postgres/database/connection-pooling (consulté le 30/12/2026).
  */
-export function serverlessUrl(url: string | undefined, serverless: boolean): string | undefined {
-  if (!url || !serverless || /[?&]connection_limit=/.test(url)) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}connection_limit=3${/[?&]pool_timeout=/.test(url) ? "" : "&pool_timeout=20"}`;
+const DIRECT = "db.prisma.io", POOLED = "pooled.db.prisma.io";
+
+const hostOf = (url: string) => url.match(/^postgres(?:ql)?:\/\/(?:[^@/]*@)?([^:/?]+)/i)?.[1]?.toLowerCase() ?? null;
+const has = (url: string, param: string) => new RegExp(`[?&]${param}=`).test(url);
+const add = (url: string, param: string, value: string) => (has(url, param) ? url : `${url}${url.includes("?") ? "&" : "?"}${param}=${value}`);
+
+/** Un réglage déjà présent dans l'adresse est respecté ; hors serverless, l'adresse est rendue telle quelle. */
+export function serverlessUrl(url: string | undefined, serverless: boolean, pooledUrl?: string): string | undefined {
+  if (!serverless) return url;
+  let u = pooledUrl || url;
+  if (!u) return u;
+  if (hostOf(u) === DIRECT) u = u.replace(`@${DIRECT}`, `@${POOLED}`);
+  // PgBouncer en mode transaction : Prisma 5 ne doit pas y réutiliser ses requêtes préparées (pgbouncer=true)
+  const pooled = hostOf(u) === POOLED;
+  if (pooled) u = add(u, "pgbouncer", "true");
+  return add(add(u, "connection_limit", pooled ? "5" : "3"), "pool_timeout", "20");
 }

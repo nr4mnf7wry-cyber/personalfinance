@@ -3,7 +3,7 @@ import { serverlessUrl } from "@/lib/server/dbUrl";
 import { withReadRetry } from "@/lib/server/readRetry";
 
 function create() {
-  const url = serverlessUrl(process.env.DATABASE_URL, !!process.env.VERCEL);
+  const url = serverlessUrl(process.env.DATABASE_URL, !!process.env.VERCEL, process.env.DATABASE_URL_POOLED);
   return new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"], ...(url ? { datasources: { db: { url } } } : {}),
     // Transactions : attendre une connexion libre jusqu'à 10 s (2 s par défaut → « Unable to start a transaction in the
