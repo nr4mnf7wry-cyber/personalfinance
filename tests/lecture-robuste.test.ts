@@ -1,3 +1,4 @@
+import { PrismaClientInitializationError } from "@prisma/client/runtime/library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withReadRetry } from "@/lib/server/readRetry";
 
@@ -68,7 +69,48 @@ describe("connexions serverless", () => {
     const { serverlessUrl } = await import("@/lib/server/dbUrl");
     expect(serverlessUrl("postgres://u:p@h/db", true)).toBe("postgres://u:p@h/db?connection_limit=3&pool_timeout=20");
     expect(serverlessUrl("postgres://u:p@h/db?sslmode=require", true)).toBe("postgres://u:p@h/db?sslmode=require&connection_limit=3&pool_timeout=20");
-    expect(serverlessUrl("postgres://u:p@h/db?connection_limit=3", true)).toBe("postgres://u:p@h/db?connection_limit=3");
+    expect(serverlessUrl("postgres://u:p@h/db?connection_limit=3&pool_timeout=5", true)).toBe("postgres://u:p@h/db?connection_limit=3&pool_timeout=5");
     expect(serverlessUrl("postgres://u:p@h/db", false)).toBe("postgres://u:p@h/db");
+    expect(serverlessUrl(undefined, true)).toBeUndefined();
+  });
+  it("Prisma Postgres : l'adresse directe devient l'adresse mutualisée, sur Vercel seulement", async () => {
+    const { serverlessUrl } = await import("@/lib/server/dbUrl");
+    const direct = "postgres://u:p@db.prisma.io:5432/postgres?sslmode=require";
+    const pooled = "postgres://u:p@pooled.db.prisma.io:5432/postgres?sslmode=require&pgbouncer=true&connection_limit=5&pool_timeout=20";
+    expect(serverlessUrl(direct, true)).toBe(pooled);
+    expect(serverlessUrl(direct, true, "postgres://u:p@pooled.db.prisma.io:5432/postgres?sslmode=require")).toBe(pooled);
+    expect(serverlessUrl(direct, false)).toBe(direct);
+    // autre protocole (Accelerate) : hôte inchangé
+    expect(serverlessUrl("prisma+postgres://accelerate.prisma-data.net/?api_key=K", true)).toContain("accelerate.prisma-data.net/?api_key=K");
+  });
+});
+
+describe("connexion impossible (PrismaClientInitializationError, code rangé dans errorCode)", () => {
+  const down = (code?: string, message = "x") => new PrismaClientInitializationError(message, "5", code);
+  it("lecture et écriture sont rejouées : aucune requête n'était partie", async () => {
+    vi.useFakeTimers();
+    for (const op of ["findMany", "create"]) {
+      let n = 0;
+      const r = withReadRetry(op, async () => { if (n++ < 3) throw down(n === 1 ? "P1001" : undefined); return "ok"; });
+      await vi.runAllTimersAsync();
+      expect(await r).toBe("ok"); expect(n).toBe(4);
+    }
+    vi.useRealTimers();
+  });
+  it("limite mensuelle ou identifiants refusés : pas de nouvel essai", async () => {
+    for (const e of [down(undefined, "Failed to identify your database: Your account has restrictions: planLimitReached"), down("P1000")]) {
+      let n = 0;
+      await expect(withReadRetry("findMany", async () => { n++; throw e; })).rejects.toBe(e);
+      expect(n).toBe(1);
+    }
+  });
+  it("le code est nommé, le message d'origine jamais renvoyé", async () => {
+    const { dbErrorCode } = await import("@/lib/server/dbError");
+    expect(dbErrorCode(down("P1001"))).toBe("P1001");
+    expect(dbErrorCode(down(undefined, "FATAL: too many connections for role x"))).toBe("P2037");
+    expect(dbErrorCode(down(undefined, "… planLimitReached"))).toBe("QUOTA");
+    expect(dbErrorCode(down(undefined, "hôte secret"))).toBe("PrismaClientInitializationError");
+    expect(dbErrorCode(Object.assign(new Error("a@b.be"), { code: "P2024" }))).toBe("P2024");
+    expect(dbErrorCode(null)).toBe("inconnue");
   });
 });

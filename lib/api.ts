@@ -53,9 +53,11 @@ function load(url: string) {
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code: string | null, public url?: string) { super(message); }
 }
+/** Code technique lisible : la limite mensuelle de l'offre de base de données est dite en clair, les autres codes tels quels. */
+export const codeLabel = (code?: string | null) => (code === "QUOTA" ? "limite mensuelle de la base atteinte" : code || "inconnu");
 /** « /api/debts · 500 · P2024 » — détail technique d'une lecture en échec, sans aucune donnée. */
 export function errorDetail(e: unknown): string | null {
-  return e instanceof ApiError ? [e.url, String(e.status), e.code].filter(Boolean).join(" · ") : null;
+  return e instanceof ApiError ? [e.url, String(e.status), e.code && codeLabel(e.code)].filter(Boolean).join(" · ") : null;
 }
 export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
   const c = responses.get(url);
@@ -81,5 +83,5 @@ export async function errorOf(r: Response | null, fallback = "Erreur"): Promise<
   const b = await r.json().catch(() => null);
   const msg = b?.error ?? fallback;
   // Code technique (ex. P2028) joint au message d'une erreur serveur : c'est lui qui permet le diagnostic
-  return r.status >= 500 ? `${msg} · détail : ${b?.code ?? `statut ${r.status}`}` : msg;
+  return r.status >= 500 ? `${msg} · détail : ${b?.code ? codeLabel(b.code) : `statut ${r.status}`}` : msg;
 }
