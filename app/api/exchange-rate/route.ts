@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
+import { safeGet } from "@/lib/server/readError";
 
 // GET /api/exchange-rate?from=USD&to=EUR
 // Utilise Frankfurter (https://frankfurter.dev) : gratuit, sans clé API, taux de
 // change quotidiens de la Banque Centrale Européenne. Mis à jour un jour ouvré sur deux.
-export async function GET(req: Request) {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+async function getHandler(req: Request) {
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from")?.toUpperCase();
@@ -34,3 +35,4 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Erreur lors de l'appel au service de taux de change" }, { status: 502 });
   }
 }
+export const GET = safeGet("/api/exchange-rate", getHandler);

@@ -2,6 +2,8 @@
 // Couche de données côté client : un seul endroit pour appeler l'API, gérer les erreurs et
 // partager les réponses entre composants (cache mémoire, requêtes identiques dédoublonnées).
 
+import { activeView, spaceId, viewIndex } from "@/lib/couple/client";
+
 /** GET JSON ; `fallback` si la réponse n'est pas OK (jamais d'exception silencieuse côté appelant). */
 // Réponse JSON non typée par défaut (comme Response.json)
 // Les GET identiques lancés en même temps (plusieurs composants d'une même page) partagent une
@@ -9,17 +11,26 @@
 const pendingGets = new Map<string, { v: number; p: Promise<{ ok: boolean; status: number; body: unknown }> }>();
 let dataVersion = 0;
 /** Version des données : augmente à chaque écriture (sendJson) ; sert de clé aux caches de résultats dérivés. */
-export const getDataVersion = () => dataVersion;
+// Compte à deux : la vue affichée (ensemble ou un prénom) fait partie de la clé — changer de vue ne montre jamais les chiffres d'une autre.
+export const getDataVersion = () => dataVersion * 4 + viewIndex(activeView());
+/** Toutes les données sont à relire (le compte à deux vient d'être créé ou séparé). */
+export const invalidateData = () => { dataVersion++; };
+/** En-têtes d'une requête vers l'API : vue affichée et espace attendu (rien pour un compte seul). */
+const viewHeaders = (view: string | null): Record<string, string> => ({ ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
 // Toute écriture vers l'API (même par un fetch direct) fait avancer la version : les caches de données
 // et de résultats dérivés sont alors relus. La version avance au DÉBUT de l'écriture puis à nouveau à sa FIN :
 // une lecture partie pendant l'écriture (état d'avant) n'est jamais tenue pour fraîche ensuite.
 // Installé une seule fois, côté navigateur uniquement.
 if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
   (window as any).__ftWriteHook = true;
-  const orig = window.fetch.bind(window);
+  const native = window.fetch.bind(window);
+  // Fusion ou séparation faite par l'autre membre pendant que la page était ouverte : AppShell relit le compte
+  const orig = (input: RequestInfo | URL, init?: RequestInit) => native(input, init).then((r) => { const c = r.headers?.get("x-space-changed"); if (c && c !== (spaceId() ?? "-")) window.dispatchEvent(new Event("space-changed")); return r; });
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
+    // Requête directe (sans getJson) d'un compte à deux : même vue que la page
+    if (spaceId() && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(activeView()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h }; }
     if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
       dataVersion++;
       return orig(input, init).finally(() => { dataVersion++; });
@@ -35,18 +46,20 @@ const FRESH = 60_000, MAX_AGE = 10 * 60_000;
 // Version capturée AVANT la requête : la réponse est estampillée avec elle (une écriture survenue entre-temps la
 // rend aussitôt périmée). Une lecture en cours n'est partagée qu'avec des lecteurs de la même version.
 const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
-function load(url: string) {
-  const cur = pendingGets.get(url);
+function load(url: string, view: string | null) {
+  const id = view ? `${view} ${url}` : url;
+  const cur = pendingGets.get(id);
   if (cur && cur.v === dataVersion) return cur.p;
   const v = dataVersion;
-  const once = () => fetch(url).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+  const headers = viewHeaders(view);
+  const once = () => (Object.keys(headers).length ? fetch(url, { headers: { ...headers, "x-view": view ?? "" } }) : fetch(url)).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
   // Une lecture qui échoue côté serveur (5xx : base momentanément saturée, fonction froide…) ou réseau est
   // retentée une fois après une courte pause avant d'être signalée. Les 4xx ne sont jamais retentées.
   const p = once().then((r) => (r.status >= 500 ? wait(600).then(once) : r), () => wait(600).then(once));
-  p.then((r) => { if (r.ok && (responses.get(url)?.v ?? -1) <= v) responses.set(url, { v, at: Date.now(), r }); }).catch(() => {});
+  p.then((r) => { if (r.ok && (responses.get(id)?.v ?? -1) <= v) responses.set(id, { v, at: Date.now(), r }); }).catch(() => {});
   const entry = { v, p };
-  pendingGets.set(url, entry);
-  p.finally(() => { if (pendingGets.get(url) === entry) pendingGets.delete(url); }).catch(() => {});
+  pendingGets.set(id, entry);
+  p.finally(() => { if (pendingGets.get(id) === entry) pendingGets.delete(id); }).catch(() => {});
   return p;
 }
 /** Erreur de lecture avec le statut HTTP et le code technique (ex. P2024) : affichés en petit pour le diagnostic, jamais de donnée. */
@@ -59,13 +72,14 @@ export const codeLabel = (code?: string | null) => (code === "QUOTA" ? "limite m
 export function errorDetail(e: unknown): string | null {
   return e instanceof ApiError ? [e.url, String(e.status), e.code && codeLabel(e.code)].filter(Boolean).join(" · ") : null;
 }
-export async function getJson<T = any>(url: string, fallback?: T): Promise<T> {
-  const c = responses.get(url);
+/** `path` : page qui affichera la réponse (préchargement) ; par défaut la page affichée. */
+export async function getJson<T = any>(url: string, fallback?: T, path?: string): Promise<T> {
+  const view = activeView(path); const c = responses.get(view ? `${view} ${url}` : url);
   if (c && c.v === dataVersion && Date.now() - c.at < MAX_AGE) {
-    if (Date.now() - c.at > FRESH) load(url);
+    if (Date.now() - c.at > FRESH) load(url, view);
     return c.r.body as T;
   }
-  try { return finish(await load(url), fallback); }
+  try { return finish(await load(url, view), fallback); }
   catch (e) { if (e instanceof ApiError) e.url = url.split("?")[0]; throw e; }
 }
 function finish<T>(r: { ok: boolean; status: number; body: unknown }, fallback?: T): T {

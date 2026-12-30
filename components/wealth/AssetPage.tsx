@@ -21,6 +21,7 @@ import { loanFacts } from "@/components/wealth/LoanPage";
 import type { Asset, Loan } from "@/components/wealth/types";
 import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import { useCouple } from "@/lib/couple/client";
 import { localToday } from "@/lib/dates";
 import { asKind, ASSET_KIND_LABEL, assetValueAt } from "@/lib/finance/assets";
 import { debtRemaining } from "@/lib/finance/metrics";
@@ -33,6 +34,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 export default function AssetPage({ id }: { id: string }) {
   const s = useWealthSnapshot(); const router = useRouter(); const confirm = useConfirm(); const toast = useToast();
   const [form, setForm] = useState<"edit" | "estimate" | "close" | null>(null);
+  const { view, members, nameOf } = useCouple(); // vue d'un prénom : consultation
   const a = (s.privateInvestments as Asset[]).find((x) => x.id === id);
   const loans = useMemo(() => (s.debts as Loan[]).filter((l) => l.assetId === id), [s.debts, id]);
   const rate = a ? rateOf(s.rates, a.currency) : 0;
@@ -69,15 +71,15 @@ export default function AssetPage({ id }: { id: string }) {
   return (
     <div className="rise space-y-9">
       <PageHeader title={a.name} back={{ href: "/patrimoine", label: "Patrimoine" }}>
-        {!a.closedAt && <Button variant="primary" onClick={() => setForm("estimate")}>Nouvelle estimation</Button>}
-        <RowMenu label="Autres actions" actions={[
+        {!a.closedAt && !view && <Button variant="primary" onClick={() => setForm("estimate")}>Nouvelle estimation</Button>}
+        {!view && <RowMenu label="Autres actions" actions={[
           { label: "Modifier", icon: "edit", onClick: () => setForm("edit") },
           a.closedAt ? { label: "Rouvrir", icon: "view", onClick: () => act(sendJson(`/api/private-investments/${id}`, "PATCH", { closedAt: null, closedAmount: null }), "Actif rouvert") }
             : { label: "Vendu", icon: "hide", onClick: () => setForm("close") },
           { label: "Supprimer", icon: "delete", destructive: true, onClick: remove },
-        ]} />
+        ]} />}
       </PageHeader>
-      <Statement label={a.closedAt ? `Vendu le ${formatDate(a.closedAt)}` : ASSET_KIND_LABEL[asKind(a.kind)]} value={value == null ? null : value - debt} unknown="Taux de change manquant"
+      <Statement owner={members ? a.ownerId ?? null : undefined} label={a.closedAt ? `Vendu le ${formatDate(a.closedAt)}` : ASSET_KIND_LABEL[asKind(a.kind)]} value={value == null ? null : value - debt} unknown="Taux de change manquant"
         explain={value != null && paid > 0 ? <><Signed value={value - paid} /> <span className="tabular-nums">({formatPct(((value - paid) / paid) * 100, 1, true)})</span> depuis l&apos;achat</> : undefined}
         aside={debt > 0 && value != null ? [{ label: "Valeur", value }, { label: "Prêt", value: debt }] : undefined}>
         {points.length > 1 && <div className="mt-6"><AssetsDebtsChart title="Valeur et prêt" names={["Valeur", "Prêt"]} points={points} /></div>}
@@ -87,7 +89,7 @@ export default function AssetPage({ id }: { id: string }) {
         { label: "Achat", value: <Amount value={a.amountInvested} digits={0} currency={a.currency} />, sub: formatDate(a.startDate) },
         { label: "Dernière estimation", value: last ? <Amount value={last.estimatedValue} digits={0} currency={a.currency} /> : "—", sub: last && formatDate(last.date) },
         { label: "Évolution par an", value: a.evolutionPct == null ? "—" : formatPct(a.evolutionPct, 1, true) },
-        { label: "Ma part", value: formatPct(a.ownershipPct, 0) },
+        { label: members ? view ? `Part de ${nameOf(view)}` : "Part détenue" : "Ma part", value: formatPct(a.ownershipPct, 0) },
       ]} />
       {loans.map((l) => <div key={l.id}><Facts title={l.name} items={loanFacts(l)} /><Link href={`/patrimoine/prets/${l.id}`} className="inline-block mt-3 text-small text-accent-strong hover:underline">Échéancier</Link></div>)}
       {estimates.length > 0 && (

@@ -2,9 +2,10 @@
 //  Comptes · Placements (cotés, hors pension et employeur) · Épargne-pension · Actions de l'employeur · chaque actif saisi
 //  à la main avec les prêts qui le financent · chaque prêt sans actif. Somme (valeur − dette) = patrimoine net en valeur
 //  de marché de lib/finance/wealth (même date, mêmes règles : titre sans cours compté à son prix d'achat et signalé).
-import { asKind, assetValueAt, ownedAt, type AssetKind } from "@/lib/finance/assets";
+import { dayText } from "@/lib/couple/period";
+import { asKind, assetValueAt, ownedAt, pctAt, type AssetKind } from "@/lib/finance/assets";
 import { debtRemaining, liquidBalanceOfMonth, startedBy, type DebtLike, type PrivateInv } from "@/lib/finance/metrics";
-import { valueDate, wealthAt, type WealthData } from "@/lib/finance/wealth";
+import { monthEnd, valueDate, wealthAt, type WealthData } from "@/lib/finance/wealth";
 import { rateOf } from "@/lib/fx/rates";
 import { r2 } from "@/lib/num";
 import { marketEffect } from "@/lib/savings/savings";
@@ -41,17 +42,37 @@ export function wealthLinesAt(d: WealthData, at: Date, liquid: number | null, em
   const size = (l: WealthLine) => (l.kind === "loan" ? -1 : l.value ?? 0);
   return out.sort((a, b) => size(b) - size(a) || b.debt - a.debt);
 }
+/** Vue d'un prénom : la mise en commun tombe-t-elle entre ces deux fins de mois ? */
+export function poolsBetween(d: WealthData, from: YM, to: YM): boolean {
+  if (d.balances.some((b) => b.ownEnd !== undefined && b.year === to.year && b.month === to.month)) return true;
+  const day = d.privateInvestments.find((a) => a.sharedFrom)?.sharedFrom ?? d.debts.find((l) => l.sharedFrom)?.sharedFrom;
+  return !!day && dayText(monthEnd(from.year, from.month)) < day && day <= dayText(monthEnd(to.year, to.month));
+}
+const fixShares = (d: WealthData, day: string): WealthData => ({ ...d, privateInvestments: d.privateInvestments.map((a) => (a.sharedFrom ? { ...a, sharedFrom: day } : a)), debts: d.debts.map((l) => (l.sharedFrom ? { ...l, sharedFrom: day } : l)) });
+/** Mêmes données avec les parts d'aujourd'hui à toutes les dates. */
+export const withCurrentShares = (d: WealthData) => fixShares(d, "0001-01-01");
+/** Mêmes données avec les parts d'avant la mise en commun à toutes les dates (et le solde d'avant pour le mois `at`). */
+export function withPastShares(d: WealthData, at: YM): WealthData {
+  return { ...fixShares(d, "9999-12-31"), balances: d.balances.map((b) => (b.ownEnd !== undefined && b.year === at.year && b.month === at.month ? { year: b.year, month: b.month, endBalance: b.ownEnd } : b)) };
+}
 export type YM = { year: number; month: number };
-export type WealthMoves = { from: YM; to: YM; net: number; saved: number | null; revalued: number | null; repaid: number; missing: string[] };
+export type WealthMoves = { from: YM; to: YM; net: number; saved: number | null; revalued: number | null; repaid: number; /** vue d'un prénom, mois de la mise en commun : ce qui passe au couple ou en vient */ pooled: number; missing: string[] };
 /**
  * Pourquoi le patrimoine net a bougé entre la fin de deux mois : Δ net = épargné + valeur des actifs + dettes remboursées (exact).
  *  • Dettes remboursées = capital remboursé (un prêt pris pendant la période n'est ni un gain ni une perte).
  *  • Valeur des actifs = effet des cours (lib/savings.marketEffect, mois par mois), actions reçues de l'employeur, évolution des actifs saisis.
  *  • Épargné = le reste : variation des comptes + argent placé + achats d'actifs − emprunts.
+ *  • Mise en commun (vue d'un prénom, le mois où elle a lieu) : à part, ni épargne ni gain. Le reste se mesure avec les parts d'avant.
  * null si l'un des deux soldes manque ; cours manquant → épargné et valeur inconnus (jamais 0).
  */
-export function wealthMoves(d: WealthData, from: YM, to: YM, employerReceived: (y: number, m: number) => number, now: Date = new Date()): WealthMoves | null {
-  const c0 = liquidBalanceOfMonth(d.balances, from.year, from.month), c1 = liquidBalanceOfMonth(d.balances, to.year, to.month);
+export function wealthMoves(all: WealthData, from: YM, to: YM, employerReceived: (y: number, m: number) => number, now: Date = new Date()): WealthMoves | null {
+  // La mise en commun tombe entre les deux dates : la fin de période est d'abord mesurée avec les parts d'avant
+  if (poolsBetween(all, from, to)) {
+    const m = wealthMoves(withPastShares(all, to), from, to, employerReceived, now); const c = liquidBalanceOfMonth(all.balances, to.year, to.month); if (!m || c == null) return null;
+    const net = r2(wealthAt(all, valueDate(to.year, to.month, now), c).netWorthMarket - wealthAt(all, valueDate(from.year, from.month, now), liquidBalanceOfMonth(all.balances, from.year, from.month)!).netWorthMarket);
+    return { ...m, net, pooled: r2(net - m.net) };
+  }
+  const d = all; const c0 = liquidBalanceOfMonth(d.balances, from.year, from.month), c1 = liquidBalanceOfMonth(d.balances, to.year, to.month);
   if (c0 == null || c1 == null) return null;
   const t0 = valueDate(from.year, from.month, now), t1 = valueDate(to.year, to.month, now);
   if (t1 <= t0) return null;
@@ -60,7 +81,7 @@ export function wealthMoves(d: WealthData, from: YM, to: YM, employerReceived: (
   const repaid = r2(w0.debts + borrowed - w1.debts);
   let assets = 0;
   for (const a of d.privateInvestments) {
-    const r = rateOf(d.rates, a.currency); if (r === 0) continue; const share = (a.ownershipPct ?? 100) / 100;
+    const r = rateOf(d.rates, a.currency); if (r === 0) continue; const share = pctAt(a, t1) / 100;
     const o0 = ownedAt(a, t0), o1 = ownedAt(a, t1); const paid = a.amountInvested * share;
     const received = () => (a as { closedAmount?: number | null }).closedAmount ?? assetValueAt(a, new Date(a.closedAt!));
     if (o0 && o1) assets += (assetValueAt(a, t1) - assetValueAt(a, t0)) * r;
@@ -76,5 +97,5 @@ export function wealthMoves(d: WealthData, from: YM, to: YM, employerReceived: (
     market = market == null || mk.value == null ? null : market + mk.value + employerReceived(y, m);
   }
   const revalued = market == null ? null : r2(market + assets);
-  return { from, to, net, saved: revalued == null ? null : r2(net - revalued - repaid), revalued, repaid, missing: Array.from(missing) };
+  return { from, to, net, pooled: 0, saved: revalued == null ? null : r2(net - revalued - repaid), revalued, repaid, missing: Array.from(missing) };
 }

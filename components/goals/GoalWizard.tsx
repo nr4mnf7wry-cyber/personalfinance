@@ -3,6 +3,7 @@
 // d'atteinte, statut) vient du plan pluriannuel une fois l'objectif créé : aucun versement ni rendement à saisir ici.
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
 import { TypeIcon, TYPE_LABEL } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
@@ -12,6 +13,7 @@ import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
+import type { Owner } from "@/lib/couple/names";
 import { resolveGoal, type GoalRow } from "@/lib/goals/current";
 import type { GoalType } from "@/lib/goals/plan";
 import type { GoalSource } from "@/lib/goals/sources";
@@ -31,7 +33,7 @@ export function draftRow(x: Draft): GoalRow {
 export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; onCreated: (id: string) => void; onCancel: () => void }) {
   const q = useSearchParams() ?? new URLSearchParams(); const toast = useToast();
   const [step, setStep] = useState(q.get("type") ? 1 : 0);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); const own = useOwnerField(null); const [owner, setOwner] = useState<Owner>(null);
   const [x, setX] = useState<Draft>({ type: (q.get("type") as GoalType) ?? "project", name: q.get("nom") ?? "", targetMode: "fixed", targetAmount: null, reserveMonths: 3, targetDate: "",
     period: "", fundingSource: "reste-libre", priority: 3, linkedCategory: q.get("categorie") ?? "", debtId: "", lines: [], sources: [], contributionDay: null });
   const set = (p: Partial<Draft>) => setX((o) => ({ ...o, ...p }));
@@ -54,7 +56,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
       reserveMonths: x.type === "reserve" ? x.reserveMonths : null, targetDate: x.targetDate ? `${x.targetDate}-01` : null, period: x.period || null, priority: x.priority,
       fundingSource: x.fundingSource || null,
       linkedCategory: x.type === "project" ? x.linkedCategory || null : null, debtId: x.type === "debt" ? x.debtId || null : null, status: "funding",
-      lines: x.lines.filter((l) => l.name.trim()), sources: x.sources.length ? x.sources : null, contributionDay: x.contributionDay };
+      lines: x.lines.filter((l) => l.name.trim()), sources: x.sources.length ? x.sources : null, contributionDay: x.contributionDay, ...own.body(owner) };
     const res = await sendJson("/api/goals", "POST", body).catch(() => null);
     setBusy(false);
     if (!res?.ok) { toast(await errorOf(res, "Création impossible"), "error"); return; }
@@ -82,6 +84,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
       {step === 1 && (
         <div className="space-y-4">
           <label className="block text-small"><span className="text-muted">Nom</span><input className={field} value={x.name} onChange={(e) => set({ name: e.target.value })} placeholder={x.type === "project" ? "Mariage" : x.type === "reserve" ? "Fonds d'urgence" : ""} /></label>
+          <OwnerPicker value={owner} onChange={setOwner} />
           {(x.type === "reserve" || x.type === "debt") && (
             <fieldset className="flex gap-4 text-small"><legend className="text-muted mb-1">Cible</legend>
               <label><input type="radio" checked={x.targetMode === "calculated"} onChange={() => set({ targetMode: "calculated" })} /> Calculée {x.type === "reserve" ? "(mois de charges fixes)" : "(solde de la dette)"}</label>

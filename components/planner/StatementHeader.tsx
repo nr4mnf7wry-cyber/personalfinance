@@ -3,6 +3,7 @@
 // et l'équation qui y mène sur une seule ligne. Chaque terme met en évidence ses postes dans le calendrier.
 // Mêmes chiffres dans Saisie et Plan › Ce mois (computeCalendarMonth) — aucun calcul ici.
 import { memo, useState } from "react";
+import PanelOwner from "@/components/couple/PanelOwner";
 import Amount from "@/components/ui/Amount";
 import type { CalendarMonth } from "@/lib/calendar/month";
 import { useTween } from "@/lib/hooks/useTween";
@@ -55,6 +56,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
     <section aria-label="Relevé du mois" className="hero on-navy"><div className="statement">
       <div className="statement-hero">
         <div className="min-w-0">
+          <PanelOwner />
           <p className="statement-label">Reste à dépenser</p>
           {reste.shown == null
             ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à compléter</p>

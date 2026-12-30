@@ -36,11 +36,12 @@ async function getHandler() {
   }
 
   const [totalUsers, totalEntries, totalTransactions, totalHouseholds, users] = await Promise.all([
-    prisma.user.count(),
+    prisma.user.count({ where: { isSpace: false } }),
     prisma.monthEntry.count(),
     prisma.transaction.count(),
     prisma.household.count(),
     prisma.user.findMany({
+      where: { isSpace: false },
       select: {
         id: true, // interne au calcul (jamais renvoyé)
         createdAt: true,

@@ -2,6 +2,8 @@
 
 import clsx from "clsx";
 import { cloneElement, useEffect, useId, useState } from "react";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
+import { OwnerMark } from "@/components/couple/Rings";
 import { AcqBadge } from "@/components/investments/LotBadges";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
@@ -9,6 +11,8 @@ import { inputClass } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
+import { useCouple } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { localToday } from "@/lib/dates";
 import { ACQUISITION_TYPES, ACQ_LABEL, EMPLOYER_ACQ, RECEIVED_ACQ, asAcq, type AcquisitionType } from "@/lib/finance/lots";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -48,6 +52,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   const [f, setF] = useState<Form>(empty);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { view } = useCouple(); const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
   const inst = instruments.find((i) => i.id === f.instrumentId);
   const isInsurance = inst?.type === "pension_insurance";
   const acq = (f.acquisitionType || "purchase") as AcquisitionType;
@@ -56,7 +61,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   const future = f.date > today();
 
   function edit(t: any) {
-    setEditingId(t.id);
+    setEditingId(t.id); setOwner(t.ownerId ?? null);
     const d = (x: any) => (x ? String(x).slice(0, 10) : "");
     setF({ instrumentId: t.instrumentId ?? "", ticker: t.ticker, label: t.label ?? "", date: d(t.date), type: t.type, quantity: String(t.quantity), unitPrice: String(t.unitPrice), currency: t.currency ?? "EUR",
       fees: t.fees ? String(t.fees) : "", tob: t.tob ? String(t.tob) : "", otherTaxes: t.otherTaxes ? String(t.otherTaxes) : "", reyndersTax: t.reyndersTax ? String(t.reyndersTax) : "", cgtWithheld: t.cgtWithheld ? String(t.cgtWithheld) : "",
@@ -77,6 +82,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(null);
+    if (own.needed && owner === undefined) { setError("À qui ?"); return; }
     const qty = isInsurance ? 1 : Number(f.quantity);
     const price = Number(f.unitPrice.replace(",", "."));
     const priceMustBePositive = !isBuy || !RECEIVED_ACQ.has(acq);
@@ -106,7 +112,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
       type: f.type, quantity: qty, unitPrice: price, currency: inst?.currency ?? f.currency,
       fees: Number(f.fees) || 0, tob: Number(f.tob) || 0, otherTaxes: Number(f.otherTaxes) || 0,
       reyndersTax: Number(f.reyndersTax) || 0, cgtWithheld: Number(f.cgtWithheld) || 0,
-      ...lot,
+      ...lot, ...own.body(owner),
     });
     const r = editingId
       ? await fetch(`/api/investments/${editingId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body })
@@ -130,10 +136,11 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "Ajouter une opération"}</Button>
+        {!view && <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setOwner(undefined); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "Ajouter une opération"}</Button>}
       </div>
       {open && (
         <form onSubmit={submit} className="card p-5 space-y-4" aria-label={msg("investments.transactionsPanel.transaction")}>
+          {own.needed && <div className="max-w-sm"><OwnerPicker value={owner} onChange={setOwner} /></div>}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <F t="Instrument" className="col-span-2">
               <select className={inputClass} value={f.instrumentId} onChange={(e) => setF({ ...f, instrumentId: e.target.value })}>
@@ -235,13 +242,14 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
                   {isFuture && <span className="text-caption text-info">{msg("investments.transactionsPanel.non_acquis")}</span>}
                   {t.lotStatus === "forfeited" && <span className="text-caption text-muted">{msg("investments.employerEquityPanel.perdu")}</span>}
                   <span className="font-medium">{nameOf(t)}</span>
+                  <OwnerMark owner={t.ownerId ?? null} />
                 </span>
                 <span className="tabular-nums text-muted">{formatNumber(t.quantity, 4)} × {formatNumber(t.unitPrice, 4)} {t.currency}</span>
                 <span className="tabular-nums w-28 text-right font-medium money">{formatNumber(t.amount, 2, 2)} {t.currency}</span>
                 <span className="tabular-nums w-28 text-right text-xs text-muted">{costs > 0 ? `frais ${formatNumber(costs, 2)}${t.tob ? ` (TOB ${formatNumber(t.tob)})` : ""}` : ""}</span>
                 <span className="flex gap-1 ml-auto">
-                  <Button variant="ghost" onClick={() => edit(t)} aria-label={msg("investments.transactionsPanel.modifier_la_transaction")}>{msg("investments.debtsClient.modifier")}</Button>
-                  <Button variant="ghost" onClick={() => remove(t.id)} aria-label={msg("investments.transactionsPanel.supprimer_la_transaction")}>{msg("investments.debtsClient.supprimer")}</Button>
+                  <Button data-edit variant="ghost" onClick={() => edit(t)} aria-label={msg("investments.transactionsPanel.modifier_la_transaction")}>{msg("investments.debtsClient.modifier")}</Button>
+                  <Button data-edit variant="ghost" onClick={() => remove(t.id)} aria-label={msg("investments.transactionsPanel.supprimer_la_transaction")}>{msg("investments.debtsClient.supprimer")}</Button>
                 </span>
               </li>
             );

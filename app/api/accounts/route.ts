@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { ownerData, ownerInput } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
@@ -24,6 +25,7 @@ const schema = z.object({
   balance: z.number().optional(),
   allocationPct: z.number().nullable().optional(),
   monthlyBudget: z.number().nullable().optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 async function postHandler(req: Request) {
@@ -35,11 +37,12 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const owner = ownerInput(auth, d.ownerId, true); if (owner instanceof NextResponse) return owner;
 
   try {
     const account = await prisma.bankAccount.create({
       data: {
-        userId,
+        userId, ...ownerData(owner),
         name: d.name,
         categoryIds: d.categoryIds ?? [],
         balance: d.balance ?? 0,
@@ -56,3 +59,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/accounts POST", postHandler);
+export const GET = safeGet("/api/accounts", getHandler);

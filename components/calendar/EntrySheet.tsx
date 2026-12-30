@@ -3,12 +3,13 @@
 // note, projet, compte. « Ajouter » ou « Ajouter et suivant » pour les séries.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { RevenueHead, useRevenueOwners } from "@/components/couple/revenue";
 import Button from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
 import { PILLAR_LABEL, parseAmountExpr, type DayEntry } from "@/lib/calendar/month";
 import { formatEur } from "@/lib/format";
 
-export type Cat = { id: string; name: string; group: string; pillar?: string | null; archived?: boolean };
+export type Cat = { id: string; name: string; group: string; ownerId?: string | null; pillar?: string | null; archived?: boolean };
 export type SheetGoal = { id: string; name: string; lines: { id: string; name: string }[] };
 const field = `${fieldBase} w-full px-3 py-2`;
 
@@ -30,6 +31,7 @@ export default function EntrySheet({ open, date, initial, cats, usage, projects,
   }, [open, initial, date]);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [open, onClose]);
   const amount = parseAmountExpr(expr);
+  const owners = useRevenueOwners(cats); const byPerson = group === "revenus" ? owners : null; // compte à deux : revenus par prénom
   const list = useMemo(() => cats.filter((c) => c.group === group && !c.archived).sort((a, b) => (usage[b.name] ?? 0) - (usage[a.name] ?? 0) || a.name.localeCompare(b.name)), [cats, group, usage]);
   const chips = list.slice(0, 8); const found = q ? list.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())) : [];
   const selected = cats.find((c) => c.name === cat && c.group === group) ?? null;
@@ -64,12 +66,21 @@ export default function EntrySheet({ open, date, initial, cats, usage, projects,
           {expr && /[+\-]/.test(expr.slice(1)) && <span className="text-caption text-muted">= {amount == null ? "?" : <span className="money">{formatEur(amount)}</span>}</span>}
         </label>
         <div>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Catégorie">
-            {chips.map((c) => (
+          {byPerson?.group(list, (c) => c.name).map((g) => (
+            <div key={g.owner ?? "both"} className="mb-3">
+              <RevenueHead owner={g.owner} name={g.name} />
+              <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Revenus, ${g.name}`}>
+                {g.items.map((c) => <button key={c.id} type="button" role="radio" aria-checked={cat === c.name} onClick={() => setCat(c.name)}
+                  className={`rounded-full px-3 py-1 text-small border ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{byPerson.short(c.name)}</button>)}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Catégorie" hidden={!!byPerson}>
+            {!byPerson && chips.map((c) => (
               <button key={c.id} type="button" role="radio" aria-checked={cat === c.name} onClick={() => setCat(c.name)}
                 className={`rounded-full px-3 py-1 text-small border ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{c.name}</button>))}
           </div>
-          {list.length > chips.length && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une catégorie" aria-label="Rechercher une catégorie" className={`${field} mt-2 text-small`} />}
+          {!byPerson && list.length > chips.length && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une catégorie" aria-label="Rechercher une catégorie" className={`${field} mt-2 text-small`} />}
           {found.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{found.slice(0, 10).map((c) => <button key={c.id} type="button" onClick={() => { setCat(c.name); setQ(""); }} className="rounded-full px-3 py-1 text-small border border-line">{c.name}</button>)}</div>}
           {selected && group === "variables" && <p className="text-caption text-muted mt-1.5">Pilier : {PILLAR_LABEL[((selected.pillar ?? "none") as keyof typeof PILLAR_LABEL)] ?? "Non classé"}</p>}
         </div>

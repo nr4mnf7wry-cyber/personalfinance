@@ -1,6 +1,7 @@
 "use client";
 // Ligne d'une catégorie dans la saisie du mois : nom, tags, montant, menu d'actions et arrêt à partir d'un mois.
 import { focusNext, type Category, type GoalOption, type ProjectLink } from "@/components/budget/input/shared";
+import type { RevenueOwners } from "@/components/couple/revenue";
 import SalaryInline from "@/components/tax/SalaryInline";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -22,6 +23,7 @@ export type RowContext = {
   menuOpenId: string | null; setMenuOpenId: (id: string | null) => void;
   stoppingCategoryId: string | null; setStoppingCategoryId: (id: string | null) => void;
   stopMonthValue: string; setStopMonthValue: (v: string) => void;
+  /** compte à deux : revenus par personne, et membre connecté (ses fiches de paie seulement) */ owners: RevenueOwners | null; me: string | null;
   salary: ReturnType<typeof useSalaryLedger>; taxParams: TaxParam[]; taxParamsError: string | null;
   handleRenameCategory: (cat: Category, newName: string) => void;
   handleSwitchFixedVariable: (cat: Category) => void;
@@ -35,17 +37,19 @@ export default function CategoryRow({ c, g, ctx }: { c: Category; g: Group; ctx:
   const {
     year, month, amounts, setAmounts, tags, setTags, projects, setProjects, goalList, adjustmentAmount,
     menuOpenId, setMenuOpenId, stoppingCategoryId, setStoppingCategoryId, stopMonthValue, setStopMonthValue,
-    salary, taxParams, taxParamsError,
+    owners, me, salary, taxParams, taxParamsError,
     handleRenameCategory, handleSwitchFixedVariable, handleToggleFlag, handleSetParentGroup, handleStopCategory, handleDeleteCategory,
   } = ctx;
+  const shown = owners && g === "revenus" ? owners.short(c.name) : c.name;
+  const person = g === "revenus" && salary.ledger && (!owners || c.ownerId === me) ? salaryPersonOf(salary.ledger, shown) : null;
   const empty = !c.isAdjustment && amounts[c.id] === undefined;
   return (
     <><div className="relative px-4 py-2 flex items-center gap-3 hover:bg-gray-50/60">
       <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${empty ? "bg-gray-300" : "bg-accent-strong"}`} />
       <div className="flex items-center gap-1.5 min-w-0 flex-1">
         <input
-          defaultValue={c.name}
-          onBlur={(e) => handleRenameCategory(c, e.target.value)}
+          defaultValue={shown}
+          onBlur={(e) => { if (e.target.value.trim() !== shown) handleRenameCategory(c, e.target.value); }}
           aria-label={`Nom de la catégorie ${c.name}`}
           className="min-w-0 flex-1 text-sm text-ink bg-transparent border border-transparent hover:border-gray-200 rounded px-1 py-0.5 focus:border-gray-300 focus:outline-none truncate"
         />
@@ -143,10 +147,10 @@ export default function CategoryRow({ c, g, ctx }: { c: Category; g: Group; ctx:
         </div>
       )}
     </div>
-    {g === "revenus" && taxParamsError && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && <p role="alert" className="px-4 pb-2 -mt-1 text-xs text-warning">{taxParamsError}</p>}
-    {g === "revenus" && salary.ledger && salaryPersonOf(salary.ledger, c.name) != null && (
+    {taxParamsError && person != null && <p role="alert" className="px-4 pb-2 -mt-1 text-xs text-warning">{taxParamsError}</p>}
+    {salary.ledger && person != null && (
       <div className="px-4 pb-2 -mt-1"><SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={year} month={month}
-        person={salaryPersonOf(salary.ledger, c.name)!} net={amounts[c.id] ?? null} params={taxParams} label={c.name} /></div>
+        person={person} net={amounts[c.id] ?? null} params={taxParams} label={c.name} /></div>
     )}
     </>
   );

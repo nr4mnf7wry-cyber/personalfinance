@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { freeName, ownerData, ownerInput } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
@@ -25,6 +26,7 @@ const schema = z.object({
   expiresAt: z.string().max(40).nullable().optional(), // ISO, pour un frais fixe temporaire
   isInvestment: z.boolean().optional(),
   isAdjustment: z.boolean().optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 // POST /api/categories -> créer une nouvelle catégorie pour l'utilisateur
@@ -37,13 +39,16 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  // Revenu d'un compte à deux : à une personne (celle qui l'ajoute par défaut) ou au couple
+  const owner = ownerInput(auth, d.group === "revenus" ? d.ownerId === undefined ? auth.actorId : d.ownerId : undefined); if (owner instanceof NextResponse) return owner;
+  const name = await freeName(auth, d.group, d.name.trim(), owner);
 
   try {
     const category = await prisma.category.create({
       data: {
         userId,
         group: d.group,
-        name: d.name.trim(),
+        name, ...ownerData(owner),
         expiresAt: d.expiresAt ? new Date(d.expiresAt) : null,
         isInvestment: d.isInvestment ?? false,
         isAdjustment: d.isAdjustment ?? false,
@@ -58,3 +63,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/categories POST", postHandler);
+export const GET = safeGet("/api/categories", getHandler);

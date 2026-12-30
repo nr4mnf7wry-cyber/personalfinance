@@ -4,6 +4,8 @@
 // dette) passent par l'assistant. Adresses : ?objectif=<id>, ?nouveau=1, ?type=&nom=&categorie=, ?hypotheses=1.
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
+import { OwnerMark } from "@/components/couple/Rings";
 import { FeasBadge, fmtMonth, fmtYear } from "@/components/goals/GoalBits";
 import GoalDetail from "@/components/goals/GoalDetail";
 import GoalWizard from "@/components/goals/GoalWizard";
@@ -17,6 +19,8 @@ import { fieldBase } from "@/components/ui/Field";
 import Segmented from "@/components/ui/Segmented";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
+import { useCouple } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { goalMissing } from "@/lib/goals/missing";
 import { quickGoal, type QuickKind } from "@/lib/goals/quick";
 import type { GoalsData } from "@/lib/hooks/useGoalsData";
@@ -30,7 +34,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
   const q = useSearchParams(); const query = q?.toString() ?? "";
   const root = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false); const { view } = useCouple(); // vue d'un prénom : consultation
   // Ouverture par l'adresse (recherche, alertes, Vue d'ensemble, Ce mois)
   useEffect(() => {
     const p = new URLSearchParams(query);
@@ -52,7 +56,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
     <section ref={root} aria-label="Objectifs" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-h2 text-ink">Objectifs</h2>
-        {!adding && <Button size="sm" onClick={() => setAdding(true)}>Ajouter un objectif</Button>}
+        {!adding && !view && <Button size="sm" onClick={() => setAdding(true)}>Ajouter un objectif</Button>}
       </div>
       {adding && <QuickAdd d={d} priority={Math.min(5, live.length + 1)} onClose={() => setAdding(false)} onMore={() => { setAdding(false); setPanel({ kind: "wizard" }); }} />}
       {live.length > 0 && (
@@ -65,7 +69,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
               <li key={p.goal.id}>
                 <button type="button" className="goal" onClick={() => setPanel({ kind: "goal", id: p.goal.id })}>
                   <span className="flex items-center justify-between gap-3">
-                    <span className="goal-name font-medium text-ink truncate">{p.goal.name}</span>
+                    <span className="flex items-center gap-2 min-w-0"><OwnerMark owner={p.goal.ownerId} size={14} /><span className="goal-name font-medium text-ink truncate">{p.goal.name}</span></span>
                     <FeasBadge f={v.status} />
                   </span>
                   <span className="goal-bar block" role="img" aria-label={v.pct == null ? "Progression inconnue" : `Progression : ${Math.round(v.pct * 100)} %`}>
@@ -111,11 +115,12 @@ function QuickAdd({ d, priority, onClose, onMore }: { d: GoalsData; priority: nu
   const toast = useToast();
   const [name, setName] = useState(""); const [amount, setAmount] = useState<number | null>(null); const [date, setDate] = useState("");
   const [kind, setKind] = useState<QuickKind>("spend"); const [busy, setBusy] = useState(false);
+  const own = useOwnerField(null); const [owner, setOwner] = useState<Owner>(null);
   const body = quickGoal({ name, amount, date, kind, priority });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); if (!body || busy) return;
     setBusy(true);
-    const r = await sendJson("/api/goals", "POST", body).catch(() => null);
+    const r = await sendJson("/api/goals", "POST", { ...body, ...own.body(owner) }).catch(() => null);
     if (!r?.ok) { setBusy(false); toast(await errorOf(r, "Objectif non enregistré"), "error"); return; }
     await d.reload(); toast("Objectif ajouté", "success"); onClose();
   };
@@ -128,6 +133,7 @@ function QuickAdd({ d, priority, onClose, onMore }: { d: GoalsData; priority: nu
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="Usage" items={[{ id: "spend", label: "À dépenser" }, { id: "keep", label: "À garder" }]} value={kind} onChange={(v) => setKind(v as QuickKind)} />
+        {own.needed && <div className="w-72"><OwnerPicker compact value={owner} onChange={setOwner} /></div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="primary" disabled={!body || busy}>{busy ? "Ajout…" : "Ajouter l'objectif"}</Button>

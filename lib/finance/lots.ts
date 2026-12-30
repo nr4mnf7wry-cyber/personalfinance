@@ -11,7 +11,8 @@
 //                              (base « au prix d'acquisition » du patrimoine net)
 //  • Un lot n'est détenu qu'à partir de sa date d'acquisition (date de vesting pour une RSU) ;
 //    avant, il est « non acquis » : exclu du patrimoine par défaut. Un lot perdu est « forfeited ».
-//  • Ventes : lots consommés en FIFO (défaut) ou LIFO selon l'instrument.
+//  • Ventes : lots consommés en FIFO (défaut) ou LIFO selon l'instrument. Compte à deux : d'abord les titres de la personne
+//    qui vend, puis ceux du couple, puis ceux de l'autre (jamais une vente ignorée faute de titres à son nom).
 import { dayKey, localToday } from "@/lib/dates";
 
 export type AcquisitionType = "purchase" | "plan_purchase" | "matching" | "free_grant" | "rsu_vest" | "dividend_reinvest";
@@ -47,13 +48,13 @@ export type LotTx = {
   currency?: string | null; instrumentId?: string | null;
   fees?: number | null; tob?: number | null; otherTaxes?: number | null;
   acquisitionType?: string | null; fmvAtAcquisition?: number | null; lockUntil?: string | null; grantDate?: string | null;
-  lotStatus?: string | null; planName?: string | null; employer?: string | null;
+  lotStatus?: string | null; planName?: string | null; employer?: string | null; ownerId?: string | null;
 };
 
 export type LotStatus = "unvested" | "locked" | "available" | "sold" | "forfeited";
 
 export type Lot = {
-  id: string; key: string; ticker: string; currency: string; acquisitionType: AcquisitionType;
+  id: string; key: string; ticker: string; currency: string; acquisitionType: AcquisitionType; ownerId?: string | null;
   date: string; quantity: number; remaining: number;
   // montants du lot ENTIER, en devise du lot
   own: number;                 // argent propre (prix payé + frais)
@@ -114,7 +115,7 @@ export function buildLots(transactions: LotTx[], opts: { before?: Date; methods?
         acquisition: parts.employer == null ? null : parts.own + parts.employer + parts.reinvested,
         unitPricePaid: t.quantity > 0 ? t.amount / t.quantity : 0, fmv: t.fmvAtAcquisition ?? null,
         lockUntil: t.lockUntil ?? null, grantDate: t.grantDate ?? null, planName: t.planName ?? null, employer_name: t.employer ?? null,
-        status: t.lotStatus === "forfeited" ? "forfeited" : "available",
+        status: t.lotStatus === "forfeited" ? "forfeited" : "available", ...(t.ownerId ? { ownerId: t.ownerId } : {}),
       };
       lots.push(lot);
       if (isOwnedAt(t)) { const l = open.get(key) ?? []; l.push(lot); open.set(key, l); }
@@ -125,7 +126,9 @@ export function buildLots(transactions: LotTx[], opts: { before?: Date; methods?
     const lifo = opts.methods?.[key] === "lifo";
     let left = t.quantity;
     const consumed: LotSale["consumed"] = [];
-    const order = lifo ? [...pool].reverse() : pool;
+    const age = lifo ? [...pool].reverse() : pool;
+    const rank = (l: Lot) => ((l.ownerId ?? null) === (t.ownerId ?? null) ? 0 : l.ownerId == null ? 1 : 2);
+    const order = pool.some((l) => rank(l) > 0) ? [0, 1, 2].flatMap((r) => age.filter((l) => rank(l) === r)) : age;
     for (const lot of order) {
       if (left <= 1e-12) break;
       if (lot.remaining <= 1e-12) continue;

@@ -2,6 +2,7 @@
 // Éléments du planificateur : pastille (calendrier), ligne de poste (liste et jour), montant modifiable sur place,
 // saisie rapide d'un jour, choix « ce mois / les suivants ».
 import { memo, useEffect, useRef, useState } from "react";
+import { RevenueName, useRevenueOwners } from "@/components/couple/revenue";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
@@ -23,7 +24,7 @@ export const Chip = memo(function Chip({ it, color, selected, dim, onSelect, onD
     <button type="button" data-chip={it.key} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }} onPointerDown={it.draggable && onDragStart ? (e) => onDragStart(e, it) : undefined}
       aria-pressed={selected} aria-label={`${it.name}, ${Math.round(it.amount)} euros, ${STATUS_LABEL[it.status]}${it.overdue ? ", en retard" : ""}`}
       className={`planner-chip is-${it.status} ${it.overdue ? "is-overdue" : ""} ${selected ? "is-selected" : ""} ${dim ? "is-dim" : ""} ${it.draggable ? "cursor-grab" : ""}`} style={{ "--chip-c": color } as React.CSSProperties}>
-      <span className="truncate">{it.name}</span>
+      <span className="truncate"><RevenueName name={it.name} group={it.group} category={it.category} mark={false} /></span>
       <span className="tabular-nums shrink-0">{it.status === "paid" && <span className="planner-chip-check" aria-hidden="true">✓</span>}{out ? "" : "+"}<Amount value={it.amount} digits={dg(it.amount)} subtle /></span>
     </button>
   );
@@ -57,21 +58,21 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
   return (
     <li className={`planner-row group ${selected ? "is-selected" : ""} ${it.status === "paid" && !isCat ? "is-paid" : ""}`} onClick={(e) => onSelect(it, e)} data-row={it.key}>
       {it.draggable && onDragStart ? (
-        <span className="planner-handle" onPointerDown={(e) => onDragStart(e, it)} aria-hidden="true" title="Glisser vers un jour">⋮⋮</span>
+        <span data-edit className="planner-handle" onPointerDown={(e) => onDragStart(e, it)} aria-hidden="true" title="Glisser vers un jour">⋮⋮</span>
       ) : <span className="w-3 shrink-0" aria-hidden="true" />}
       {payable ? (
-        <input type="checkbox" className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} payé`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
+        <input type="checkbox" data-edit className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} payé`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
       ) : <span className="w-4 shrink-0" aria-hidden="true" />}
       <span className="h-4 w-[3px] rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
       <button type="button" className="min-w-0 flex-1 text-left truncate focus-visible:underline" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }}>
-        {it.name}
+        {isCat ? it.name : <RevenueName name={it.name} group={it.group} category={it.category} />}
         {showDate && it.date && <span className="text-caption text-muted"> · {dayLabel(it.date)}</span>}
       </button>
       <span className={`text-small ${isCat && it.amount === 0 ? "text-muted" : ""}`}>
         {onAmount && it.editableAmount && it.kind !== "category" ? <InlineAmount value={it.paidAmount ?? it.amount} label={it.name} onSave={(v) => onAmount(it, v)} /> : <span className="tabular-nums"><Amount value={isCat ? it.amount : it.paidAmount ?? it.amount} digits={dg(isCat ? it.amount : it.paidAmount ?? it.amount)} subtle /></span>}
       </span>
       {!isCat && <StatusMark status={it.status} overdue={it.overdue} />}
-      {trailing && <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{trailing}</span>}
+      {trailing && <span data-edit className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{trailing}</span>}
     </li>
   );
 });
@@ -86,6 +87,7 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
   const [expr, setExpr] = useState(initialAmount != null ? String(initialAmount).replace(".", ",") : ""); const [cat, setCat] = useState(initialCategory ? `${initialGroup ?? "variables"}|${initialCategory}` : ""); const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { setTimeout(() => { ref.current?.focus(); ref.current?.select(); }, 0); }, []);
+  const revenue = useRevenueOwners(cats);
   const opts = cats.filter((c) => !c.archived && (c.group === "variables" || c.group === "fixes" || c.group === "revenus"));
   const submit = () => {
     const a = parseAmountExpr(expr); if (a == null || a <= 0) { setErr("Montant"); ref.current?.focus(); return; }
@@ -101,10 +103,13 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
           className={`${fieldBase} w-20 px-2 py-1 text-right tabular-nums`} />
         <select aria-label="Catégorie" aria-invalid={err === "Catégorie"} value={cat} onChange={(e) => { setCat(e.target.value); setErr(null); }} className={`${fieldBase} min-w-0 flex-1 px-2 py-1 text-small`}>
           <option value="">Catégorie…</option>
-          {(["variables", "fixes", "revenus"] as const).map((g) => (
+          {(["variables", "fixes", ...(revenue ? [] : ["revenus" as const])] as const).map((g) => (
             <optgroup key={g} label={g === "variables" ? "Variables" : g === "fixes" ? "Charges fixes" : "Revenus"}>
               {opts.filter((c) => c.group === g).map((c) => <option key={g + c.name} value={`${g}|${c.name}`}>{c.name}</option>)}
             </optgroup>
+          ))}
+          {revenue?.group(opts.filter((c) => c.group === "revenus"), (c) => c.name).map((x) => (
+            <optgroup key={x.owner ?? "both"} label={`Revenus, ${x.name}`}>{x.items.map((c) => <option key={c.name} value={`revenus|${c.name}`}>{revenue.short(c.name)}</option>)}</optgroup>
           ))}
         </select>
       </div>

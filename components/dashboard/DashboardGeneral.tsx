@@ -13,6 +13,7 @@ import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { getJson } from "@/lib/api";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
+import { flowEnd } from "@/lib/finance/metrics";
 import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
 import { formatDate, num } from "@/lib/format";
 import type { DayRow } from "@/lib/fplan/adapters";
@@ -52,9 +53,9 @@ export default function DashboardGeneral() {
     if (s.loading) return null;
     const withBal = (s.monthTotals as any[]).filter((t) => t.hasBalances && t.year * 12 + t.month <= CY * 12 + CM).slice(-1)[0];
     if (!withBal) return null;
-    const bal = (y: number, m: number) => (s.balancesCapped as any[]).find((b) => b.year === y && b.month === m)?.endBalance ?? null;
+    const bal = (y: number, m: number) => (s.balancesCapped as any[]).find((b) => b.year === y && b.month === m);
     const pm = withBal.month === 1 ? [withBal.year - 1, 12] : [withBal.year, withBal.month - 1];
-    return monthSavings(withBal, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1]), bal(withBal.year, withBal.month),
+    return monthSavings(withBal, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1])?.endBalance ?? null, flowEnd(bal(withBal.year, withBal.month)),
       { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, withBal.year, withBal.month, { excludeLocked: prefs.excludeLockedSavings });
   }, [s, prefs.excludeLockedSavings]);
 
@@ -144,9 +145,9 @@ function usePlanYtd(version: ReturnType<typeof useActivePlan>["version"], s: Ret
   return useMemo(() => {
     if (!version || upto < 1 || !days || s.loading) return null;
     const months = Array.from({ length: upto }, (_, i) => i + 1);
-    const actual = entriesActualGroups((s.entriesAll as any[]).filter((e) => e.year === CY && e.month <= upto), days, CY, months);
+    const actual = entriesActualGroups((s.entriesCommon as any[]).filter((e) => e.year === CY && e.month <= upto), days, CY, months);
     return { rows: planVsActual(planYtd(version, CY, upto), actual), upto, label: version.label };
-  }, [version, upto, days, s.loading, s.entriesAll]);
+  }, [version, upto, days, s.loading, s.entriesCommon]);
 }
 
 const BAND: [PlanVsActualRow["key"], string][] = [["capacity", "Capacité d'épargne"], ["fixes", "Fixes"], ["variables", "Variables"], ["projets", "Projets"]];

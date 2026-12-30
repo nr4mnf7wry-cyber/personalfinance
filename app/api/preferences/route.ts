@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
 // Préférences d'interface de l'utilisateur (aucune donnée financière).
 const schema = z.object({
@@ -42,7 +42,7 @@ const schema = z.object({
   goalsPlanMigrationSeenAt: z.string().max(40).optional(),
 }).strict();
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
     const u = await prisma.user.findUnique({ where: { id: auth.userId }, select: { preferences: true } });
@@ -67,3 +67,4 @@ async function patchHandler(req: Request) {
   }
 }
 export const PATCH = safeRoute("/api/preferences PATCH", patchHandler);
+export const GET = safeGet("/api/preferences", getHandler);

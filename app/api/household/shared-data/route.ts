@@ -12,17 +12,18 @@ import { safeGet } from "@/lib/server/readError";
 // explicitement rendus visibles (rien par défaut). Les données restent attribuées
 // nommément à leur propriétaire — jamais fusionnées silencieusement avec les tiennes.
 async function getHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
-  const me = await prisma.user.findUnique({ where: { id: userId } });
-  if (!me?.householdId) {
+  const me = await prisma.user.findUnique({ where: { id: userId }, include: { household: { select: { spaceUserId: true } } } });
+  // Compte à deux : tout est déjà commun, rien à ajouter
+  if (!me?.householdId || me.household?.spaceUserId) {
     return NextResponse.json({ members: [] });
   }
 
   const otherMembers = await prisma.user.findMany({
     where: { householdId: me.householdId, id: { not: userId } },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, spaceId: true },
   });
 
   const result = [];
@@ -34,7 +35,7 @@ async function getHandler() {
     const data: Record<string, any> = {};
 
     // Listes blanches (lib/server/householdShare.ts) : jamais de salaire ni de donnée fiscale ou de paie
-    const where = { userId: member.id };
+    const where = { userId: member.spaceId ?? member.id }; // données de son compte personnel actuel (après une séparation)
     if (visible.has("entries")) {
       data.entries = await prisma.monthEntry.findMany({ where: { ...where, group: SHARED_ENTRY_WHERE_GROUP }, select: SHARED_ENTRY_SELECT });
       data.balances = await prisma.monthBalance.findMany({ where, select: SHARED_BALANCE_SELECT });

@@ -5,12 +5,16 @@ import { useEffect, useMemo, useState } from "react";
 import { PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 import { MoneyTooltip } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
+import { OwnerMark } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, MONTH_LABELS } from "@/lib/budget/categories";
+import { activeView } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { Entry, MonthTotals } from "@/lib/finance/aggregate";
 import { msg } from "@/lib/i18n/budget";
 import { CATEGORICAL_PALETTE } from "@/lib/theme";
@@ -23,6 +27,7 @@ type Account = {
   allocationPct: number | null;
   monthlyBudget: number | null;
   order: number;
+  ownerId?: string | null; // compte à deux
 };
 
 const emptyForm = { name: "", balance: "", allocationPct: "", monthlyBudget: "", categoryIds: [] as string[] };
@@ -45,6 +50,7 @@ export default function AccountsClient({
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined); const [ownerErr, setOwnerErr] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   // Mois préparé (X) ; la base est toujours le mois précédent (X-1)
   const refMonth = targetMonth === 1 ? 12 : targetMonth - 1;
@@ -78,6 +84,7 @@ export default function AccountsClient({
   );
 
   function startEdit(a: Account) {
+    setOwner(a.ownerId ?? null);
     setEditingId(a.id);
     setForm({
       name: a.name, balance: String(a.balance),
@@ -90,7 +97,7 @@ export default function AccountsClient({
   function cancelForm() {
     setShowForm(false);
     setEditingId(null);
-    setForm(emptyForm);
+    setForm(emptyForm); setOwner(undefined); setOwnerErr(false);
   }
 
   function toggleCategory(id: string) {
@@ -120,7 +127,8 @@ export default function AccountsClient({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name) return;
-    const body = JSON.stringify({
+    if (own.needed && owner === undefined) { setOwnerErr(true); return; }
+    const body = JSON.stringify({ ...own.body(owner),
       name: form.name,
       categoryIds: form.categoryIds,
       balance: form.balance ? Number(form.balance) : 0,
@@ -219,7 +227,7 @@ export default function AccountsClient({
                 </tr>
                 {repartitionRows.map(({ account: a, amount, after }) => (
                   <tr key={a.id} className="border-b border-gray-50">
-                    <td className="px-4 py-2 font-medium">{a.name}</td>
+                    <td className="px-4 py-2 font-medium"><span className="flex items-center gap-2"><OwnerMark owner={a.ownerId ?? null} />{a.name}</span></td>
                     <td className="px-4 py-2 text-gray-500 text-xs max-w-[220px]">
                       {categoryLabel(a) ?? <span className="italic">{msg("budget.accountsClient.budget_manuel")}</span>}
                     </td>
@@ -248,7 +256,7 @@ export default function AccountsClient({
             </table>
           </div>
           <div className="flex justify-end">
-            <button onClick={handleConfirmRepartition} className="text-sm bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
+            <button data-edit onClick={handleConfirmRepartition} className="text-sm bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
               {msg("budget.accountsClient.enregistrer_la_repartition")}
             </button>
           </div>
@@ -256,13 +264,14 @@ export default function AccountsClient({
       )}
 
       <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm border border-line bg-white text-ink hover:bg-gray-50 rounded-lg px-4 py-2 font-medium">
+        <button data-edit onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm border border-line bg-white text-ink hover:bg-gray-50 rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un compte"}
         </button>
       </div>
 
       {showForm && (
         <form onSubmit={handleSubmit} className="card p-4 space-y-4">
+          {own.needed && <div className="max-w-sm"><OwnerPicker value={owner} onChange={(o) => { setOwner(o); setOwnerErr(false); }} />{ownerErr && <p role="alert" className="text-small text-negative mt-1">À qui ?</p>}</div>}
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <label className="text-xs text-gray-500 block mb-1">{msg("budget.debtsClient.nom")}</label>
@@ -309,20 +318,20 @@ export default function AccountsClient({
           <tbody>
             {accounts.map((a) => (
               <tr key={a.id} className="border-b border-gray-50">
-                <td className="px-4 py-2 font-medium">{a.name}</td>
+                <td className="px-4 py-2 font-medium"><span className="flex items-center gap-2"><OwnerMark owner={a.ownerId ?? null} />{a.name}</span></td>
                 <td className="px-4 py-2 text-gray-500 text-xs max-w-[240px]">
                   {categoryLabel(a) ?? <span className="italic">{msg("budget.accountsClient.budget_manuel")}</span>}
                 </td>
                 <td className="px-4 py-2 text-right">
                   <input
-                    type="number" step="0.01" defaultValue={a.balance}
+                    type="number" step="0.01" defaultValue={a.balance} readOnly={!!activeView()}
                     onBlur={(e) => handleQuickBalance(a, e.target.value)}
                     className="border border-transparent hover:border-gray-200 focus:border-gray-300 rounded px-2 py-1 w-28 text-right focus:outline-none"
                   />
                 </td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">
-                  <button onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
-                  <button onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
+                  <button data-edit onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
+                  <button data-edit onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
                 </td>
               </tr>
             ))}

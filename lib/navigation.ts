@@ -37,7 +37,7 @@ export const SETTINGS: Section = {
     { href: "/parametres/categories", label: msg("common.nav.categories") },
     { href: "/parametres/charges-fixes", label: "Charges fixes" },
     { href: "/parametres/planification", label: "Planification" },
-    { href: "/parametres/foyer", label: "Ménage" },
+    { href: "/parametres/foyer", label: "Compte à deux" },
     { href: "/parametres/profil-fiscal", label: "Profil fiscal" },
     { href: "/parametres/fiscalite", label: msg("common.nav.parametres_fiscaux") },
     { href: "/parametres/export", label: msg("common.nav.export") },

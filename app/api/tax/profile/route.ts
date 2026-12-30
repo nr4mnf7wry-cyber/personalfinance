@@ -8,7 +8,7 @@ import { profileSchema } from "@/lib/tax/profile";
 
 // Profil fiscal (document chiffré). GET ?annee=2026 → { profile | null, updatedAt, encryption }
 async function getHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json({ profile: null, updatedAt: null, encryption: false });
@@ -19,7 +19,7 @@ async function getHandler(req: Request) {
 }
 
 async function putHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   if (!encryptionAvailable()) return NO_KEY();
   const body = await req.json().catch(() => null);
   const year = yearOf(String(body?.incomeYear ?? ""));
@@ -32,7 +32,7 @@ async function putHandler(req: Request) {
 
 // Suppression du profil de l'année (données fiscales effaçables à tout moment)
 async function deleteHandler(req: Request) {
-  const u = await requireUser(); if (u instanceof NextResponse) return u;
+  const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   await prisma.taxProfile.deleteMany({ where: { userId: u.userId, incomeYear: year } });

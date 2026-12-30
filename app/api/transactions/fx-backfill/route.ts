@@ -10,7 +10,7 @@ const MAX_ROWS = 200;
 // transactions puis les dividendes de l'utilisateur qui n'en ont pas encore. Au plus 200 lignes par appel :
 // rappeler tant que « remaining » > 0. Une ligne dont le taux est introuvable reste à null (aucune valeur de repli).
 async function postHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   // colonne de la migration 20261225000000_fx_rate_to_eur : client Prisma à régénérer (typage souple d'ici là)
   // dates futures exclues (pas encore de cours) : elles ne bloquent pas le rattrapage des suivantes

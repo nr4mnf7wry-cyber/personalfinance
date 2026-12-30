@@ -19,6 +19,7 @@ export const goalFields = {
   linkedCategory: z.string().max(80).nullable().optional(),
   debtId: z.string().max(64).nullable().optional(), // appartenance vérifiée par la route (lib/server/ownership)
   archived: z.boolean().optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux (vérifié par la route)
   // Planificateur : jour du versement mensuel (null = à planifier) et exceptions par mois
   contributionDay: z.number().int().min(1).max(31).nullable().optional(),
   sources: z.array(z.object({ kind: z.enum(["account", "position", "pension", "savings"]), ref: z.string().max(60).nullable().optional(), pct: z.number().min(0).max(100).nullable().optional() })).max(10).nullable().optional(),
@@ -44,7 +45,7 @@ export const goalPatchSchema = z.object({ ...Object.fromEntries(Object.entries(g
 export function goalData(d: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(d)) {
-    if (v === undefined || k === "lines") continue;
+    if (v === undefined || k === "lines" || k === "ownerId") continue;
     if (k === "targetDate") out.targetDate = v ? new Date(String(v)) : null;
     else if (k === "targetAmount") { if (v != null) out.targetAmount = v; } // null (cible calculée) : rien à écrire, jamais 0
     else out[k] = v;

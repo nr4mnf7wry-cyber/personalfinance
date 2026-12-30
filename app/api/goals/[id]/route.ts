@@ -4,6 +4,7 @@ import { projectTracking } from "@/lib/goals/plan";
 import { goalPatchSchema, goalData, targetAmountError } from "@/lib/goals/schema";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { ownerData, ownerInput } from "@/lib/server/owner";
 import { foreignIdProblem } from "@/lib/server/ownership";
 import { safeRoute } from "@/lib/server/readError";
 
@@ -23,7 +24,8 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
   if (targetErr) return NextResponse.json({ error: targetErr }, { status: 400 });
   const foreign = await foreignIdProblem(auth.userId, { debtId: d.debtId });
   if (foreign) return NextResponse.json({ error: foreign }, { status: 404 });
-  const data = goalData(d) as any;
+  const owner = ownerInput(auth, d.ownerId); if (owner instanceof NextResponse) return owner;
+  const data = { ...goalData(d), ...ownerData(owner) } as any;
   // Clôture : prévu vs réel figé (mis de côté, dépensé, par ligne), puis archivage
   if (d.status === "closed" && existing.status !== "closed") {
     const monthly = await prisma.monthEntry.findMany({ where: { userId: auth.userId, OR: [{ projectId: existing.id }, ...(existing.linkedCategory ? [{ category: existing.linkedCategory, projectId: null }] : [])] } });

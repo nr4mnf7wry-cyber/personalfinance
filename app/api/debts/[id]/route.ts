@@ -3,6 +3,7 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { ownerData, ownerInput } from "@/lib/server/owner";
 import { safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
@@ -15,6 +16,7 @@ const schema = z.object({
   monthlyPayment: z.number().optional(),
   notes: z.string().max(2000).optional(),
   assetId: z.string().max(60).nullable().optional(), // actif financé
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 // PATCH /api/debts/:id -> modifie la dette et resynchronise la catégorie liée
@@ -33,11 +35,12 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const owner = ownerInput(auth, d.ownerId); if (owner instanceof NextResponse) return owner;
   if (d.assetId && !(await prisma.privateInvestment.findFirst({ where: { id: d.assetId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Actif introuvable" }, { status: 404 });
 
   const updated = await prisma.debt.update({
     where: { id: params.id },
-    data: {
+    data: { ...ownerData(owner),
       ...(d.name !== undefined ? { name: d.name } : {}),
       ...(d.type !== undefined ? { type: d.type } : {}),
       ...(d.startDate !== undefined ? { startDate: new Date(d.startDate) } : {}),

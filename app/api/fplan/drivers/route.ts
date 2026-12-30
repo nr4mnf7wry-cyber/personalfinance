@@ -4,12 +4,12 @@ import { resolveSettings } from "@/lib/fplan/settingsSchema";
 import { requireUser } from "@/lib/server/api";
 import { driversPutSchema } from "@/lib/server/fplanSchema";
 import { driverFromDb, fdb, planYearParam } from "@/lib/server/fplanStore";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 // Hypothèses par année (indexation, hausse, inflation…) d'une année de plan.
 // GET ?planYear → { planYear, saved, drivers, references } : sans hypothèse enregistrée, les valeurs par défaut
 // SOURCÉES (lib/fplan/defaults.ts) sont proposées avec origin "default" (null = à compléter, avec `hint`).
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const planYear = planYearParam(req);
   if (planYear == null) return NextResponse.json({ error: "Année de plan invalide" }, { status: 400 });
@@ -46,3 +46,4 @@ async function putHandler(req: Request) {
   }
 }
 export const PUT = safeRoute("/api/fplan/drivers PUT", putHandler);
+export const GET = safeGet("/api/fplan/drivers", getHandler);

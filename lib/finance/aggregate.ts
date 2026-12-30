@@ -1,6 +1,7 @@
 import { Group } from "@/lib/budget/categories";
 import { dayKey, localToday } from "@/lib/dates";
 import { asAcq, EMPLOYER_ACQ, lotParts, type LotTx } from "@/lib/finance/lots";
+import { flowEnd } from "@/lib/finance/metrics";
 import { eurAmountOf } from "@/lib/fx/historical";
 import { rateOf, type Rates } from "@/lib/fx/rates";
 import { monthKey } from "@/lib/month";
@@ -34,7 +35,7 @@ export type MonthTotals = {
   employerEquityIncomplete: boolean; // un lot reçu n'a pas de valeur à l'acquisition
 };
 
-export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null };
+export type Balance = { year: number; month: number; startBalance: number | null; endBalance: number | null; ownEnd?: number | null };
 export type InvestmentTx = Omit<LotTx, "ticker" | "quantity"> & { currency: string; ticker?: string; quantity?: number; fxRateToEur?: number | null };
 
 /**
@@ -124,7 +125,7 @@ export function computeMonthTotals(
     const b = balanceMap.get(monthKey(t.year, t.month));
     const prev = balanceMap.get(monthKey(t.month === 1 ? t.year - 1 : t.year, t.month === 1 ? 12 : t.month - 1));
     const start = b?.startBalance ?? prev?.endBalance ?? null;
-    const end = b?.endBalance ?? null;
+    const end = flowEnd(b);
     t.hasBalances = start != null && end != null;
     t.epargne = t.hasBalances ? (end! - start!) + t.netInvested : null;
     t.savingsRate = t.epargne != null && t.revenus > 0 ? (t.epargne / t.revenus) * 100 : null;

@@ -6,7 +6,7 @@ import { safeGet, safeRoute } from "@/lib/server/readError";
 
 // GET /api/household -> le foyer actuel (membres, invitations en attente non expirées), ou null
 async function getHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const user = await prisma.user.findUnique({
@@ -26,7 +26,7 @@ async function getHandler() {
 
 // POST /api/household -> crée un nouveau foyer et y place l'utilisateur (doit ne pas déjà en avoir un)
 async function postHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const existing = await prisma.user.findUnique({ where: { id: userId } });

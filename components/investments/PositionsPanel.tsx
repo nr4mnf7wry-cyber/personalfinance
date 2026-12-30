@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { OwnerMark } from "@/components/couple/Rings";
 import { AcqBadge, LotStatusBadge } from "@/components/investments/LotBadges";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -8,6 +9,7 @@ import { fieldBase, inputClass } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
+import { useCouple } from "@/lib/couple/client";
 import { localToday } from "@/lib/dates";
 import { employerPriceEur, lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
@@ -29,6 +31,10 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
   const inst = (id: string): Instrument | undefined => s.instruments.find((i: Instrument) => i.id === id);
   const pos = (key: string) => s.positions.find((p: any) => p.key === key);
 
+  // Compte à deux : à qui sont les titres encore détenus
+  const { members } = useCouple();
+  const holders = (key: string) => (members ? Array.from(new Set(allLots.filter((l) => l.key === key && l.remaining > 0).map((l) => l.ownerId ?? null))) : []);
+
   if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} />;
 
   return (
@@ -47,7 +53,8 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
             <li key={it.key} className="card lg:border-0 lg:shadow-none lg:rounded-none px-4 lg:px-5 py-3">
               <div className="grid grid-cols-2 lg:grid-cols-[1.6fr_0.9fr_0.9fr_1.1fr_1fr_1fr] gap-x-4 gap-y-1.5 items-center text-sm">
                 <div className="col-span-2 lg:col-span-1 min-w-0">
-                  <button onClick={() => setEditing(editing === it.key ? null : it.key)} className="font-medium text-ink hover:underline underline-offset-2 text-left truncate max-w-full" aria-expanded={editing === it.key}>
+                  {holders(it.key).length > 0 && <span className="inline-flex gap-1.5 mr-2">{holders(it.key).map((o) => <OwnerMark key={o ?? "both"} owner={o} />)}</span>}
+                  <button onClick={() => setEditing(editing === it.key ? null : it.key)} className="font-medium text-ink hover:underline underline-offset-2 text-left truncate max-w-full align-middle" aria-expanded={editing === it.key}>
                     {i?.name ?? p?.ticker}
                   </button>
                   <p className="text-xs text-muted truncate">
@@ -178,14 +185,14 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
         <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={!!f.isEmployer} onChange={(e) => setF({ ...f, isEmployer: e.target.checked })} />{msg("investments.positionsPanel.action_de_mon_employeur")}</label>
         <L t="Lots vendus en premier"><select className={`${fieldBase} w-full px-2.5 py-1.5`} value={f.lotMethod ?? "fifo"} onChange={(e) => setF({ ...f, lotMethod: e.target.value })}><option value="fifo">{msg("investments.positionsPanel.les_plus_anciens_fifo")}</option><option value="lifo">{msg("investments.positionsPanel.les_plus_recents_lifo")}</option></select></L>
         <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={f.isPensionSavings} onChange={(e) => setF({ ...f, isPensionSavings: e.target.checked })} />{msg("investments.positionsPanel.produit_d_epargne_pension")}</label>
-        <div className="col-span-2 flex items-center gap-3"><Button variant="primary" onClick={save}>{msg("investments.estateClient.enregistrer")}</Button>{notice && <span className="text-xs text-muted" role="status">{notice}</span>}</div>
+        <div className="col-span-2 flex items-center gap-3"><Button data-edit variant="primary" onClick={save}>{msg("investments.estateClient.enregistrer")}</Button>{notice && <span className="text-xs text-muted" role="status">{notice}</span>}</div>
       </div>
       <div>
         <h3 className="text-sm font-semibold">{isInsurance ? "Valeur du contrat (relevé)" : "Ajouter une VNI / un prix"}</h3>
         <div className="flex flex-wrap items-end gap-2 mt-3">
           <L t="Date"><input type="date" className={inputClass} value={nav.date} max={localToday()} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
           <L t={isInsurance ? "Valeur totale" : `Prix (${f.currency})`}><input type="number" step="0.0001" min="0" className={`${inputClass} w-32`} value={nav.price} onChange={(e) => setNav({ ...nav, price: e.target.value })} /></L>
-          <Button variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
+          <Button data-edit variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
         </div>
         <h3 className="text-xs text-muted mt-5 mb-1">{msg("investments.positionsPanel.derniers_prix_enregistres")}</h3>
         <ul className="text-xs divide-y divide-line max-h-48 overflow-auto">

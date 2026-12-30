@@ -6,6 +6,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import ViewSwitch from "@/components/couple/ViewSwitch";
 import { HelpButton } from "@/components/help/Help";
 import AccountMenu from "@/components/layout/AccountMenu";
 import { BlurToggleButton } from "@/components/layout/BlurToggle";
@@ -53,6 +54,7 @@ export default function Sidebar({ pathname, onSaisie, isAdmin }: { pathname: str
         onFocus={(e) => { if (e.target.matches(":focus-visible")) setPeek(true); }}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover")) setPeek(false); }}>
         <Link href="/dashboard" className="side-brand" aria-label="Accueil"><BrandMark /><Wordmark className="side-label" /></Link>
+        <ViewSwitch path={pathname} />
         <Link href="/input?ajouter=1" aria-current={onSaisie ? "page" : undefined} className="side-cta press">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0"><path d="M12 5v14M5 12h14" /></svg>
           <span className="side-label">{msg("layout.nav.saisie")}</span>

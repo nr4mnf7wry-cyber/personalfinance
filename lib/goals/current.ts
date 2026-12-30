@@ -9,6 +9,7 @@ import type { AllocGoal, GoalSource } from "@/lib/goals/sources";
 import { r2 } from "@/lib/num";
 
 export type GoalRow = {
+  ownerId?: string | null; // compte à deux
   id: string; name: string; type: GoalType; targetMode: string; targetAmount: number; targetDate: string | null; reserveMonths: number | null; period: string | null;
   priority: number; fundingSource: string | null; currentMode: string; currentAmount: number | null; monthlyPlanned: number | null; expectedReturnPct: number | null;
   status: string; linkedCategory: string | null; debtId: string | null; archived: boolean; closingSummary: any; closedAt: string | null; createdAt: string;

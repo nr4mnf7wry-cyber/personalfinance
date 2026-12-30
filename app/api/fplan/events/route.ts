@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/api";
 import { lifeEventSchema } from "@/lib/server/fplanSchema";
 import { fdb } from "@/lib/server/fplanStore";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 const out = (e: { id: string; date: string; label: string; effects: unknown }) => ({ id: e.id, date: e.date, label: e.label, effects: e.effects });
 
 // Événements de vie du plan (naissance, achat maison…) : GET → LifeEvent[] ; POST { date, label, effects } → LifeEvent
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
     const rows = await fdb.lifeEvent.findMany({ where: { userId: auth.userId }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] });
@@ -29,3 +29,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/fplan/events POST", postHandler);
+export const GET = safeGet("/api/fplan/events", getHandler);

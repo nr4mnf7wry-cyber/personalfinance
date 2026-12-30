@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { freeName, ownerData, ownerInput } from "@/lib/server/owner";
 import { writeFailed, safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
@@ -17,6 +18,7 @@ const schema = z.object({
   softLimitOn: z.boolean().optional(),
   archivedBudget: z.number().min(0).nullable().optional(),
   pillar: z.enum(["essentiel", "plaisir", "culture", "imprevu"]).nullable().optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 // PATCH /api/categories/:id -> renommer / changer de groupe / date d'expiration / flags
@@ -35,11 +37,14 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
   if (!existing || existing.userId !== userId) {
     return NextResponse.json({ error: "Catégorie introuvable" }, { status: 404 });
   }
+  const owner = ownerInput(auth, d.ownerId); if (owner instanceof NextResponse) return owner;
+  if (d.name !== undefined) d.name = await freeName(auth, d.group ?? existing.group, d.name.trim(), owner === undefined ? existing.ownerId : owner, existing.id);
 
   try {
     const updated = await prisma.category.update({
       where: { id: params.id },
       data: {
+        ...ownerData(owner),
         ...(d.name !== undefined ? { name: d.name.trim() } : {}),
         ...(d.group !== undefined ? { group: d.group } : {}),
         ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt ? new Date(d.expiresAt) : null } : {}),
@@ -88,7 +93,9 @@ async function deleteHandler(_req: Request, { params }: { params: { id: string }
     return NextResponse.json({ error: "Catégorie introuvable" }, { status: 404 });
   }
 
-  await prisma.category.delete({ where: { id: params.id } });
+  // Revenu d'un membre : archivé, pour que les mois déjà saisis restent à son nom
+  if (auth.couple && existing.group === "revenus") await prisma.category.update({ where: { id: params.id }, data: { archived: true } });
+  else await prisma.category.delete({ where: { id: params.id } });
   return NextResponse.json({ ok: true });
 }
 export const PATCH = safeRoute("/api/categories/[id] PATCH", patchHandler);

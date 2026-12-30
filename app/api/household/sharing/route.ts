@@ -8,7 +8,7 @@ import { SHARING_MODULES } from "@/lib/sharing";
 // GET /api/household/sharing -> mes paramètres de partage, avec valeur par défaut
 // (false = privé) pour les modules que je n'ai pas encore configurés explicitement
 async function getHandler() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const settings = await prisma.sharingSetting.findMany({ where: { userId } });
@@ -26,7 +26,7 @@ const schema = z.object({
 // PATCH /api/household/sharing -> change la visibilité d'UN module pour l'utilisateur courant
 // (toujours soi-même : impossible de modifier le paramètre d'un autre membre)
 async function patchHandler(req: Request) {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
   const parsed = schema.safeParse(await req.json());

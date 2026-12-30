@@ -3,9 +3,10 @@ import { z } from "zod";
 import { computeLoanEndDate } from "@/lib/finance/loan";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, writeFailed, safeRoute } from "@/lib/server/readError";
+import { ownerData, ownerInput } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   try {
@@ -30,6 +31,7 @@ const schema = z.object({
   monthlyPayment: z.number(),
   notes: z.string().max(2000).optional(),
   assetId: z.string().max(60).nullable().optional(), // actif financé
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
 });
 
 // POST /api/debts -> crée la dette + une catégorie "fixes" liée (active jusqu'à la
@@ -43,6 +45,7 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const owner = ownerInput(auth, d.ownerId, true); if (owner instanceof NextResponse) return owner;
   if (d.assetId && !(await prisma.privateInvestment.findFirst({ where: { id: d.assetId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Actif introuvable" }, { status: 404 });
   const startDate = new Date(d.startDate);
   const endDate = computeLoanEndDate(startDate, d.durationMonths);
@@ -54,7 +57,7 @@ async function postHandler(req: Request) {
 
     const debt = await prisma.debt.create({
       data: {
-        userId,
+        userId, ...ownerData(owner),
         name: d.name,
         type: d.type,
         startDate,
@@ -77,3 +80,4 @@ async function postHandler(req: Request) {
   }
 }
 export const POST = safeRoute("/api/debts POST", postHandler);
+export const GET = safeGet("/api/debts", getHandler);

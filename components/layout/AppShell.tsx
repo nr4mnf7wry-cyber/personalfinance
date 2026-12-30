@@ -3,10 +3,13 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import ViewSwitch from "@/components/couple/ViewSwitch";
 import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
 import { PendingPath } from "@/components/layout/pendingPath";
 import { PageSkeleton } from "@/components/ui/States";
+import { invalidateData } from "@/lib/api";
+import { activeView, applyCouple, scopeOf, setViewPath, useCouple } from "@/lib/couple/client";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
 import { preloadRouteData } from "@/lib/routeData";
 
@@ -19,7 +22,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const path = usePathname();
   const router = useRouter();
-  useRevealAll(main, [path]);
+  // Compte à deux : la vue de la page (ensemble, un prénom, ou fixe) est connue avant le rendu du contenu ; en changer
+  // remonte la page, qui relit ses données pour cette vue.
+  setViewPath(path ?? "/");
+  const { couple } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
+  useEffect(() => {
+    let busy = false;
+    const read = () => { if (busy) return; busy = true; fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
+    read(); window.addEventListener("space-changed", read); return () => window.removeEventListener("space-changed", read);
+  }, []);
+  const consulting = !!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/");
+  useEffect(() => { document.documentElement.classList.toggle("is-consulting", consulting); return () => document.documentElement.classList.remove("is-consulting"); }, [consulting]);
+  useRevealAll(main, [path, shown]);
   useEffect(() => {
     // En-tête condensé au-delà de 72 px : observé par un repère invisible plutôt qu'à chaque défilement.
     const mark = document.createElement("div");
@@ -103,8 +117,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Nav />
       </PendingPath.Provider>
       <main ref={main} id="main" aria-busy={skeleton || undefined} className="shell-pad py-6 lg:py-9 pb-24 lg:pb-12">
+        {/* Mobile : compte affiché, en haut de la page (il défile avec elle) ; sur ordinateur il est dans le menu */}
+        <div className="lg:hidden empty:hidden mb-6"><ViewSwitch path={target ?? path ?? "/"} wide /></div>
         {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
-        <div hidden={skeleton}>{children}</div>
+        <div key={shown} hidden={skeleton}>{children}</div>
         {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}
       </main>
       </div>

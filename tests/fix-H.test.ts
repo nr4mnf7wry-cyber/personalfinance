@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ db: {} as Record<string, any>, rows: [] as any[], auth: { userId: "u1" } }));
+const h = vi.hoisted(() => ({ db: {} as Record<string, any>, rows: [] as any[], auth: { userId: "u1" } as Record<string, any> }));
 vi.mock("@/lib/prisma", () => ({ prisma: h.db }));
 vi.mock("@/lib/server/api", () => ({ requireUser: async () => ({ ...h.auth }) }));
 vi.mock("@/lib/fx/historical", async (orig) => ({ ...(await orig<any>()), fetchEcbRateToEur: async () => 1 }));
@@ -130,5 +130,22 @@ describe("M25 lots : champs fiscaux de paie chiffrés", () => {
   it("M25 foyer : le chiffré ne fait pas partie des champs partagés", async () => {
     const { SHARED_TX_SELECT, TX_COST_SELECT } = await import("@/lib/server/householdShare");
     expect(Object.keys({ ...SHARED_TX_SELECT, ...TX_COST_SELECT })).not.toContain("lotTaxEnc");
+  });
+});
+
+describe("compte à deux : données de paie d'un lot", () => {
+  const as = (actorId: string) => { h.auth = { userId: "u1", actorId, couple: [{ id: "camille", name: "Camille" }, { id: "sacha", name: "Sacha" }] }; };
+  afterEach(() => { h.auth = { userId: "u1" }; });
+  it("visibles par leur propriétaire seulement ; l'autre peut corriger le lot sans les lire, les effacer ni se l'attribuer", async () => {
+    setupDb([]); as("sacha"); const { list, one } = await routes();
+    const id = (await (await list.POST(req({ ...lotBody, ownerId: "sacha" }))).json()).id;
+    as("camille"); expect(taxOf((await getJson()).body[0])).toEqual({ taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null });
+    const r = await one.PATCH(req({ quantity: 11, taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null }, "PATCH"), { params: { id } });
+    expect(r.status).toBe(200); expect((await r.json()).taxableBenefit).toBeNull();
+    expect((await one.PATCH(req({ ownerId: "camille" }, "PATCH"), { params: { id } })).status).toBe(403); expect(h.rows[0].ownerId).toBe("sacha");
+    as("sacha"); expect((await getJson()).body[0]).toMatchObject({ quantity: 11, taxableBenefit: 512.37, benefitTaxYear: 2025, payrollTaxWithheld: 271.19 });
+    await one.PATCH(req({ ownerId: null }, "PATCH"), { params: { id } }); // mis en commun : plus visibles, mais conservées
+    expect((await getJson()).body[0].taxableBenefit).toBeNull(); await one.PATCH(req({ ownerId: "sacha", taxableBenefit: null }, "PATCH"), { params: { id } });
+    expect((await getJson()).body[0].taxableBenefit).toBe(512.37);
   });
 });

@@ -7,14 +7,15 @@ import { lotFields, lotData, lotProblem } from "@/lib/schemas/lotSchema";
 import { requireUser } from "@/lib/server/api";
 import { logRouteError } from "@/lib/server/logError";
 import { encryptionAvailable, LOT_TAX_UNREADABLE_MSG, LotTaxUnreadable, lotTaxNeedsKey, needsLotTaxMigration, openLotTax, providedLotTax, readLotTax, sealLotTax } from "@/lib/server/lotTaxStore";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { ownerData, ownerInput } from "@/lib/server/owner";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY } from "@/lib/server/taxAuth";
 
 // Colonne lotTaxEnc ajoutée par la migration 20261225010000_lot_tax_encrypted : absente du client
 // Prisma tant qu'il n'est pas régénéré.
 const table = () => prisma.transaction as any;
 
-export async function GET() {
+async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
 
   let rows: any[];
@@ -36,9 +37,10 @@ export async function GET() {
       if (err instanceof LotTaxUnreadable) { console.error(`Transaction ${r.id} : déchiffrement impossible`); return NextResponse.json({ error: LOT_TAX_UNREADABLE_MSG }, { status: 500 }); }
       throw err;
     }
-    out.push(openLotTax(r, tax));
+    // Données de paie d'un lot : visibles par son propriétaire seulement (compte à deux)
+    out.push(openLotTax(r, auth.couple && r.ownerId !== auth.actorId ? { taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null } : tax));
     // Migration paresseuse : chiffrer puis vider les colonnes en clair (une seule fois par ligne)
-    if (canSeal && needsLotTaxMigration(r)) {
+    if (canSeal && !auth.couple && needsLotTaxMigration(r)) {
       await table().updateMany({ where: { id: r.id, userId: auth.userId, lotTaxEnc: null }, data: sealLotTax(auth.userId, tax) })
         .catch((err: unknown) => logRouteError("/api/investments chiffrement", err));
     }
@@ -62,6 +64,7 @@ const schema = z.object({
   otherTaxes: z.number().min(0).optional(),
   reyndersTax: z.number().min(0).optional(),
   cgtWithheld: z.number().min(0).optional(),
+  ownerId: z.string().max(64).nullable().optional(), // compte à deux : membre, ou null = au couple
   ...lotFields,
 });
 
@@ -74,6 +77,7 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  const owner = ownerInput(auth, d.ownerId, true); if (owner instanceof NextResponse) return owner;
   const problem = lotProblem(d);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
@@ -103,7 +107,7 @@ async function postHandler(req: Request) {
   const fxRateToEur = await fetchEcbRateToEur(currency, fxDay(d.date));
   const tx = await table().create({
     data: {
-      userId,
+      userId, ...ownerData(owner),
       instrumentId,
       fees: d.fees ?? 0,
       tob: d.tob ?? 0,
@@ -131,3 +135,4 @@ async function postHandler(req: Request) {
   return NextResponse.json(openLotTax(tx, taxData ?? readLotTax(tx)), { status: 201 });
 }
 export const POST = safeRoute("/api/investments POST", postHandler);
+export const GET = safeGet("/api/investments", getHandler);

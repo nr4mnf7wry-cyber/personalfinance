@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
 // GET /api/balances?year=2025            -> tous les soldes de l'année
 // GET /api/balances?year=2025&month=6    -> le solde de ce mois précis
-export async function GET(req: Request) {
+async function getHandler(req: Request) {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
 
@@ -69,3 +69,4 @@ async function postHandler(req: Request) {
   return NextResponse.json(balance);
 }
 export const POST = safeRoute("/api/balances POST", postHandler);
+export const GET = safeGet("/api/balances", getHandler);

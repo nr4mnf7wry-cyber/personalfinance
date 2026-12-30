@@ -20,8 +20,8 @@ export function parseAmount(raw: string): number | null | "invalid" {
 
 const fmt = (v: number) => formatNumber(v, 2, 2);
 
-export default function CurrencyInput({ label, value, onChange, hint, quiet = false, min, max, allowNegative = false, required = false, id: idProp, className }: {
-  label: string; value: number | null; onChange: (v: number | null) => void; hint?: string;
+export default function CurrencyInput({ label, value, onChange, hint, quiet = false, min, max, allowNegative = false, required = false, id: idProp, className, mark }: {
+  label: string; /** signe devant le libellé (compte à deux : à qui) */ mark?: React.ReactNode; value: number | null; onChange: (v: number | null) => void; hint?: string;
   /** Sans le rappel « Vide = non renseigné » sous le champ (quand la section l'explique une seule fois). */
   quiet?: boolean;
   min?: number; max?: number; allowNegative?: boolean; required?: boolean; id?: string; className?: string;
@@ -44,7 +44,7 @@ export default function CurrencyInput({ label, value, onChange, hint, quiet = fa
 
   return (
     <div className={clsx("min-w-0", className)}>
-      <label htmlFor={id} className="block text-small text-muted mb-1">{label}</label>
+      <label htmlFor={id} className="flex items-center gap-2 text-small text-muted mb-1">{mark}{label}</label>
       <div className="relative">
         <input id={id} data-money-input="" inputMode="decimal" autoComplete="off" value={text}
           aria-invalid={!!error} aria-describedby={`${id}-help`}

@@ -6,7 +6,9 @@
 // La saisie ne bloque jamais : la valeur saisie s'affiche aussitôt, les totaux suivent quand le calcul revient.
 import clsx from "clsx";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { OwnerMark } from "@/components/couple/Rings";
 import { Badge, Delta, GoldDot, Money } from "@/components/fplan/parts";
+import type { Owner } from "@/lib/couple/names";
 import type { LineResult, PlanResult } from "@/lib/fplan/computePlan";
 import type { Group, Override } from "@/lib/fplan/types";
 import { GROUP_LABEL, gridCols, gridRows, groupMissing, groupValue, lineValue, move, type Col, type GridRow, type Pos } from "@/lib/plan/grid";
@@ -19,6 +21,8 @@ type Props = {
   cols?: Col[]; flat?: boolean;
   /** montants du plan précédent (« clé|année ») affichés en petit sous la cellule */
   previous?: Map<string, number | null>; onRemove?: (key: string) => void;
+  /** compte à deux : à qui est chaque revenu */
+  owners?: Map<string, Owner>;
 };
 
 /** Modifications par ligne, en gardant le même tableau pour une ligne inchangée (lignes mémorisées : pas de rendu inutile). */
@@ -38,7 +42,7 @@ const prevDiffers = (previous: Map<string, number | null> | undefined, r: PlanRe
   return p !== undefined && (p == null || v == null ? p !== v : Math.abs(p - v) >= 1);
 };
 const NO_SELECTION = new Set<string>();
-export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove }: Props) {
+export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove, owners }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState<Set<Group>>(() => new Set());
   const rows = useMemo(() => gridRows(result, expanded, collapsed, { flattenPillars: flat }), [result, expanded, collapsed, flat]);
@@ -105,7 +109,7 @@ export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, b
               ? <GroupRow key={row.id} row={row} i={i} result={result} cols={cols} activeCol={pos.row === i ? pos.col : -1} onFocus={setPos} />
               : <LineRow key={row.id} row={row} i={i} r={result.lines[row.key]} cols={cols} activeCol={pos.row === i ? pos.col : -1} ov={byLine.get(row.key)} readOnly={readOnly || ro.has(row.key)}
                   expanded={expanded.has(row.key)} onToggle={toggle} editCol={edit?.pos.row === i ? edit.pos.col : -1} editInitial={edit?.pos.row === i ? edit.initial : ""} endEdit={endEdit}
-                  onOpen={open} onFocus={setPos} selected={selected.has(row.key)} onSelect={onSelect} previous={previous} onRemove={onRemove} />)}
+                  onOpen={open} onFocus={setPos} selected={selected.has(row.key)} onSelect={onSelect} previous={previous} onRemove={onRemove} owner={owners?.get(row.key)} />)}
           </tbody>
         </table>
       </div>
@@ -149,8 +153,8 @@ function EditInput({ label, initial, endEdit }: { label: string; initial: string
 type LineProps = { row: Extract<GridRow, { kind: "line" }>; i: number; r: LineResult; cols: Col[]; activeCol: number; ov: Override[] | undefined; readOnly: boolean; expanded: boolean;
   onToggle: (k: string) => void; editCol: number; editInitial: string; endEdit: (how: "Enter" | "Tab" | "Escape" | "blur", text: string, shift?: boolean) => void;
   onOpen: (k: string, c: Col, p?: Pos) => void; onFocus: (p: Pos) => void; selected: boolean; onSelect?: (k: string, on: boolean) => void;
-  previous?: Map<string, number | null>; onRemove?: (key: string) => void };
-const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly, expanded, onToggle, editCol, editInitial, endEdit, onOpen, onFocus, selected, onSelect, previous, onRemove }: LineProps) {
+  previous?: Map<string, number | null>; onRemove?: (key: string) => void; owner?: Owner };
+const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly, expanded, onToggle, editCol, editInitial, endEdit, onOpen, onFocus, selected, onSelect, previous, onRemove, owner }: LineProps) {
   const N1 = r.reference.year;
   const canSelect = !!onSelect && !readOnly && !r.isAggregate && !row.memo;
   const ovOf = (y: number) => ov?.find((o) => o.year === y);
@@ -168,7 +172,7 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
           {canSelect ? <input type="checkbox" aria-label={`Choisir ${r.line.label}`} className="plan-check" checked={selected} onChange={(e) => onSelect?.(r.line.key, e.target.checked)} />
             : onSelect ? <span className="w-4 shrink-0" aria-hidden="true" /> : null}
           {row.hasChildren ? <button type="button" onClick={() => onToggle(r.line.key)} aria-expanded={expanded} aria-label={`${expanded ? "Replier" : "Déplier"} ${r.line.label}`} className={clsx("plan-caret", expanded && "is-open")}>›</button>
-            : <span className="w-3 shrink-0" aria-hidden="true" />}
+            : owner !== undefined ? <OwnerMark owner={owner} size={12} /> : <span className="w-3 shrink-0" aria-hidden="true" />}
           <span className={clsx("truncate", row.memo ? "text-muted" : "text-ink")} title={r.line.label}>{r.line.label}</span>
           {r.landing.incomplete && <Badge kind="incomplete" className="ml-1" />}
           {!r.landing.incomplete && r.landing.fallback && <Badge kind="estimate" className="ml-1" />}

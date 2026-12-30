@@ -54,10 +54,10 @@ export function useGoalsDataFrom(s: ReturnType<typeof useWealthSnapshot>) {
       liquid: s.liquidBalance ?? null,
       investments: s.portfolio && s.portfolio.complete ? Math.round(s.portfolio.marketValue * 100) / 100 : null,
       pension: pensionItems.length && pensionItems.every((i) => i.valueEur != null) ? Math.round(pensionItems.reduce((a, i) => a + (i.valueEur ?? 0), 0) * 100) / 100 : pensionItems.length ? null : 0,
-      avgFixed: avgFixedCharges(entries, Y, M),
+      avgFixed: avgFixedCharges(s.entriesCommon as Entry[], Y, M),
       debts: (s.debts as any[]).map((d) => ({ id: d.id, amount: d.amount, label: d.label ?? d.name ?? "Dette", remaining: Math.round(debtRemaining([d]) * 100) / 100 })),
     };
-  }, [s.portfolio, s.instruments, s.liquidBalance, s.debts, entries, Y, M]);
+  }, [s.portfolio, s.instruments, s.liquidBalance, s.debts, s.entriesCommon, Y, M]);
   // Valeur de chaque source possible (avec sa date de valeur) — jamais de valeur de remplacement
   const sourceValues = useMemo(() => {
     const m = new Map<string, SourceValue>();

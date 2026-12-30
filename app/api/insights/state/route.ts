@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { readFailed, safeRoute } from "@/lib/server/readError";
+import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
-export async function GET() {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+async function getHandler() {
+  const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   try {
     const rows = await prisma.insightState.findMany({ where: { userId: auth.userId } });
     return NextResponse.json(rows.map((r: any) => ({ ruleKey: r.ruleKey, subjectKey: r.subjectKey, status: r.status, snoozedUntil: r.snoozedUntil ? r.snoozedUntil.toISOString() : null })));
@@ -17,7 +17,7 @@ export async function GET() {
 const schema = z.object({ ruleKey: z.string().max(40), subjectKey: z.string().max(300), action: z.enum(["dismiss", "snooze", "reset"]), days: z.number().int().min(1).max(90).optional() });
 
 async function postHandler(req: Request) {
-  const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
+  const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
@@ -30,3 +30,4 @@ async function postHandler(req: Request) {
   return NextResponse.json({ ok: true });
 }
 export const POST = safeRoute("/api/insights/state POST", postHandler);
+export const GET = safeGet("/api/insights/state", getHandler);

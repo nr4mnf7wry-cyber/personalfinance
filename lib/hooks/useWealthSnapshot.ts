@@ -26,6 +26,7 @@ let fxBackfillDone = false; // une fois par session (voir l'effet de rattrapage 
 
 // Cache partagé : plusieurs composants d'une même page (ou une navigation rapide entre
 // pages) réutilisent la même requête au lieu de tout recharger.
+type EntryRow = Entry & { common?: number; other?: boolean };
 type Raw = [Entry[], Balance[], any[], any[], any[], any[]];
 // Clé = version des données : réutilisé entre pages tant qu'aucune écriture n'a eu lieu (max. 60 s),
 // relu dès que vous enregistrez quelque chose.
@@ -99,7 +100,12 @@ export function useWealthSnapshot() {
   const { rates, ready: ratesReady } = useRates(currencies);
   const loading = dataLoading || !ratesReady;
 
-  const entries = useSharedMemo("ws.entries", () => capToCurrentMonth(entriesRaw), [entriesRaw]);
+  // Vue d'un prénom, mois d'avant la mise en commun : ses montants (entriesAll) ; pour le plan, tous les mois à la règle
+  // d'aujourd'hui (entriesCommon). Compte seul ou « à deux » : la même liste.
+  const hasPast = useMemo(() => entriesRaw.some((e) => (e as EntryRow).common !== undefined), [entriesRaw]);
+  const entriesAll = useMemo(() => (hasPast ? entriesRaw.filter((e) => !(e as EntryRow).other) : entriesRaw), [entriesRaw, hasPast]);
+  const entriesCommon = useMemo(() => (hasPast ? entriesRaw.map((e) => ({ ...e, amount: (e as EntryRow).common ?? e.amount })) : entriesRaw), [entriesRaw, hasPast]);
+  const entries = useSharedMemo("ws.entries", () => capToCurrentMonth(entriesAll), [entriesAll]);
   const balancesCapped = useSharedMemo("ws.balancesCapped", 
     () => balances.filter((b) => b.year < CURRENT_YEAR || (b.year === CURRENT_YEAR && b.month <= CURRENT_MONTH)),
     [balances]
@@ -173,7 +179,7 @@ export function useWealthSnapshot() {
   const invRefresh = inv.refresh;
   const refreshAll = useCallback(() => { invRefresh(); return load(true); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    loading, error: allError, refresh: refreshAll, categories, entriesAll: entriesRaw, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
+    loading, error: allError, refresh: refreshAll, categories, entriesAll, entriesCommon, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
     liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
     priceErrors: inv.priceErrors, taxParams: inv.taxParams, taxParamsError: inv.taxParamsError, refreshPrices: inv.refresh,

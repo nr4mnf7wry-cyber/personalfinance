@@ -43,6 +43,11 @@ model User {
   householdId       String?
   household         Household?        @relation(fields: [householdId], references: [id])
   sharingSettings   SharingSetting[]
+  // Compte à deux : identifiant de l'espace commun où se trouvent les données (null = données personnelles, sous son propre id).
+  // Un espace est lui-même une ligne User sans connexion possible (isSpace), pour que chaque donnée garde un seul propriétaire technique.
+  spaceId           String?
+  isSpace           Boolean           @default(false)
+  changeLogs        ChangeLog[]
   createdInvites    HouseholdInvite[]
   monthFlows     MonthFlow[]
   salaryLedgers  SalaryLedger[]
@@ -64,6 +69,33 @@ model Household {
 
   members   User[]
   invites   HouseholdInvite[]
+
+  // Compte à deux : un membre propose la fusion, l'autre la confirme
+  mergeRequestedBy String?
+  mergeRequestedAt DateTime?
+  spaceUserId      String?
+  mergedAt         DateTime?
+  mergeFrom        String?   // AAAA-MM : premier mois commun (proposé, prévu ou en cours) ; avant, chacun garde ses chiffres
+  mergeChoices     Json?     // fusion confirmée pour une date future : réponses gardées jusque-là
+  mergeConfirmedBy String?
+  mergeToCheck     Json?     // doublons possibles apparus entre la confirmation et la fusion
+}
+
+// Historique d'un compte à deux : qui a changé quoi, quand (écrit automatiquement par lib/server/history.ts).
+model ChangeLog {
+  id        String   @id @default(cuid())
+  userId    String   // espace commun
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String   // membre qui a fait la modification
+  at        DateTime @default(now())
+  model     String   // table modifiée
+  recordId  String?
+  action    String   // create | update | delete | auto (report ou paiement automatique)
+  label     String   // nom de la ligne au moment de la modification
+  changes   Json     // [{ f, from, to, t }]
+
+  @@index([userId, at])
+  @@index([userId, recordId])
 }
 
 // Code d'invitation à usage unique pour rejoindre un foyer (pas de système d'email :
@@ -140,6 +172,7 @@ model Category {
   // dépenses plus large que la catégorie elle-même. Optionnel, libre.
   parentGroup  String?
 
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   createdAt  DateTime  @default(now())
 
   @@unique([userId, group, name])
@@ -195,6 +228,7 @@ model MonthEntry {
 
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  pastShare   Json?    // compte à deux : part de chacun ({ membre: 0-1 }) dans le montant sans date, avant le premier mois commun
 
   @@unique([userId, year, month, group, category, subCategory])
   @@index([userId, year, month])
@@ -244,6 +278,7 @@ model Transaction {
   // colonnes en clair conservées pour les anciennes lignes, vidées dès que la ligne est chiffrée.
   lotTaxEnc          String?
 
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   monthEntry  MonthEntry?
 
   createdAt   DateTime   @default(now())
@@ -270,6 +305,7 @@ model PrivateInvestment {
   evolutionPct      Float?    // évolution annuelle après la dernière estimation, en % (null = valeur stable)
   ownershipPct      Float     @default(100) // part détenue, en % (appliquée à la valeur)
 
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   // Clôture : une fois renseignée, l'investissement sort du calcul du patrimoine
   // (le montant reçu doit être ajouté manuellement au solde en banque par l'utilisateur)
   closedAt          DateTime?
@@ -278,6 +314,7 @@ model PrivateInvestment {
   valuations        PrivateInvestmentValuation[]
   loans             Debt[]    // prêts qui financent cet actif
   createdAt         DateTime  @default(now())
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
 }
@@ -315,6 +352,7 @@ model Debt {
   // active jusqu'à la fin théorique du remboursement (via son expiresAt)
   linkedCategoryId String? @unique
 
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   // Actif financé par ce prêt (null : prêt sans actif)
   assetId         String?
   asset           PrivateInvestment? @relation(fields: [assetId], references: [id], onDelete: SetNull)
@@ -323,6 +361,7 @@ model Debt {
   createdAt       DateTime @default(now())
 
   prepayments     DebtPrepayment[]
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
   @@index([assetId])
@@ -358,10 +397,12 @@ model BankAccount {
   balance       Float    @default(0)
   allocationPct Float?   // % du salaire routé vers ce compte (optionnel, vue d'ensemble)
   monthlyBudget Float?   // montant cible manuel, utilisé si aucune catégorie n'est cochée
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   order         Int      @default(0)
 
   updatedAt     DateTime @updatedAt
   createdAt     DateTime @default(now())
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@unique([userId, name])
   @@index([userId])
@@ -379,6 +420,7 @@ model Goal {
   targetAmount Float     // cible fixe (ou dernière cible calculée, voir targetMode)
   targetDate   DateTime?
 
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   // Moteur d'objectifs (ajouts — un objectif existant devient un « Projet » à cible fixe)
   type          String    @default("project") // project | reserve | wealth | debt
   targetMode    String    @default("fixed")   // fixed | calculated (réserve = N mois de charges fixes ; dette = solde restant)
@@ -451,6 +493,7 @@ model MonthFlow {
   savingsGoal    Float?
   startConfirmedAt DateTime?
   reflection     Json?     // { wanted, saved, improve }
+  past        Json?    // compte à deux : valeurs de chacun ({ membre: {…} }) avant le premier mois commun
 
   @@unique([userId, year, month])
 }
@@ -540,6 +583,7 @@ model Dividend {
   net            Float
   currency       String     @default("EUR")
   fxRateToEur    Float?     // taux BCE devise → EUR du jour du dividende, figé à la création (null : inconnu ; EUR = 1)
+  ownerId    String?   // compte à deux : membre propriétaire, null = au couple (ou compte seul)
   note           String?
   createdAt      DateTime   @default(now())
 
@@ -740,6 +784,7 @@ model DayEntry {
   fixedCostId String?  // charge fixe payée (une occurrence)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId, year, month])
   @@index([userId, projectId])
@@ -763,6 +808,7 @@ model PlannedItem {
   paidEntryId String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId, year, month])
 }
@@ -787,6 +833,7 @@ model FixedCost {
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
 }

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
 import { FeasBadge, FUNDING_LABEL, GoalOptions, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth, fmtYear } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
@@ -17,6 +18,7 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import type { Owner } from "@/lib/couple/names";
 import { axisEuro, num } from "@/lib/format";
 import { projectSpending } from "@/lib/goals/current";
 import { projectTracking } from "@/lib/goals/plan";
@@ -56,13 +58,13 @@ export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptio
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-small text-muted flex items-center gap-2"><TypeIcon type={g.type} />{TYPE_LABEL[g.type]} · {STATUS_LABEL[g.status] ?? g.status} · priorité {g.priority}</p>
-        <RowMenu label="Actions sur l'objectif" actions={[
+        <span data-edit><RowMenu label="Actions sur l'objectif" actions={[
         { label: editing ? "Fermer la modification" : "Modifier", onClick: () => setEditing((e) => !e) },
         ...(g.type === "project" && g.status !== "closed" ? [{ label: "Clôturer le projet", onClick: async () => {
           if (await confirmDialog({ title: "Clôturer ce projet ?", message: "Les dépenses saisies sont conservées.", confirmLabel: "Clôturer" })) patch({ status: "closed" }, "Projet clôturé");
         } }] : []),
         { label: "Supprimer", onClick: remove },
-      ]} />
+      ]} /></span>
       </div>
 
       {g.closingSummary && <ClosingSummary s={g.closingSummary} />}
@@ -187,7 +189,7 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
   const al = p.allocation;
   return (
     <section aria-label="Sources" className="space-y-2">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" data-edit className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
       {al && al.parts.length === 1 && al.contributionsAfter === 0 ? (
         <p className="text-sm flex justify-between gap-3"><span>{al.parts[0].label}{al.parts[0].asOf && <span className="text-caption text-muted"> · au {new Date(al.parts[0].asOf).toLocaleDateString("fr-BE")}</span>}
           </span>
@@ -219,8 +221,9 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
     reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "",
     contributionDay: g.contributionDay ?? null, sources: (g.sources ?? []) as GoalSource[] });
   const set = (x: Partial<typeof v>) => setV((o) => ({ ...o, ...x }));
+  const own = useOwnerField(g.ownerId ?? null); const [owner, setOwner] = useState<Owner>(g.ownerId ?? null);
   return (
-    <form className="card p-5 grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); onSave({ ...v, targetDate: v.targetDate ? `${v.targetDate}-01` : null, period: v.period || null, fundingSource: v.fundingSource || null,
+    <form className="card p-5 grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); onSave({ ...v, ...own.body(owner), targetDate: v.targetDate ? `${v.targetDate}-01` : null, period: v.period || null, fundingSource: v.fundingSource || null,
       linkedCategory: v.linkedCategory || null, debtId: v.debtId || null, ...(g.targetMode === "fixed" ? { targetAmount: v.targetAmount } : { targetAmount: undefined }) }); }}>
       <label className="text-small"><span className="text-muted">Nom</span><input className={field} value={v.name} onChange={(e) => set({ name: e.target.value })} /></label>
       {g.targetMode === "fixed" ? <CurrencyInput label="Montant cible" value={v.targetAmount} onChange={(x) => set({ targetAmount: x })} required />
@@ -231,6 +234,7 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
       <label className="text-small"><span className="text-muted">Priorité</span><select className={field} value={v.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Financé par</span><select className={field} value={v.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}><option value="">—</option>{Object.entries(FUNDING_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Jour du versement</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+      <OwnerPicker value={owner} onChange={setOwner} />
       <div className="sm:col-span-2"><SourcesEditor value={v.sources} onChange={(x) => set({ sources: x })} d={d} /></div>
       {g.type === "project" && <>
         <label className="text-small"><span className="text-muted">Statut</span><select className={field} value={v.status} onChange={(e) => set({ status: e.target.value })}>{["preparation", "funding", "spending"].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>
@@ -255,7 +259,7 @@ function Lines({ g, track, onSave }: { g: any; track: NonNullable<ReturnType<typ
             {track.unassigned > 0 && <tr><td className="py-2 text-muted">Non affecté</td><td /><td className="text-right tabular-nums"><Amount value={track.unassigned} digits={0} /></td><td /></tr>}
           </tbody></table>) : null}
       {track.overBudget && <p className="text-sm text-negative">Budget dépassé</p>}
-      <Button onClick={() => setEdit(true)}>Modifier les postes</Button>
+      <Button data-edit onClick={() => setEdit(true)}>Modifier les postes</Button>
     </div>
   );
   return (
@@ -288,11 +292,11 @@ function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
   const SRC: Record<string, string> = { plan: "Versement prévu", distribution: "Répartition du reste libre", manual: "Ajout manuel" };
   return (
     <section aria-label="Versements" className="space-y-3"><h2 className="text-h3">Montants mis de côté</h2>
-      {p.goal.type === "project" && <div className="flex items-start gap-2 max-w-sm"><div className="flex-1"><CurrencyInput label="Mettre de côté ce mois-ci" value={amount} onChange={setAmount} /></div><Button variant="primary" className="mt-6" disabled={!amount} onClick={add}>Ajouter</Button></div>}
+      {p.goal.type === "project" && <div data-edit className="flex items-start gap-2 max-w-sm"><div className="flex-1"><CurrencyInput label="Mettre de côté ce mois-ci" value={amount} onChange={setAmount} /></div><Button variant="primary" className="mt-6" disabled={!amount} onClick={add}>Ajouter</Button></div>}
       {list.length === 0 ? null : (
         <ul className="card divide-y divide-line text-sm">{list.map((c: any) => (
           <li key={c.id} className="px-4 py-2 flex items-center justify-between gap-3"><span>{MONTH_SHORT[c.month - 1]} {c.year} · <span className="text-muted">{SRC[c.source] ?? c.source}</span></span>
-            <span className="flex items-center gap-2"><Amount value={c.amount} /><Button variant="ghost" aria-label="Retirer ce montant" onClick={() => del(c.id)}>×</Button></span></li>))}</ul>)}
+            <span className="flex items-center gap-2"><Amount value={c.amount} /><Button data-edit variant="ghost" aria-label="Retirer ce montant" onClick={() => del(c.id)}>×</Button></span></li>))}</ul>)}
     </section>
   );
 }
