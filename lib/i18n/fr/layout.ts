@@ -14,7 +14,6 @@ export const fr = {
   "layout.estateClient.foyer": "Foyer",
   "layout.missingBalancesNotice.completer_les_soldes": "Compléter les soldes →",
   "layout.nav.admin": "Admin",
-  "layout.nav.budget_patrimoine": "Budget & Patrimoine",
   "layout.nav.categories": "Catégories",
   "layout.nav.deconnexion": "Déconnexion",
   "layout.nav.export": "Export",

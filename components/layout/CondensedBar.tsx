@@ -10,7 +10,7 @@ export default function CondensedBar() {
   if (!title) return null;
   return (
     <div aria-hidden="true" className="condensed-title glass-strong pointer-events-none absolute left-0 right-0 top-full border-b border-line overflow-hidden">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-3 text-small">
+      <div className="shell-pad h-10 flex items-center justify-between gap-3 text-small">
         <span className="font-semibold text-ink truncate">{title}</span>
         {kpiLabel && kpiValue != null && <span className="text-muted truncate min-w-0">{kpiLabel} <strong className="text-ink tabular-nums"><Amount value={kpiValue} digits={0} /></strong></span>}
       </div>

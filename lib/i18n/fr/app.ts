@@ -10,7 +10,6 @@ export const fr = {
   "app.layout.tsx.aller_au_contenu": "Aller au contenu",
   "app.login.connexion": "Connexion",
   "app.login.mot_de_passe": "Mot de passe",
-  "app.nav.budget_patrimoine": "Budget & Patrimoine",
   "app.nav.categories": "Catégories",
   "app.nav.export": "Export",
   "app.nav.parametres_fiscaux": "Paramètres fiscaux",

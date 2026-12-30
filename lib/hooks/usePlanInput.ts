@@ -87,6 +87,6 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
     inputs, fixedCosts, ledN1.loadError, ledN.loadError, ledN1.ledger, ledN.ledger, g.error, g.plans, s.dividends, s.rates, version, g.assumptions.assets,
     g.assumptions.inflationPct, portfolio, s.liquidBalance, s.debts]);
 
-  return { built, input: built?.input ?? null, alias: built?.alias ?? {}, flags: built?.flags ?? [], readOnly: built?.readOnly ?? [], ready, error: data.error ?? s.error ?? null, planYear, baseYear: N };
+  return { built, goals: g, input: built?.input ?? null, alias: built?.alias ?? {}, flags: built?.flags ?? [], readOnly: built?.readOnly ?? [], ready, error: data.error ?? s.error ?? null, planYear, baseYear: N };
 }
 export type PlanInputState = ReturnType<typeof usePlanInput>;

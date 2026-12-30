@@ -2,7 +2,7 @@
 // Graphiques du plan (chargés à la demande, Recharts) : cascade de l'année N+1 et vue pluriannuelle
 // (revenus, charges, capacité d'épargne ; événements de vie en repères).
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { MONEY_AXIS, MoneyTooltip } from "@/components/charts/kit";
+import { CHART_MOTION, MONEY_AXIS, MoneyTooltip } from "@/components/charts/kit";
 import { AXIS_LINE, AXIS_TICK, axisEuro, GRID, INK, NEGATIVE, SLATE, VIZ } from "@/lib/theme";
 
 export type WaterfallStep = { name: string; value: number | null; kind: "in" | "out" | "total" | "alloc" };
@@ -26,7 +26,7 @@ export function Waterfall({ steps }: { steps: WaterfallStep[] }) {
         <YAxis className={MONEY_AXIS} tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={axisEuro} width={56} />
         <Tooltip cursor={{ fill: "rgba(0,0,0,0.03)" }} content={<MoneyTooltip hideKeys={["base"]} />} />
         <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
-        <Bar dataKey="size" name="Montant" stackId="w" isAnimationActive={false} radius={[2, 2, 0, 0]}>
+        <Bar dataKey="size" name="Montant" stackId="w" {...CHART_MOTION()} radius={[2, 2, 0, 0]}>
           {data.map((d, i) => <Cell key={i} fill={color(d.kind, d.real)} />)}
         </Bar>
       </ComposedChart>
@@ -43,9 +43,9 @@ export function MultiYear({ data, events }: { data: YearPoint[]; events: { year:
         <XAxis dataKey="year" tick={AXIS_TICK} axisLine={{ stroke: AXIS_LINE }} tickLine={false} />
         <YAxis className={MONEY_AXIS} tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={axisEuro} width={56} />
         <Tooltip content={<MoneyTooltip />} />
-        <Bar dataKey="revenus" name="Revenus" fill={VIZ[0]} isAnimationActive={false} barSize={14} />
-        <Bar dataKey="charges" name="Charges" fill={VIZ[3]} isAnimationActive={false} barSize={14} />
-        <Line dataKey="capacite" name="Capacité d'épargne" stroke={INK} strokeWidth={2} dot={{ r: 2.5 }} connectNulls={false} isAnimationActive={false} />
+        <Bar dataKey="revenus" name="Revenus" fill={VIZ[0]} {...CHART_MOTION()} barSize={14} />
+        <Bar dataKey="charges" name="Charges" fill={VIZ[3]} {...CHART_MOTION()} barSize={14} />
+        <Line dataKey="capacite" name="Capacité d'épargne" stroke={INK} strokeWidth={2} dot={{ r: 2.5 }} connectNulls={false} {...CHART_MOTION()} />
         {events.map((e, i) => <ReferenceLine key={i} x={e.year} stroke={SLATE} strokeDasharray="3 3" label={{ value: e.label, position: "top", fontSize: 10, fill: INK }} />)}
       </ComposedChart>
     </ResponsiveContainer>

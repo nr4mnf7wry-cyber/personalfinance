@@ -6,7 +6,7 @@ import { useBlur } from "@/components/layout/BlurToggle";
 import Amount from "@/components/ui/Amount";
 import Masked from "@/components/ui/Masked";
 import { formatEur, formatPct } from "@/lib/format";
-import { useReveal } from "@/lib/hooks/useReveal";
+import { reducedMotion, useReveal } from "@/lib/hooks/useReveal";
 import { msg } from "@/lib/i18n/charts";
 
 // Boîte à outils commune des graphiques.
@@ -16,6 +16,9 @@ import { msg } from "@/lib/i18n/charts";
 //  - ChartFrame : titre, question, résumé textuel, et bascule « Voir les données » (alternative accessible).
 
 export const MONEY_AXIS = "money-axis";
+/** Tracé animé des séries (à étaler sur Line, Area, Bar) ; désactivé avec « Réduire les
+ *  animations » et sur mobile (redessin coûteux sur un processeur lent). */
+export const CHART_MOTION = () => ({ isAnimationActive: !reducedMotion() && !matchMedia("(pointer: coarse)").matches, animationDuration: 700, animationEasing: "ease-out" as const });
 
 type Entry = { name?: string; value?: number | number[] | null; color?: string; dataKey?: string; payload?: any };
 

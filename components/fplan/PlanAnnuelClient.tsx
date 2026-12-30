@@ -3,9 +3,10 @@
 //  • « Plan N+1–N+3 » : récapitulatif + un tableau (lignes de revenus et de charges, une ligne par nom) avec l'année en
 //    cours (réel saisi + estimation des mois restants) et les 3 années du plan, modifiables. Une ligne peut être ajoutée
 //    pour une charge ou un revenu futur. Plan précédent affiché en petit sous les années qu'il couvrait.
+//  • Objectifs : ajoutés et suivis entre le récapitulatif et le tableau (GoalsPanel), détail dans un tiroir.
 //  • « Suivi N » (si un plan de l'année en cours est enregistré) : plan face au réel saisi, mois par mois.
 // Entrées : usePlanInput (données existantes) ; brouillon : usePlanDraft ; calcul : usePlanCompute (worker, incrémental).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import CellDrawer, { type DrawerTarget } from "@/components/fplan/CellDrawer";
 import EventsTimeline from "@/components/fplan/EventsTimeline";
 import { useWide } from "@/components/fplan/parts";
@@ -14,6 +15,7 @@ import PlanMobileList from "@/components/fplan/PlanMobileList";
 import PlanSummary from "@/components/fplan/PlanSummary";
 import TrackView from "@/components/fplan/TrackView";
 import { usePlanDraft } from "@/components/fplan/usePlanDraft";
+import GoalsPanel from "@/components/goals/GoalsPanel";
 import Button from "@/components/ui/Button";
 import { inputClass } from "@/components/ui/Field";
 import PageHeader from "@/components/ui/PageHeader";
@@ -26,6 +28,7 @@ import { DEFAULT_PLAN_SETTINGS, PLAN_HORIZON } from "@/lib/fplan/settings";
 import type { Group, LandingMethod, PhasingRule, PlanLine } from "@/lib/fplan/types";
 import { usePlanCompute } from "@/lib/fplan/usePlanCompute";
 import { activeVersion, usePlanData, type VersionFull } from "@/lib/hooks/usePlanData";
+import type { PlanGoals } from "@/lib/hooks/usePlanGoals";
 import { usePlanInput } from "@/lib/hooks/usePlanInput";
 import { applyCellInput, setNote, simpleCols, versionPayload, type Col } from "@/lib/plan/grid";
 import { trackPlan } from "@/lib/plan/track";
@@ -55,6 +58,7 @@ export default function PlanAnnuelClient() {
     return () => { live = false; };
   }, [currentSummary, loadVersion]);
   const [view, setView] = useState<View | null>(null);
+  useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setView("plan"); }, []);
   const shown: View = currentSummary ? view ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
 
   const previous = useMemo(() => {
@@ -99,6 +103,9 @@ export default function PlanAnnuelClient() {
     if (out.ok) { draft.markSaved(); toast("Plan enregistré"); }
   };
 
+  // Objectifs d'après le plan affiché, modifications en cours comprises
+  const planGoals: PlanGoals = useMemo(() => ({ planYear: P, result, outcomes: new Map((result?.goals ?? []).map((g) => [g.id, g])), firstYear: result?.years[0] ?? null,
+    active: data.activeSummary, versions: data.versions, loading: !result, busy, error: null }), [P, result, data.activeSummary, data.versions, busy]);
   const cols = useMemo(() => (result ? simpleCols(result) : []), [result]);
   if (data.error && !data.ready) return <><PageHeader title="Plan annuel" /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
   const header = (
@@ -125,6 +132,7 @@ export default function PlanAnnuelClient() {
     <div className="space-y-6">
       {header}
       <PlanSummary result={result} events={events} status={status} busy={busy} />
+      <Suspense fallback={null}><GoalsPanel d={pin.goals} plan={planGoals} /></Suspense>
       {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={false}
         onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
       {wide === false

@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 import { msg } from "@/lib/i18n/app";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/themeScript";
@@ -6,7 +7,7 @@ import Providers from "./providers";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: msg("app.nav.budget_patrimoine"),
+  title: BRAND,
   description: "Suivi mensuel des finances personnelles et des investissements",
 };
 

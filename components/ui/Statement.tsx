@@ -5,6 +5,10 @@
 import Link from "next/link";
 import Amount from "@/components/ui/Amount";
 import InfoTip from "@/components/ui/InfoTip";
+import { useCountUp } from "@/lib/hooks/useCountUp";
+
+/** Chiffre principal : compte jusqu'à sa valeur exacte (lib/hooks/useCountUp). */
+function CountUp({ value, digits }: { value: number; digits: number }) { return <Amount value={useCountUp(value)} digits={digits} />; }
 
 export type StatementAside = { label: string; value: number | null; digits?: number; sub?: React.ReactNode };
 export type StatementStatus = { text: React.ReactNode; href?: string; onClick?: () => void; tone?: "warning" | "negative" | "muted" };
@@ -20,7 +24,7 @@ export default function Statement({ label, value, digits = 0, unknown = "—", t
           <p className="statement-label">{label}{tip && <InfoTip text={tip} />}</p>
           {value == null
             ? <p className="statement-figure is-unknown">{unknown}</p>
-            : <p className={`statement-figure ${tone === "negative" ? "text-negative" : tone === "positive" ? "text-positive" : ""} ${figureClassName}`}><Amount value={value} digits={digits} /></p>}
+            : <p className={`statement-figure ${tone === "negative" ? "text-negative" : tone === "positive" ? "text-positive" : ""} ${figureClassName}`}><CountUp value={value} digits={digits} /></p>}
         </div>
         {aside && aside.length > 0 && (
           <dl className="statement-aside">

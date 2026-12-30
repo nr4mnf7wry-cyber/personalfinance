@@ -32,6 +32,11 @@ function useOverridesByLine(overrides: Override[]) {
   }, [overrides]);
 }
 
+/** Montant du plan précédent affiché seulement s'il diffère (≥ 1 €) du montant actuel. */
+const prevDiffers = (previous: Map<string, number | null> | undefined, r: PlanResult["lines"][string], year: number) => {
+  const p = previous?.get(`${r.line.key}|${year}`); const v = r.years[year]?.value ?? null;
+  return p !== undefined && (p == null || v == null ? p !== v : Math.abs(p - v) >= 1);
+};
 const NO_SELECTION = new Set<string>();
 export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -180,7 +185,7 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
                 {cell?.refChanged && <span title="Référence modifiée" className="plan-refchanged"><span className="sr-only">Référence modifiée</span></span>}
                 {c.delta ? <Delta value={plan} base={c.key === "dRef" ? r.reference.value : r.landing.landing} compact /> : <Money value={shown(c)} />}
                 {o?.note && <span className="sr-only"> Note : {o.note}</span>}
-                {c.year != null && previous?.has(`${r.line.key}|${c.year}`) && <span className="block text-caption text-muted" title="Plan précédent">préc. <Money value={previous.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
+                {c.year != null && prevDiffers(previous, r, c.year) && <span className="plan-prev" title="Plan précédent">préc. <Money value={previous?.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
               </span>
             )}
           </td>
