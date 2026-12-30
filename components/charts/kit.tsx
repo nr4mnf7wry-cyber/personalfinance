@@ -16,8 +16,9 @@ import { msg } from "@/lib/i18n/charts";
 //  - ChartFrame : titre, question, résumé textuel, et bascule « Voir les données » (alternative accessible).
 
 export const MONEY_AXIS = "money-axis";
-/** Tracé animé des séries (à étaler sur Line, Area, Bar) ; désactivé avec « Réduire les animations ». */
-export const CHART_MOTION = () => ({ isAnimationActive: !reducedMotion(), animationDuration: 700, animationEasing: "ease-out" as const });
+/** Tracé animé des séries (à étaler sur Line, Area, Bar) ; désactivé avec « Réduire les
+ *  animations » et sur mobile (redessin coûteux sur un processeur lent). */
+export const CHART_MOTION = () => ({ isAnimationActive: !reducedMotion() && !matchMedia("(pointer: coarse)").matches, animationDuration: 700, animationEasing: "ease-out" as const });
 
 type Entry = { name?: string; value?: number | number[] | null; color?: string; dataKey?: string; payload?: any };
 

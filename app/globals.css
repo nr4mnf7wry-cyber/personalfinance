@@ -498,3 +498,5 @@ thead .plan-grid-first { z-index: 3; }
 .goal-bar { height: 6px; border-radius: 99px; background: rgb(var(--c-line)); overflow: hidden; margin: 10px 0 8px; }
 .goal-bar > span { display: block; height: 100%; border-radius: 99px; background: rgb(var(--c-accent)); transform-origin: left; animation: grow-x 800ms var(--ease-standard) both; }
 @keyframes grow-x { from { transform: scaleX(0); } }
+.plan-cell:has(.plan-prev) { flex-wrap: wrap; row-gap: 0; }
+.plan-prev { flex-basis: 100%; text-align: right; font-size: 0.75rem; line-height: 1rem; color: rgb(var(--c-muted)); }
