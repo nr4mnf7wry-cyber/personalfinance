@@ -153,12 +153,13 @@ const BAND: [PlanVsActualRow["key"], string][] = [["capacity", "Capacité d'épa
 function PlanBand({ rows, upto, label }: { rows: PlanVsActualRow[]; upto: number; label: string }) {
   const period = upto === 1 ? MONTH_SHORT[0] : `${MONTH_SHORT[0]}–${MONTH_SHORT[upto - 1]}`;
   return (
-    <section aria-label="Plan vs réel depuis janvier" className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-y border-line py-3 text-small">
-      <Link href="/plan" className="text-muted hover:text-ink">{label} · {period}</Link>
-      {BAND.map(([k, l]) => { const r = rows.find((x) => x.key === k)!; return (
-        <span key={k} className="tabular-nums"><span className="text-muted">{l} </span>{r.actual == null ? "—" : <Amount value={r.actual} digits={0} />}
-          <span className="text-muted"> / {r.plan == null ? "—" : <Amount value={r.plan} digits={0} />}</span>
-          {r.delta != null && Math.abs(r.delta) >= 1 && <span className={r.adverse ? "text-warning" : "text-muted"}> ({r.delta > 0 ? "+" : ""}<Amount value={r.delta} digits={0} />)</span>}</span>); })}
+    <section aria-label={`${label}, ${period}`}>
+      <h2 className="text-small text-muted mb-3"><Link href="/plan" className="hover:underline underline-offset-2">{label} · {period}</Link></h2>
+      <dl className="movers">
+        {BAND.map(([k, l]) => { const r = rows.find((x) => x.key === k)!; const pct = r.actual != null && r.plan ? Math.min(100, Math.max(0, (r.actual / r.plan) * 100)) : 0; return (
+          <div key={k}><dt>{l}</dt><dd>{r.actual == null ? "—" : <Amount value={r.actual} digits={0} />}<small> / {r.plan == null ? "—" : <Amount value={r.plan} digits={0} />}</small></dd>
+            <span className="mover-bar" aria-hidden="true"><span className={r.adverse && r.delta != null && Math.abs(r.delta) >= 1 ? "is-over" : k === "capacity" ? "is-value" : "is-saved"} style={{ width: `${pct}%` }} /></span></div>); })}
+      </dl>
     </section>
   );
 }

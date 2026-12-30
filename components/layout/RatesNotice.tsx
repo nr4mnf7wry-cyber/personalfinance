@@ -20,13 +20,12 @@ export default function RatesNotice() {
       <div className="shell-pad py-1.5 space-y-0.5">
         {cached.length > 0 && (
           <p>
-            Taux du jour indisponible — dernier taux connu :{" "}
-            {cached.map((i) => `${i.currency} ${i.rate.toFixed(4)} (${fmt(i.date)})`).join(", ")}.
+            Taux {cached.map((i) => `${i.currency} ${i.rate.toFixed(4)} du ${fmt(i.date)}`).join(", ")}
           </p>
         )}
         {missing.length > 0 && (
           <p>
-            <strong>Taux {missing.map((i) => i.currency).join(", ")} indisponible</strong> — montants dans {missing.length > 1 ? "ces devises" : "cette devise"} exclus des totaux.
+            <strong>Taux {missing.map((i) => i.currency).join(", ")} indisponible</strong>
           </p>
         )}
       </div>

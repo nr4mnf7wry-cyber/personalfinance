@@ -12,20 +12,21 @@ export type AssetKind = (typeof ASSET_KINDS)[number];
 export const ASSET_KIND_LABEL: Record<AssetKind, string> = { real_estate: "Immobilier", vehicle: "Véhicule", private_loan: "Prêt accordé", company: "Parts de société", other: "Autre" };
 export const asKind = (k: string | null | undefined): AssetKind => (ASSET_KINDS as readonly string[]).includes(k ?? "") ? (k as AssetKind) : "other";
 
-const YEAR = 365.25 * 86_400_000;
+const DAY = 86_400_000; const YEAR = 365.25 * DAY; // valeur au jour près : une estimation vaut exactement son montant ce jour-là
+const dayOf = (t: number) => Math.floor(t / DAY) * DAY;
 export type AssetPoint = { at: number; value: number };
 
 /** Points connus, dans l'ordre (achat puis estimations) ; une estimation du même jour que l'achat remplace le prix d'achat. */
 export function assetPoints(a: Pick<PrivateInv, "amountInvested" | "startDate" | "valuations">): AssetPoint[] {
-  const pts: AssetPoint[] = a.startDate ? [{ at: Date.parse(a.startDate), value: a.amountInvested }] : [];
-  const sorted = [...(a.valuations ?? [])].map((v) => ({ at: Date.parse(v.date), value: v.estimatedValue })).sort((x, y) => x.at - y.at);
-  for (const v of sorted) { const last = pts[pts.length - 1]; if (last && Math.floor(last.at / 86_400_000) === Math.floor(v.at / 86_400_000)) last.value = v.value; else pts.push(v); }
+  const pts: AssetPoint[] = a.startDate ? [{ at: dayOf(Date.parse(a.startDate)), value: a.amountInvested }] : [];
+  const sorted = [...(a.valuations ?? [])].map((v) => ({ at: dayOf(Date.parse(v.date)), value: v.estimatedValue })).sort((x, y) => x.at - y.at);
+  for (const v of sorted) { const last = pts[pts.length - 1]; if (last && last.at === v.at) last.value = v.value; else pts.push(v); }
   return pts.sort((x, y) => x.at - y.at);
 }
 
 /** Valeur (devise de l'actif, part détenue) à une date. */
 export function assetValueAt(a: PrivateInv, at: Date): number {
-  const share = (a.ownershipPct ?? 100) / 100; const t = at.getTime();
+  const share = (a.ownershipPct ?? 100) / 100; const t = dayOf(at.getTime());
   const pts = assetPoints(a);
   if (!pts.length) return a.amountInvested * share;
   if (t <= pts[0].at) return pts[0].value * share;

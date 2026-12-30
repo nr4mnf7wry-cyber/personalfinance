@@ -95,12 +95,12 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
       <Statement label={noIncome ? "Résultat de l'impôt" : refund ? "Remboursement attendu" : "Supplément à payer"} value={noIncome ? null : Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
         unknown="Profil à compléter"
         status={noIncome ? [{ text: "Revenus à compléter", href: `/parametres/profil-fiscal?annee=${year}&etape=revenus` }] : r.toCheck > 0 ? [{ tone: "muted" as const, text: `${r.toCheck} paramètre${r.toCheck > 1 ? "s" : ""} à vérifier`, href: "/parametres/fiscalite" }] : undefined}
-        aside={[{ label: "Impôt estimé", value: r.ipp.total }, { label: "Déjà payé", value: r.ipp.credits }]}
+        aside={noIncome ? undefined : [{ label: "Impôt estimé", value: r.ipp.total }, { label: "Déjà payé", value: r.ipp.credits }]}
         explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
 
       <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start">
         {/* 2. Cascade */}
-        <Cascade r={r} open={open} />
+        {noIncome ? <span /> : <Cascade r={r} open={open} />}
         <div className="space-y-6">
           {/* 3. Opportunités (3 au plus) */}
           <section aria-label="À gagner" className="space-y-2">

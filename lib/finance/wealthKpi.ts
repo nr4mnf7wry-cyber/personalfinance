@@ -14,7 +14,7 @@ export function wealthChange(s: any): KpiChange {
   // comparaison à périmètre égal : les lots non acquis (option) ne sont pas dans l'historique
   const current = s.totalWealth - (s.unvestedIncluded ?? (s.includeUnvested ? s.employer.unvestedValue : 0));
   const abs = current - prev.value;
-  return { abs, pct: Math.abs(prev.value) > 1 ? (abs / Math.abs(prev.value)) * 100 : null, label: prev.complete ? label : `${label} (${prev.reason})` };
+  return { abs, pct: Math.abs(prev.value) > 1 ? (abs / Math.abs(prev.value)) * 100 : null, label };
 }
 
 export function wealthStatus(s: any): { status: DataStatus } | undefined {

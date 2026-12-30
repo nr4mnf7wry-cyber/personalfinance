@@ -78,8 +78,7 @@ export default function PatrimoineEnsemble() {
         explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
         aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>
         {shown.filter((p) => p.total != null).length > 1 && <div className="mt-6">
-          {evolution.length > 13 && <div className="flex justify-end mb-1"><Segmented label="Période" items={SPANS} value={span} onChange={setSpan} /></div>}
-          <AssetsDebtsChart title="Actifs et dettes" points={shown.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, assets: p.total == null ? null : p.total + (p.debts ?? 0), debts: p.total == null ? null : p.debts, status: p.status }))} />
+          <AssetsDebtsChart title="Actifs et dettes" actions={evolution.length > 13 ? <Segmented label="Période" items={SPANS} value={span} onChange={setSpan} /> : undefined} points={shown.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, assets: p.total == null ? null : p.total + (p.debts ?? 0), debts: p.total == null ? null : p.debts, status: p.status }))} />
         </div>}
       </Statement>
 

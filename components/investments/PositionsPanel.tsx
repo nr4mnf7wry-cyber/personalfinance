@@ -69,7 +69,6 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
                 </span>
               </div>
               <LotsToggle lots={allLots.filter((l) => l.key === it.key)} open={lotsOpen === it.key} onToggle={() => setLotsOpen(lotsOpen === it.key ? null : it.key)} price={it.price} rates={s.rates} priceEur={pEur(it.key)} />
-              {s.priceErrors[it.key] && it.status !== "ok" && <p className="text-xs text-warning mt-1.5">{s.priceErrors[it.key]}</p>}
               {editing === it.key && i && <InstrumentEditor instrument={i} history={s.histories[i.id] ?? []} onSaved={() => { s.refreshPrices(); }} />}
             </li>
           );

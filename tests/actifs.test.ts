@@ -18,8 +18,8 @@ describe("valeur d'un actif", () => {
   });
   it("après la dernière estimation : stable sans pourcentage, composé avec", () => {
     expect(assetValueAt(house, D("2030-01-01"))).toBe(330000);
-    expect(assetValueAt({ ...house, evolutionPct: 2 }, new Date(Date.parse("2026-01-01T12:00:00Z") + 2 * 365.25 * 86400000))).toBeCloseTo(330000 * 1.0404, 2);
-    expect(assetValueAt({ amountInvested: 20000, startDate: "2026-01-01T00:00:00.000Z", evolutionPct: -20 }, new Date(Date.parse("2026-01-01T00:00:00Z") + 365.25 * 86400000))).toBeCloseTo(16000, 2);
+    expect(assetValueAt({ ...house, evolutionPct: 2 }, new Date(Date.parse("2026-01-01T12:00:00Z") + 4 * 365.25 * 86400000))).toBeCloseTo(330000 * 1.02 ** 4, 2);
+    expect(assetValueAt({ amountInvested: 20000, startDate: "2026-01-01T00:00:00.000Z", evolutionPct: -20 }, new Date(Date.parse("2026-01-01T00:00:00Z") + 4 * 365.25 * 86400000))).toBeCloseTo(20000 * 0.8 ** 4, 2);
   });
   it("part détenue appliquée à la valeur", () => { expect(assetValueAt({ ...house, ownershipPct: 50 }, D("2026-01-01"))).toBe(165000); });
   it("ancienne « valeur initiale » le jour de l'achat : pas de doublon", () => {

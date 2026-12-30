@@ -13,11 +13,11 @@ const alone = (data: Record<string, unknown>[], key: string, fill: string) => fu
 };
 export type GapPoint = { label: string; assets: number | null; debts: number | null; status?: string };
 
-export default function AssetsDebtsChart({ points, height = 240, names = ["Actifs", "Dettes"], title }: { points: GapPoint[]; height?: number; names?: [string, string]; title: string }) {
+export default function AssetsDebtsChart({ points, height = 240, names = ["Actifs", "Dettes"], title, actions }: { points: GapPoint[]; height?: number; names?: [string, string]; title: string; actions?: React.ReactNode }) {
   const hasDebt = points.some((p) => (p.debts ?? 0) > 0.5);
   const data = points.map((p) => ({ label: p.label, [names[0]]: p.assets, [names[1]]: p.debts, gap: p.assets == null || p.debts == null ? null : [Math.min(p.debts, p.assets), Math.max(p.debts, p.assets)], status: p.status }));
   return (
-    <ChartFrame title={title} summary={`${title}, de ${points[0]?.label} à ${points[points.length - 1]?.label}`}
+    <ChartFrame title={title} actions={actions} summary={`${title}, de ${points[0]?.label} à ${points[points.length - 1]?.label}`}
       table={{ columns: [{ label: "Mois" }, { label: names[0], numeric: true }, { label: names[1], numeric: true }], rows: points.map((p) => [p.label, p.assets, p.debts]) }}>
       <LazyChart width="100%" height={height}>
         <ComposedChart data={data} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
