@@ -1,5 +1,4 @@
 "use client";
-import { Note } from "@/components/help/Help";
 import { Field, Num, Eur, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import { inputClass } from "@/components/ui/Field";
@@ -38,7 +37,6 @@ export function Deductions({ p, up, t }: StepProps & { t: TaxSheet }) {
           ))}
         </Block>
       )}
-      <Note>Réductions énergie ou rénovation : aucune n'est paramétrée comme en vigueur pour les revenus 2026 en Flandre ; elles ne sont donc pas proposées.</Note>
     </div>
   );
 }

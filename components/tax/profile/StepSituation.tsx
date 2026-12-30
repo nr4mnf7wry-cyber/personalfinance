@@ -1,5 +1,4 @@
 "use client";
-import { Note } from "@/components/help/Help";
 import { Field, Num, Eur, YesNo, Text, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
 import Button from "@/components/ui/Button";
 import { inputClass } from "@/components/ui/Field";
@@ -20,7 +19,7 @@ export function Situation({ p, up }: StepProps) {
           <Num label={msg("tax.stepSituation.taux_additionnel_communal")} value={p.municipalRate} step={0.1} min={0} max={20} onChange={(v) => up((d) => { d.municipalRate = v; })} />
           <YesNo label={msg("tax.stepSituation.resident_fiscal_belge")} value={p.taxResidentBE} onChange={(v) => up((d) => { d.taxResidentBE = v; })} />
         </Grid>
-        {p.taxResidentBE === false && <p className="text-small text-warning">{msg("tax.stepSituation.non_residents_regles_differentes")}</p>}
+        {p.taxResidentBE === false && <p className="text-small text-warning">Non-résident : non couvert</p>}
       </Block>
       <Block title={msg("tax.stepSituation.etat_civil")}>
         <Grid>
@@ -33,7 +32,6 @@ export function Situation({ p, up }: StepProps) {
           {(p.marital === "divorced" || p.marital === "widowed" || p.marital === "single" || p.marital === "de_facto") && <YesNo label={msg("tax.stepSituation.separation_ou_changement_cette")} value={p.statusChangedThisYear} onChange={(v) => up((d) => { d.statusChangedThisYear = v; })} />}
           {p.marital !== "married" && p.marital !== "legal_cohab" && <YesNo label={msg("tax.stepSituation.parent_isole_avec_enfant")} value={p.singleParent} onChange={(v) => up((d) => { d.singleParent = v; })} />}
         </Grid>
-        {p.marital === "de_facto" && <Note>{msg("tax.stepSituation.cohabitants_de_fait_chacun")}</Note>}
       </Block>
       {p.persons.map((person, i) => (
         <Block key={i} title={i === 0 ? "Vous" : "Partenaire"} action={i === 1 ? <button className="text-small text-muted hover:text-negative" onClick={() => up((d) => { d.persons.splice(1, 1); })}>{msg("tax.estateClient.retirer")}</button> : undefined}>
@@ -50,7 +48,7 @@ export function Situation({ p, up }: StepProps) {
           <Button size="sm" variant="secondary" onClick={() => up((d) => { d.dependants.push({ kind: "child", label: "", birthYear: null, disabled: false, coParenting: false, netResources: null, childcareDays: null, childcarePaid: null }); })}>{msg("tax.stepSituation.enfant")}</Button>
           <Button size="sm" variant="ghost" onClick={() => up((d) => { d.dependants.push({ kind: "other", label: "", birthYear: null, disabled: false, coParenting: false, netResources: null, childcareDays: null, childcarePaid: null }); })}>{msg("tax.stepSituation.autre_personne")}</Button>
         </div>}>
-        {p.dependants.length === 0 && <p className="text-small text-muted">{msg("tax.stepSituation.aucune_personne_a_charge")}</p>}
+        {p.dependants.length === 0 && null}
         {p.dependants.map((dep, k) => (
           <div key={k} className="border-t border-line pt-3 first:border-0 first:pt-0">
             <Grid>

@@ -13,8 +13,7 @@ export default function SourcesEditor({ value, onChange, d }: { value: GoalSourc
   const set = (i: number, x: Partial<GoalSource>) => onChange(value.map((s, k) => (k === i ? { ...s, ...x } : s)));
   return (
     <fieldset className="space-y-2">
-      <legend className="text-small text-muted">Sources du montant actuel (calculé automatiquement)</legend>
-      {value.length === 0 && <p className="text-caption text-muted">Aucune source : le montant suit la règle de son type (versements pour un projet, solde pour une réserve…).</p>}
+      <legend className="text-small text-muted">Sources du montant actuel</legend>
       {value.map((s, i) => { const k = `${s.kind}:${s.ref ?? ""}`; const v = d.sourceValues.get(k); return (
         <div key={i} className="flex flex-wrap items-center gap-2">
           <select aria-label="Source" className={`${field} min-w-0 flex-1`} value={k} onChange={(e) => { const [kind, ...r] = e.target.value.split(":"); set(i, { kind: kind as SourceKind, ref: r.join(":") || null }); }}>

@@ -40,7 +40,7 @@ function IntroFold({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
   return (
     <details className="statement-fold" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="statement-fold-summary">Confirmer les revenus de ce mois</summary>
+      <summary className="statement-fold-summary">Confirmer le mois</summary>
       {children}
     </details>
   );
@@ -52,12 +52,12 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
   const used = budget && budget > 0 ? Math.min(1, t.variables / budget) : null;
   const negative = t.reste != null && t.reste < 0;
   return (
-    <section aria-label="Relevé du mois" className="statement">
+    <section aria-label="Relevé du mois" className="hero on-navy"><div className="statement">
       <div className="statement-hero">
         <div className="min-w-0">
           <p className="statement-label">Reste à dépenser</p>
           {reste.shown == null
-            ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à indiquer</p>
+            ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à compléter</p>
             : <p className={`statement-figure ${negative ? "text-negative" : ""}`} aria-live="polite"><Amount value={reste.shown} digits={0} subtle /></p>}
         </div>
         <div className="statement-perday">
@@ -78,7 +78,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
         {used != null && <div className={`h-full w-full origin-left ${PACE[t.pace]} transition-transform duration-300`} style={{ transform: `scaleX(${used})` }} />}
       </div>
       {intro && <IntroFold>{intro}</IntroFold>}
-    </section>
+    </div></section>
   );
 }
 export default memo(StatementHeader);

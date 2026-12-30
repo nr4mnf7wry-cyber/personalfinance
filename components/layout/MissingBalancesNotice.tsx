@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { MONTH_SHORT } from "@/lib/budget/categories";
-import { msg } from "@/lib/i18n/layout";
 
 // Épargne = variation des soldes + investi : sans soldes, l'épargne d'un mois est inconnue.
 // On le dit explicitement, avec un accès direct pour compléter, plutôt que d'estimer.
@@ -11,10 +10,7 @@ export default function MissingBalancesNotice({ missing }: { missing: { year: nu
   return (
     <div role="note" className="statement-status !mt-0">
       <span className="is-warning">
-        <strong>{missing.length} mois sans solde</strong> ({list}) : épargne inconnue, exclus des moyennes.
-      {" "}<Link href={`/input?periode=${first.year}-${String(first.month).padStart(2, "0")}`} className="font-medium whitespace-nowrap">
-        {msg("layout.missingBalancesNotice.completer_les_soldes")}
-      </Link>
+        <Link href={`/input?periode=${first.year}-${String(first.month).padStart(2, "0")}`}>Comptes à compléter : {list}</Link>
       </span>
     </div>
   );

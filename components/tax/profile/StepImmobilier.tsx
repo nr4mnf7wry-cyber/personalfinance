@@ -41,7 +41,6 @@ export function Immobilier({ p, up, t }: StepProps & { t: TaxSheet }) {
         ))}
       </Block>
       <Block title={msg("tax.stepImmobilier.prets_hypothecaires")} action={<Button size="sm" variant="ghost" onClick={() => up((d) => { d.mortgages.push({ label: "", debtId: null, propertyIndex: null, contractYear: null, interestPaid: null, capitalPaid: null, insurancePaid: null, regionalBenefitClaimed: null }); })}>{msg("tax.stepImmobilier.ajouter_un_pret")}</Button>}>
-        {p.mortgages.length === 0 && <p className="text-small text-muted">{msg("tax.stepImmobilier.aucun_pret_les_prets")}</p>}
         {p.mortgages.map((m, k) => {
           const loan = m.debtId ? loans.find((l) => l.debtId === m.debtId) : null;
           return (

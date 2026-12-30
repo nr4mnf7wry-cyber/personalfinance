@@ -1,7 +1,6 @@
 "use client";
 // Paramètres › Profil fiscal : le profil (pré-rempli depuis vos dettes, véhicules et fiches de paie) et le salaire mois par mois.
 // Strictement personnel et chiffré ; jamais partagé avec le foyer.
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import TaxProfileWizard from "@/components/tax/TaxProfileWizard";
 import TaxSalary from "@/components/tax/TaxSalary";
@@ -17,7 +16,7 @@ export default function TaxProfilePage() {
   const t = useTaxSheet(year);
   return (
     <div className="space-y-8">
-      <PageHeader title="Profil fiscal" subtitle={<>Revenus {year} · pré-rempli à partir de vos données · <Link className="underline" href={`/patrimoine/fiscalite?annee=${year}`}>voir la fiscalité</Link></>}>
+      <PageHeader title="Profil fiscal">
         <select aria-label="Année de revenus" className={`${fieldBase} px-3 py-2`} value={year} onChange={(e) => go({ annee: e.target.value })}>
           {[now, now - 1].map((y) => <option key={y} value={y}>Revenus {y}</option>)}
         </select>

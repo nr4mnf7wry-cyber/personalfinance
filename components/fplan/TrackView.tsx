@@ -60,7 +60,6 @@ export default function TrackView({ track }: { track: Track }) {
           </tbody>
         </table>
       </div>
-      {track.rows.some((r) => r.prorated) && <p className="text-caption text-muted">≈ plan à date au prorata (12ᵉ du montant annuel) : objectifs mensuels absents de la version.</p>}
     </div>
   );
 }

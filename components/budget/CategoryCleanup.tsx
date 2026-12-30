@@ -45,7 +45,7 @@ export default function CategoryCleanup({ categories, prefs, update, onDone, for
     <>
       {!prefs.categoryCleanupDismissed && !forceOpen && (
         <div className="rounded-lg border border-line bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-small text-ink">{suggestions.length} nom{suggestions.length > 1 ? "s" : ""} de catégorie peu{suggestions.length > 1 ? "vent" : "t"} être harmonisé{suggestions.length > 1 ? "s" : ""} (français, majuscule initiale). Rien ne change sans votre accord.</p>
+          <p className="text-small text-ink">Noms à harmoniser · {suggestions.length}</p>
           <span className="flex gap-2">
             <Button variant="secondary" onClick={() => setOpen(true)}>{msg("budget.categoryCleanup.voir_les_suggestions")}</Button>
             <Button variant="ghost" onClick={() => update({ categoryCleanupDismissed: true })}>{msg("budget.categoryCleanup.ne_plus_proposer")}</Button>
@@ -54,7 +54,6 @@ export default function CategoryCleanup({ categories, prefs, update, onDone, for
       )}
       <Drawer open={isOpen} title={msg("budget.budgetClient.harmoniser_les_noms_de")} onClose={close}
         footer={<><Button onClick={close}>{msg("budget.debtsClient.annuler")}</Button><Button variant="primary" onClick={apply} disabled={busy}>{busy ? "Renommage…" : "Renommer la sélection"}</Button></>}>
-        <p className="text-small text-muted">{msg("budget.categoryCleanup.le_nouveau_nom_s")}</p>
         <ul className="mt-4 divide-y divide-line border-y border-line">
           {suggestions.map((s) => {
             const v = val(s.id, s.to);

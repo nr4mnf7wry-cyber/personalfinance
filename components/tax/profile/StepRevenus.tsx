@@ -1,6 +1,5 @@
 "use client";
 import clsx from "clsx";
-import { Note } from "@/components/help/Help";
 import { Field, Num, Eur, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
@@ -14,7 +13,6 @@ import { emptyEmployee, type Person } from "@/lib/tax/profile";
 export function Revenus({ p, up, t, year }: StepProps & { t: TaxSheet; year: number }) {
   return (
     <div className="space-y-5">
-      <p className="text-caption text-muted">{msg("tax.stepRevenus.reprenez_les_montants_de")}<strong>fiche 281.10</strong> (ou le cumul de vos fiches de paie). Lecture automatique de PDF non proposée : les formats varient selon le secrétariat social et une lecture erronée fausserait tout le calcul ; chaque champ se saisit et se vérifie à la main.{t.budgetIncome.total > 0 && <> Repère : <Amount value={t.budgetIncome.total} digits={0} />{msg("tax.stepRevenus.de_revenus")}<strong>{msg("tax.taxDetail.nets")}</strong> dans le Budget ({t.budgetIncome.months} mois).</>}</p>
       {p.persons.map((person, i) => <PersonIncome key={i} person={person} i={i} up={up} t={t} year={year} multi={p.persons.length > 1} />)}
     </div>
   );
@@ -67,7 +65,6 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
               <Eur label={msg("tax.stepRevenus.intervention_deplacements_annee")} value={e.commuteAllowance} onChange={(v) => set((x) => { x.commuteAllowance = v; })} />
               <Eur label={msg("tax.stepRevenus.bonus_salarial_cct_90")} value={e.cao90Bonus} onChange={(v) => set((x) => { x.cao90Bonus = v; })} />
             </Grid></div>
-            <Note>Écochèques, chèques-cadeaux, prime bénéficiaire, assurance groupe patronale : exonérés ou taxés à part par l'employeur ; ils n'entrent pas dans le calcul.</Note>
           </details>
           <details className="text-small"><summary className="cursor-pointer text-muted">{msg("tax.stepRevenus.aide_au_calcul_voiture")}</summary>
             <div className="mt-3 space-y-3">
@@ -85,14 +82,14 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
                     <Eur label={msg("tax.stepRevenus.contribution_personnelle_annuelle")} value={e.companyCar.ownContribution} onChange={(v) => set((x) => { x.companyCar!.ownContribution = v; })} />
                   </Grid>
                   {car && (car.ok
-                    ? <p className="text-small">Avantage estimé : <strong className="tabular-nums"><Amount value={car.value} /></strong>{msg("tax.stepRevenus.par_an")}<span className="text-caption text-muted">(<Masked text={car.rule} />)</span>. <span className="text-caption text-muted">Vérifiez qu'il figure déjà dans votre brut (fiche de paie) ; sinon ajoutez-le aux rémunérations et aux « avantages de toute nature ».</span></p>
+                    ? <p className="text-small">Avantage estimé : <strong className="tabular-nums"><Amount value={car.value} /></strong>{msg("tax.stepRevenus.par_an")}<span className="text-caption text-muted">(<Masked text={car.rule} />)</span></p>
                     : <p className="text-small text-warning">{car.reason}</p>)}
                   <button className="text-caption text-muted hover:text-negative" onClick={() => set((x) => { x.companyCar = null; })}>{msg("tax.stepRevenus.retirer_la_voiture")}</button>
                 </>
               )}
             </div>
           </details>
-          {(t.app?.employerEquity?.recognized ?? 0) > 0 && i === 0 && <p className="text-caption text-info">Actions de l'employeur : <Amount value={t.app!.employerEquity!.recognized} digits={0} />{msg("tax.stepRevenus.d_avantage_reconnu_sur")}</p>}
+          {(t.app?.employerEquity?.recognized ?? 0) > 0 && i === 0 && <p className="text-caption text-info">Actions de l'employeur : <Amount value={t.app!.employerEquity!.recognized} digits={0} /> (déjà dans le brut)</p>}
         </Block>
       )}
       {person.selfEmployed && (
@@ -113,7 +110,7 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
             <Eur label={msg("tax.stepRevenus.pensions")} value={person.replacement.pension} onChange={(v) => up((d) => { d.persons[i].replacement!.pension = v; })} />
             <Eur label={msg("tax.taxYearView.precompte_retenu")} value={person.replacement.withholding} onChange={(v) => up((d) => { d.persons[i].replacement!.withholding = v; })} />
           </Grid>
-          <p className="text-caption text-warning">{msg("tax.stepRevenus.la_reduction_d_impot")}</p>
+          <p className="text-caption text-warning">Revenus de remplacement : impôt surestimé</p>
         </Block>
       )}
       {person.otherIncome && (

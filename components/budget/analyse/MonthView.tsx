@@ -28,19 +28,17 @@ export default function MonthView({ selYear, selMonth, current, showCurrentMonth
           { label: msg("budget.analyseParts.taux_d_epargne"), value: current?.savingsRate ?? null, isPct: true, note: current && current.savingsRate == null ? (current.revenus <= 0 ? "aucun revenu saisi" : "soldes manquants") : undefined },
         ]} />
         {current && (current.employerEquity > 0 || current.employerEquityIncomplete) && (
-          <p className="text-small text-muted mt-3">
-            Actions reçues de l'employeur ce mois : <Amount value={current.employerEquity} />{current.employerEquityIncomplete && " au moins (valeur à l'acquisition manquante)"} — affichées à part, hors épargne.
-          </p>
+          <p className="text-small text-muted mt-3">Actions reçues de l'employeur : <Amount value={current.employerEquity} />{current.employerEquityIncomplete && " (à compléter)"}</p>
         )}
       </section>
 
       <SpendingBars rows={breakdown} />
 
       <section className="space-y-3">
-        <h2 className="text-h2 text-ink">Comparaison avec {MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} {selYear - 1}</h2>
+        <h2 className="text-h2 text-ink">Face à {MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} {selYear - 1}</h2>
         <div className="card p-4 overflow-hidden">
           {yoyData.length > 0 ? (
-            <ChartFrame title={msg("budget.dashboardAnalyse.depenses_par_categorie_d")} question={`Les 8 postes principaux, ${MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} ${selYear - 1} et ${selYear}`}
+            <ChartFrame title="Dépenses par catégorie" question={`Les 8 postes principaux, ${MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} ${selYear - 1} et ${selYear}`}
               summary={`${yoyData.filter((r) => r.current > r.previous).length} poste(s) en hausse, ${yoyData.filter((r) => r.current < r.previous).length} en baisse.`}
               table={{ columns: [{ label: msg("budget.budgetClient.categorie") }, { label: `${selYear - 1}`, numeric: true }, { label: `${selYear}`, numeric: true }], rows: yoyData.map((r) => [displayCategory(r.category), r.previous, r.current]) }}>
               <LazyChart width="100%" height={Math.max(240, yoyTop.length * 40)}>
@@ -55,7 +53,7 @@ export default function MonthView({ selYear, selMonth, current, showCurrentMonth
                 </BarChart>
               </LazyChart>
             </ChartFrame>
-          ) : <p className="text-sm text-muted py-6 text-center">Pas de dépenses à comparer pour {MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} {selYear - 1}.</p>}
+          ) : <p className="text-sm text-muted">—</p>}
         </div>
       </section>
     </>

@@ -27,7 +27,7 @@ export default function PlanVsActual({ rows, title, version, incomplete }: { row
             </tr>))}
         </tbody>
       </table>
-      {incomplete && <p className="text-caption text-muted">Plan incomplet pour ce mois (lignes sans répartition).</p>}
+      {incomplete && <p className="text-caption text-muted">Plan à compléter</p>}
     </section>
   );
 }

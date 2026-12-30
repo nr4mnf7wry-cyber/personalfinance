@@ -6,12 +6,6 @@ import type { GoalType } from "@/lib/goals/plan";
 import type { GoalStatus } from "@/lib/goals/verdict";
 
 export const TYPE_LABEL: Record<GoalType, string> = { project: "Projet", reserve: "Réserve", wealth: "Patrimoine long terme", debt: "Remboursement de dette" };
-export const TYPE_HINT: Record<GoalType, string> = {
-  project: "Mettre de côté, puis dépenser (mariage, voyage, travaux).",
-  reserve: "Garder un coussin : par exemple 3 à 6 mois de charges fixes.",
-  wealth: "Investir sur le long terme ; financé par le plan, probabilité estimée par simulation.",
-  debt: "Rembourser un prêt plus vite.",
-};
 export const STATUS_LABEL: Record<string, string> = { preparation: "En préparation", funding: "Financement", spending: "Dépenses en cours", closed: "Clôturé" };
 export const FEAS: Record<GoalStatus, { label: string; cls: string }> = {
   on_track: { label: "Dans les temps", cls: "bg-positive-soft text-positive" },
@@ -39,7 +33,7 @@ export function Progress({ pct, label }: { pct: number | null; label: string }) 
 export const fmtMonth = (d: Date | null) => (d ? d.toLocaleDateString("fr-BE", { month: "short", year: "numeric" }) : "—");
 
 /** Année d'atteinte prévue par le plan (« 2029 », « après 2031 » au-delà de l'horizon, « — » inconnue). */
-export const fmtYear = (y: number | null, beyond = false) => (y == null ? "—" : beyond ? `${y} (au-delà du plan)` : String(y));
+export const fmtYear = (y: number | null, beyond = false) => (y == null ? "—" : beyond ? String(y) : String(y));
 
 /** Options du plan pour un objectif en retard, une ligne chacune : « +120 €/mois en 2027 », « reporter à 2030 »,
  *  « réduire Plaisir de 8 % ». Montants via Amount (masquage). */

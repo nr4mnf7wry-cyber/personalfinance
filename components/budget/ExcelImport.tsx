@@ -100,12 +100,8 @@ export default function ExcelImport({ onImported }: { onImported: () => void }) 
           <div className="card bg-surface max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5">
             <div>
               <h2 className="text-lg font-semibold">
-                Aperçu de l'import — {result.monthCount} mois détectés ({result.lineCount} valeurs)
+                {result.monthCount} mois · {result.lineCount} valeurs
               </h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Vérifie le groupe de chaque catégorie ci-dessous avant de confirmer — certains ont été devinés automatiquement
-                (pas de section "Income"/"Fixed expenses" trouvée dans ton fichier pour les guider).
-              </p>
             </div>
 
             <div className="space-y-1">

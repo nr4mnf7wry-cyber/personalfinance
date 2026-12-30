@@ -12,7 +12,7 @@ export default function MonthlyCheckPanel({ check, hasBalances, investError, con
 }) {
   return (
     <>
-      {hasBalances && !check && <p role="status" className="text-small text-warning">{investError ?? "Contrôle du mois : montant investi du mois en cours de lecture."}</p>}
+      {hasBalances && !check && <p role="status" className="text-small text-warning">{investError ?? "…"}</p>}
       {check && (
         <section aria-label={msg("budget.inputClient.controle_mensuel")} className={`card p-5 text-sm ${controlOk ? "" : "border-warning-line"}`}>
           <h2 className="font-semibold text-ink mb-3">{msg("budget.inputClient.controle_du_mois")}</h2>
@@ -42,7 +42,7 @@ export default function MonthlyCheckPanel({ check, hasBalances, investError, con
             </details>
           )}
           <p className={`mt-3 font-medium ${controlOk ? "text-positive" : "text-warning"}`}>
-            {controlOk ? "✓ Le solde saisi correspond au solde attendu." : <>Écart de <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span>{` entre le solde attendu et le solde saisi — vérifiez les soldes, les revenus du mois précédent, les dépenses et les investissements.`}</>}
+            {controlOk ? "✓ Soldes cohérents" : <>Écart de <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
           </p>
         </section>
       )}

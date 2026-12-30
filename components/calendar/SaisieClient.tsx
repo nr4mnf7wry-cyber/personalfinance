@@ -30,7 +30,7 @@ export default function SaisieClient() {
   const choose = (v: "calendrier" | "totaux") => { setVue(v); const u = new URL(window.location.href); if (v === "totaux") u.searchParams.set("vue", v); else u.searchParams.delete("vue"); window.history.replaceState(window.history.state, "", u.toString()); };
   if (vue === "totaux") return (
     <div className="space-y-4">
-      <PageHeader title="Totaux du mois" subtitle="Saisie d'un total par catégorie (sans date)"><Button onClick={() => choose("calendrier")}>← Planificateur</Button></PageHeader>
+      <PageHeader title="Totaux du mois"><Button onClick={() => choose("calendrier")}>← Planificateur</Button></PageHeader>
       <InputClient />
     </div>
   );
@@ -123,7 +123,6 @@ function BalancesCard({ year, month, accounts, data, onSaved }: { year: number; 
         <Button variant="primary" onClick={confirm}>{confirmed ? "Mettre à jour" : "Confirmer"}</Button>
         {accounts.length > 0 && <p className="text-small text-muted">Total {sumKnown == null ? "—" : <Amount value={sumKnown} digits={0} />}</p>}
       </div>
-      <p className="text-caption text-muted">{exp.total == null && !confirmed ? "Rien n'est pré-rempli : le solde du mois précédent n'est pas connu. " : ""}Un champ vide reste « non renseigné ». Ces soldes servent à mesurer l'épargne du mois.</p>
     </section>
   );
 }

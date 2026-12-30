@@ -41,8 +41,8 @@ export default function PlanSummary({ result, events, status, busy }: { result: 
     <div className="space-y-6">
       <Statement label={`Capacité d'épargne · Plan ${N1}`} value={k.value} tone={k.value != null && k.value < 0 ? "negative" : undefined} status={status}
         explain={<span className="inline-flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          {k.pct != null && <span>{formatPct(k.pct, 1)} des revenus nets</span>}
-          <span className="inline-flex items-baseline gap-1.5">vs atterrissage {result.baseYear} <Delta value={k.value} base={k.landing} />{k.incomplete && <span className="text-warning">· incomplet</span>}</span>
+          {k.pct != null && <span>{formatPct(k.pct, 1)} des revenus</span>}
+          <span className="inline-flex items-baseline gap-1.5"><Delta value={k.value} base={k.landing} /> face à {result.baseYear}{k.incomplete && <span className="text-warning">· incomplet</span>}</span>
           {busy && <span className="text-caption" aria-live="polite">Calcul…</span>}
         </span>}
         aside={[{ label: "Revenus nets", value: t?.revenus ?? null }, { label: "Charges et projets", value: t && t.fixes != null && t.variables != null && t.projets != null ? t.fixes + t.variables + t.projets : null }]} />

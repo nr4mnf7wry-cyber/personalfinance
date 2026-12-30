@@ -28,7 +28,6 @@ export default function MigrationDrawer({ d, plan, goals }: { d: GoalsData; plan
   return (
     <Drawer open={open && rows.some((r) => r.oldDate != null)} title="Nouvelles dates prévues" onClose={close}>
       <div className="space-y-4">
-        <p className="text-small text-muted">Vos objectifs sont désormais financés par le plan. Cibles, dates et montants mis de côté sont conservés.</p>
         <table className="w-full text-sm">
           <caption className="sr-only">Date prévue avant et selon le plan</caption>
           <thead><tr className="text-caption text-muted"><th scope="col" className="text-left font-normal py-1">Objectif</th><th scope="col" className="text-right font-normal">Avant</th><th scope="col" className="text-right font-normal">Selon le plan</th><th scope="col" className="text-right font-normal sr-only sm:not-sr-only">Écart</th></tr></thead>

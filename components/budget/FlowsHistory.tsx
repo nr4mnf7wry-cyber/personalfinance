@@ -158,7 +158,6 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: SLATE }} />{msg("budget.flowsHistory.depenses")}</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GOLD }} />{msg("budget.flowsHistory.epargne_2")}</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block bg-gray-100 border border-gray-200" />{msg("budget.flowsHistory.non_explique")}</span>
-            <span>{msg("budget.flowsHistory.proportion_du_revenu_de")}</span>
           </div>
         </section>
       )}

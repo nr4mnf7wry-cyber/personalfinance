@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
@@ -137,10 +135,6 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           {years.map((y) => <option key={y} value={y}>Revenus {y}</option>)}
         </select>
       </PageHeader>
-      <Note>
-        Aperçu pour préparer votre déclaration à partir de vos données : <strong>{msg("tax.taxYearView.pas_une_declaration_ni")}</strong>. Chaque estimation indique ses paramètres ;{" "}
-        <Link href="/parametres/fiscalite" className="underline underline-offset-2">{msg("tax.taxYearView.sources_et_dates_de")}</Link>.
-      </Note>
       </>}
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
@@ -156,13 +150,13 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
         </Section>
 
         <Section title={msg("tax.taxYearView.comptes_d_epargne_reglementes")}>
-          {!savings.ok ? <Warn>{savings.reason}</Warn> : savings.perHolder.length === 0 ? <p className="text-sm text-muted">Aucun intérêt saisi pour {year}.</p> : (
+          {!savings.ok ? <Warn>{savings.reason}</Warn> : savings.perHolder.length === 0 ? null : (
             <ul className="space-y-2">
               {savings.perHolder.map((h) => (
                 <li key={h.holder}><p className="text-sm font-medium">{h.holder}</p>
                   <dl><Row l="Intérêts" v={<Amount value={h.gross} />} /><Row l={<>Exonérés (seuil {eur(savings.exemption)})</>} v={<Amount value={h.exempt} />} />
                     <Row l={`Imposable — précompte ${savings.ratePct} % attendu`} v={<>{eur(h.taxable)} → <Amount value={h.expectedTax} /></>} />
-                    {Math.abs(h.withheld - h.expectedTax) > 0.5 && <p className="text-small text-muted">Précompte retenu par les banques : {eur(h.withheld)} — à régulariser via la déclaration si différent.</p>}</dl>
+                    {Math.abs(h.withheld - h.expectedTax) > 0.5 && <p className="text-small text-muted">Retenu par les banques : {eur(h.withheld)}</p>}</dl>
                 </li>
               ))}
             </ul>
@@ -193,7 +187,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
             {dividends.ok && <Row l={<>Précompte récupérable estimé ({eur(dividends.exemption)} exonérés)</>} v={<Amount value={dividends.recoverable} />} strong />}
           </dl>
           {!dividends.ok && <Warn>{dividends.reason} L'estimation du précompte récupérable n'est pas affichée.</Warn>}
-          {dividends.totals.excludedCount > 0 && <p className="text-small text-muted">{dividends.totals.excludedCount} distribution(s) de fonds/ETF non éligibles — vérifiez le type des instruments.</p>}
+          {dividends.totals.excludedCount > 0 && <p className="text-small text-muted">Non éligibles : {dividends.totals.excludedCount}</p>}
         </Section>
 
         <Section title={msg("tax.taxYearView.taxes_sur_les_transactions")}>
@@ -204,8 +198,8 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
             <Row l="Frais de courtage et autres taxes" v={<Amount value={costs} />} />
           </dl>
           {tob.failed && <Warn>{tob.failed}</Warn>}
-          {tob.unclassified.length > 0 && <p className="text-xs text-muted mt-2">Catégorie TOB non précisée pour : {tob.unclassified.join(", ")} (onglet Positions).</p>}
-          {tob.gaps.length > 0 && <p className="text-xs text-warning mt-2">TOB saisie différente du montant attendu : {tob.gaps.join(" ; ")}.</p>}
+          {tob.unclassified.length > 0 && <p className="text-xs text-muted mt-2">Catégorie TOB à compléter : {tob.unclassified.join(", ")}</p>}
+          {tob.gaps.length > 0 && <p className="text-xs text-warning mt-2">TOB à vérifier : {tob.gaps.join(" ; ")}</p>}
         </Section>
 
         <Section title={msg("tax.taxYearView.plus_values_sur_actifs")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.estimation")}</span>}>
@@ -221,12 +215,10 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           {cgt.employerBasisUnknown.length > 0 && <Warn>Ventes d'actions reçues de l'employeur non estimées ({cgt.employerBasisUnknown.map((k) => instOf(k)?.name ?? k).join(", ")}) : {cgt.employerBasisReason ?? "valeur d'acquisition à l'acquisition manquante."}</Warn>}
           {cgt.unknownReference.length > 0 && <Warn>Cours du {cgt.referenceLabel} manquant pour {cgt.unknownReference.map((k) => instOf(k)?.name ?? k).join(", ")} : ventes non estimées. Ajoutez ce cours (onglet Positions).</Warn>}
           {cgt.toVerify.length > 0 && <Warn>À vérifier : {cgt.toVerify.join(" ")}</Warn>}
-          <Note>Méthode légale : premières parts achetées = premières vendues (FIFO), montants en devise convertis au cours du jour de l'achat et de la vente. Non calculé : option de la valeur d'acquisition réelle ou moyenne pour les titres détenus avant le début de la taxe (sur demande, période transitoire). Hypothèses : pertes compensées dans l'année seulement ; produits d'épargne-pension exclus ; report d'exonération des années précédentes non calculé.</Note>
         </Section>
 
         {(emp.lots.length > 0 || emp.dividends.count > 0 || emp.sales.length > 0) && (
           <Section title={msg("tax.patrimoineEnsemble.actions_de_l_employeur")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.reel_et_estimation")}</span>}>
-            <Note>{msg("tax.taxYearView.le_traitement_fiscal_depend")}</Note>
             {emp.lots.length > 0 && (
               <ul className="divide-y divide-line text-sm mb-3">
                 {emp.lots.map((l, i) => (
@@ -250,7 +242,6 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
               {emp.sales.length > 0 && <><Row l={`Ventes d'actions de l'employeur (${emp.sales.length})`} v={<Amount value={emp.sales.reduce((a, x) => a + x.proceeds, 0)} />} /><Row l="Taxes retenues sur ces ventes" v={<Amount value={emp.sales.reduce((a, x) => a + x.cgtWithheld + x.reynders, 0)} />} /></>}
             </dl>
             {emp.estimateMissing > 0 && <Warn>{emp.estimateMissing} lot{emp.estimateMissing > 1 ? "s" : ""} sans estimation : indiquez l'avantage reconnu sur votre fiche de paie (transaction → Modifier), ou complétez les paramètres manquants.</Warn>}
-            <Note>{msg("tax.taxYearView.un_avantage_deja_impose")}</Note>
           </Section>
         )}
 

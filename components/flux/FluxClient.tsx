@@ -10,7 +10,9 @@ import Planner from "@/components/planner/Planner";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
+import Facts from "@/components/ui/Facts";
 import PageHeader from "@/components/ui/PageHeader";
+import Signed from "@/components/ui/Signed";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
@@ -71,7 +73,7 @@ export default function FluxClient() {
     <div className="space-y-8">
       <PageHeader title="Ce mois" menu={[{ label: "Saisir", href: "/input" }, { label: "Analyse des dépenses", href: "/plan/analyse" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }, { label: "Catégories et piliers", href: "/parametres/categories" },
         { label: prefs.monthEndReflection ? "Désactiver le bilan de fin de mois" : "Activer le bilan de fin de mois", onClick: () => update({ monthEndReflection: !prefs.monthEndReflection }) }]} />
-      {c.plan.error && <p className="text-caption text-warning -mt-6">Plan indisponible : objectifs du mois selon vos réglages, pas selon le plan.</p>}
+      {c.plan.error && <p className="text-caption text-warning -mt-6">Plan indisponible</p>}
       {prepare != null && <p className="text-caption text-muted -mt-6"><Link href="/plan/annuel" className="text-accent-strong hover:underline">Préparer le plan {prepare}</Link></p>}
       <Planner p={c} focus="overview" year={year} month={month} onMonth={setPeriod}
         intro={c.cal && !complete && !c.data?.flow?.startConfirmedAt ? <StartCard cal={c.cal} avgIncome={avgIncome} flow={c.data?.flow ?? null} onConfirm={(p) => c.setFlow(p)} /> : undefined} />
@@ -93,7 +95,7 @@ export default function FluxClient() {
                 <span className="tabular-nums text-right"><Amount value={p.value} digits={0} />{p.diff != null && <span className={`block text-caption ${p.diff > 0 ? "text-warning" : "text-muted"}`}>{p.diff > 0 ? "+" : "−"}<Amount value={Math.abs(p.diff)} digits={0} /> vs moy.</span>}</span>
               </li>)); })()}
           </ul>
-          {pillars.some((p) => p.pillar === "none") && <p className="text-caption text-muted"><Link href="/parametres/categories" className="underline">Classer les catégories</Link> pour compléter la répartition.</p>}
+          {pillars.some((p) => p.pillar === "none") && <Link href="/parametres/categories" className="text-caption text-accent-strong hover:underline">Catégories à classer</Link>}
         </section>
       )}
 
@@ -113,10 +115,10 @@ export default function FluxClient() {
         <section className="card p-5 space-y-3" aria-label="Projets suggérés">
           {suggestions.map((name) => (
             <div key={name} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-              <p>« {displayCategory(name)} » ressemble à un projet.</p>
+              <p>{displayCategory(name)}</p>
               <div className="flex gap-2">
-                <Link href={`/plan/annuel?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>Créer le projet</Link>
-                <Button onClick={() => update({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Non merci</Button>
+                <Link href={`/plan/annuel?type=project&nom=${encodeURIComponent(name)}&categorie=${encodeURIComponent(name)}`} className={buttonClass("primary")}>En faire un projet</Link>
+                <Button onClick={() => update({ dismissedProjectSuggestions: [...(prefs.dismissedProjectSuggestions ?? []), name] })}>Ignorer</Button>
               </div>
             </div>))}
         </section>
@@ -140,7 +142,6 @@ function StartCard({ cal, avgIncome, flow, onConfirm }: { cal: CalendarMonth; av
   return (
     // Invitation en ligne, dans le relevé : disparaît une fois le mois confirmé
     <div aria-label="Confirmer le mois" role="group" className="statement-intro">
-      <p className="text-small text-ink">Confirmez ce mois pour fixer le reste à dépenser.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-44"><CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} /></div>
         <div className="pb-1"><p className="text-caption text-muted">{cal.totals.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"}</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/annuel" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
@@ -179,7 +180,7 @@ function Distribute({ amount, year, month, goals, onDone }: { amount: number; ye
   }
   return (
     <section className="space-y-4 border-t border-line pt-5" aria-label="Répartir le reste">
-      <h2 className="text-h3">Il vous reste <Amount value={amount} digits={0} />. Répartir vers :</h2>
+      <h2 className="text-h2 text-ink">Reste à répartir · <Amount value={amount} digits={0} /></h2>
       <div className="grid sm:grid-cols-2 gap-3">{goals.map((g) => <CurrencyInput key={g.id} label={g.name} value={amounts[g.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [g.id]: v }))} />)}</div>
       <p className={`text-sm ${left < 0 ? "text-negative" : "text-muted"}`}>Laisser sur le compte : <Amount value={Math.max(0, left)} digits={0} /></p>
       <Button variant="primary" onClick={submit} disabled={busy || left < 0}>Valider</Button>
@@ -187,36 +188,18 @@ function Distribute({ amount, year, month, goals, onDone }: { amount: number; ye
   );
 }
 
-// Épargne du mois : mesurée (Δ liquidités + investi net), comparée à l'épargne visée. Une phrase, un statut.
+// Épargne du mois : mesurée (Δ liquidités + investi net), comparée à l'épargne visée.
 function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthSavings> | null; target: number | null }) {
   if (!savings && target == null) return null;
   const st = savingsStatus(savings?.savings ?? null, target, savings?.reasons.find((r) => r.startsWith("Solde")) ?? null);
-  const other = (savings?.reasons ?? []).filter((r) => !r.startsWith("Solde"));
+  const tone = st.kind === "reached" ? "text-positive" : st.kind === "short" ? "text-warning" : "";
   return (
-    <section aria-label="Épargne du mois" id="epargne" className="space-y-3 border-t border-line pt-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-h3">Épargne du mois</h2>
-        {st.kind === "reached" && <span className="text-caption rounded px-1.5 py-0.5 bg-positive-soft text-positive">Atteinte</span>}
-        {st.kind === "short" && <span className="text-caption rounded px-1.5 py-0.5 bg-warning-soft text-warning">Pas atteinte</span>}
-      </div>
-      {st.kind === "pending" ? (
-        <p className="text-small text-muted">Mesurée en fin de mois, avec vos soldes{st.target != null && <> · visée <Amount value={st.target} digits={0} /></>}. <Link href="/input" className="text-accent-strong">Saisir les soldes</Link></p>
-      ) : (
-        <p className="text-small text-muted"><span className="overview-figure text-ink mr-1.5"><Amount value={st.realised} digits={0} /></span>
-          {st.kind === "reached" && <>sur <Amount value={st.target} digits={0} /> visés{st.over >= 1 && <> · <Amount value={st.over} digits={0} /> de plus</>}</>}
-          {st.kind === "short" && <>sur <Amount value={st.target} digits={0} /> visés · il manque <Amount value={st.missing} digits={0} /></>}
-          {st.kind === "no_target" && <>épargnés · <Link href="/plan/annuel" className="text-accent-strong">fixer une épargne visée</Link></>}
-        </p>
-      )}
-      {savings && savings.savings != null && (savings.rate != null || savings.market != null || savings.employerReceived > 0) && (
-        <p className="text-caption text-muted">
-          {savings.rate != null && <>Taux d&apos;épargne {num(savings.rate * 100, 1)} %</>}
-          {savings.market != null && <> · effet marché <Amount value={savings.market} digits={0} /></>}
-          {savings.employerReceived > 0 && <> · actions reçues <Amount value={savings.employerReceived} digits={0} /></>}
-        </p>
-      )}
-      {other.length > 0 && <p className="text-caption text-warning">{other.join(" · ")}</p>}
-    </section>
+    <div id="epargne"><Facts title="Épargne du mois" items={[
+      { label: "Épargné", value: savings?.savings == null ? <Link href="/input" className="text-accent-strong underline underline-offset-2">Comptes à compléter</Link> : <span className={tone}><Amount value={savings.savings} digits={0} /></span>, sub: savings?.rate != null ? `${num(savings.rate * 100, 0)} % des revenus` : undefined },
+      { label: "Visé", value: target == null ? <Link href="/plan/annuel" className="text-accent-strong underline underline-offset-2">À fixer</Link> : <Amount value={target} digits={0} /> },
+      savings?.market != null && { label: "Effet marché", value: <Signed value={savings.market} /> },
+      !!savings?.employerReceived && { label: "Actions reçues", value: <Amount value={savings.employerReceived} digits={0} /> },
+    ]} /></div>
   );
 }
 

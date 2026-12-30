@@ -207,7 +207,7 @@ export default function InputClient() {
 
           {!catsLoaded && !loadError && <div className="card h-[420px] animate-pulse" aria-busy="true" aria-label="Chargement des catégories" />}
           {catsLoaded && categories.length === 0 && (
-            <EmptyState title={msg("budget.inputClient.aucune_categorie_pour_l")} hint={msg("budget.inputClient.ajoutez_vos_revenus_et")} />
+            <EmptyState title={msg("budget.inputClient.aucune_categorie_pour_l")} />
           )}
 
           {!catsLoaded ? null : !detailed ? (

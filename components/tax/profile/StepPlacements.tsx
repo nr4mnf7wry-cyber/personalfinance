@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { Note } from "@/components/help/Help";
 import { YesNo, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
@@ -19,7 +18,6 @@ export function Placements({ p, up, t }: StepProps & { t: TaxSheet }) {
         <dl className="grid sm:grid-cols-2 gap-x-8 gap-y-1 text-small">
           {rows.map(([l, v]) => <div key={l} className="flex justify-between gap-4 border-b border-line py-1"><dt className="text-muted">{l}</dt><dd className="tabular-nums">{v == null ? <span className="text-muted">{msg("tax.stepPlacements.aucune_donnee")}</span> : <Amount value={v} digits={0} />}</dd></div>)}
         </dl>
-        <Note>{msg("tax.stepPlacements.ces_montants_viennent_de")}</Note>
       </Block>
       <Block title={msg("tax.stepPlacements.obligations_de_declaration_checklist")}>
         <Grid>

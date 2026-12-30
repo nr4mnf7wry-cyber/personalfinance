@@ -77,7 +77,7 @@ export function TagFocus({ selTag, isWholeYear, selYear, selMonth, tagThisPeriod
       <KpiRow items={[{ label: periodLabel(isWholeYear, selYear, selMonth), value: tagThisPeriod }]} />
       <div className="grid md:grid-cols-2 gap-6">
         <TrendCard title={<>Évolution de "#{selTag}" dans le temps</>} data={tagTrend} />
-        <BreakdownCard rows={tagBreakdown} empty={msg("budget.dashboardAnalyse.aucune_depense_avec_ce")} />
+        <BreakdownCard rows={tagBreakdown} empty="—" />
       </div>
     </section>
   );
@@ -93,7 +93,7 @@ export function ParentGroupFocus({ selParentGroup, categoriesInParentGroup, isWh
       <KpiRow items={[{ label: periodLabel(isWholeYear, selYear, selMonth), value: parentGroupThisPeriod }]} />
       <div className="grid md:grid-cols-2 gap-6">
         <TrendCard title={<>Évolution de "{selParentGroup}" dans le temps</>} data={parentGroupTrend} />
-        <BreakdownCard rows={parentGroupBreakdown} empty={msg("budget.dashboardAnalyse.aucune_depense_dans_ce")} />
+        <BreakdownCard rows={parentGroupBreakdown} empty="—" />
       </div>
     </section>
   );

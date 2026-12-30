@@ -110,7 +110,6 @@ export default function PlanAnnuelClient() {
   if (data.error && !data.ready) return <><PageHeader title="Plan annuel" /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
   const header = (
     <PageHeader title="Plan annuel"
-      subtitle={shown === "suivi" ? `Plan ${Y} face au réel saisi` : `Plan ${P}–${P + PLAN_HORIZON - 1} · base : ${Y} (réel + estimé)`}
       menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, { label: showEvents ? "Masquer les événements de vie" : "Événements de vie", onClick: () => setShowEvents((s) => !s) },
         ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
       {currentSummary && <Segmented label="Vue" items={[{ id: "suivi", label: `Suivi ${Y}` }, { id: "plan", label: `Plan ${P}–${P + PLAN_HORIZON - 1}` }]} value={shown} onChange={(v) => setView(v as View)} />}
@@ -123,13 +122,13 @@ export default function PlanAnnuelClient() {
   const errors = result.checks.filter((c) => c.level === "error");
   const events = data.events ?? [];
   const status: StatementStatus[] = [
-    ...(draft.dirty ? [{ text: "Modifications non enregistrées", tone: "muted" as const, onClick: save }] : !data.active ? [{ text: "Plan pas encore enregistré", tone: "muted" as const, onClick: save }] : []),
+    ...(draft.dirty ? [{ text: "Modifications non enregistrées", tone: "muted" as const, onClick: save }] : !data.active ? [{ text: "À enregistrer", tone: "muted" as const, onClick: save }] : []),
     ...errors.slice(0, 2).map((c) => ({ text: c.message, tone: "negative" as const })),
-    ...(events.length && !showEvents ? [{ text: `${events.length} événement${events.length > 1 ? "s" : ""} de vie pris en compte`, tone: "muted" as const, onClick: () => setShowEvents(true) }] : []),
+    ...(events.length && !showEvents ? [{ text: `Événements de vie · ${events.length}`, tone: "muted" as const, onClick: () => setShowEvents(true) }] : []),
     ...pin.flags.slice(0, 3).map((f) => ({ text: f.label, tone: "warning" as const })),
   ];
   return (
-    <div className="space-y-6">
+    <div className="rise space-y-8">
       {header}
       <PlanSummary result={result} events={events} status={status} busy={busy} />
       <Suspense fallback={null}><GoalsPanel d={pin.goals} plan={planGoals} /></Suspense>
@@ -139,7 +138,7 @@ export default function PlanAnnuelClient() {
         ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} />
         : wide && <PlanGrid result={result} overrides={overrides} readOnly={false} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
             cols={cols} flat previous={previous} onRemove={draft.removeLine} />}
-      <AddLine lines={draft.input.lines} onAdd={draft.addLine} firstYear={P} />
+      <AddLine lines={draft.input.lines} onAdd={draft.addLine} />
       <CellDrawer result={result} target={drawer} readOnly={!!drawer && pin.readOnly.includes(drawer.key)} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />
     </div>
@@ -149,14 +148,14 @@ export default function PlanAnnuelClient() {
 const ADD_GROUPS: { id: Exclude<Group, "projets">; label: string }[] = [{ id: "fixes", label: "Charge fixe" }, { id: "variables", label: "Charge variable" }, { id: "revenus", label: "Revenu" }];
 
 /** Nouvelle ligne pour une charge ou un revenu qui n'existe pas encore : 0 tant qu'aucun montant n'est saisi. */
-function AddLine({ lines, onAdd, firstYear }: { lines: PlanLine[]; onAdd: (l: PlanLine) => void; firstYear: number }) {
+function AddLine({ lines, onAdd }: { lines: PlanLine[]; onAdd: (l: PlanLine) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(""); const [group, setGroup] = useState<Exclude<Group, "projets">>("fixes");
   const [err, setErr] = useState<string | null>(null);
   const add = () => {
     const label = name.trim(); if (!label) { setErr("Nom requis"); return; }
     const fam = (g: Group) => (g === "revenus" ? "rev" : g === "projets" ? "proj" : "charge");
-    if (lines.some((l) => !l.key.startsWith("var:pillar:") && fam(l.group) === fam(group) && sameNameKey(l.label) === sameNameKey(label))) { setErr(`« ${label} » existe déjà : saisissez ses montants dans le tableau`); return; }
+    if (lines.some((l) => !l.key.startsWith("var:pillar:") && fam(l.group) === fam(group) && sameNameKey(l.label) === sameNameKey(label))) { setErr(`« ${label} » existe déjà`); return; }
     onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
     setName(""); setErr(null); setOpen(false);
   };
@@ -170,7 +169,7 @@ function AddLine({ lines, onAdd, firstYear }: { lines: PlanLine[]; onAdd: (l: Pl
       </select>
       <Button size="sm" variant="primary" onClick={add}>Ajouter</Button>
       <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Annuler</Button>
-      {err ? <p role="alert" className="w-full text-caption text-negative">{err}</p> : <p className="w-full text-caption text-muted">À 0 € tant que rien n&apos;est saisi : indiquez ses montants à partir de {firstYear} ou d&apos;une année suivante.</p>}
+      {err && <p role="alert" className="w-full text-caption text-negative">{err}</p>}
     </div>
   );
 }

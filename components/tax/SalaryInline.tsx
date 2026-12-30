@@ -14,7 +14,7 @@ export default function SalaryInline({ ledger, update, encryption, year, month, 
   const line = ledger.lines.find((l) => l.id === id) ?? null;
   const prev = useMemo(() => [...ledger.lines].filter((l) => l.person === person && l.month < month && l.gross != null && l.kind === "normal").sort((a, b) => b.month - a.month)[0] ?? null, [ledger, person, month]);
   const est = useMemo(() => (line ? estimateLine({ ...line, net }, params, year) : null), [line, net, params, year]);
-  if (!encryption) return <p className="text-caption text-muted px-1">Brut et précompte : chiffrement non configuré (voir Paramètres › Fiscalité).</p>;
+  if (!encryption) return <p className="text-caption text-muted px-1">Chiffrement non configuré</p>;
   function put(patch: Partial<NonNullable<typeof line>>) {
     const base = line ?? { id, month, person, kind: "normal" as SalaryKind, gross: null, net, benefitsInKind: null, payslip: null, useEstimate: false };
     const next = { ...base, ...patch, net };
@@ -31,7 +31,7 @@ export default function SalaryInline({ ledger, update, encryption, year, month, 
         <select value={line?.kind ?? "normal"} onChange={(e) => put({ kind: e.target.value as SalaryKind })} className="rounded border border-line bg-surface px-1 py-0.5">
           {SALARY_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
       {est && line?.gross != null && (est.withholding != null || est.onss != null) && (
-        <Link href="/parametres/profil-fiscal#salaire" className="tabular-nums hover:text-ink" title="Détail et rapprochement dans Fiscalité › Salaire">
+        <Link href="/parametres/profil-fiscal#salaire" className="tabular-nums hover:text-ink" title="Détail">
           Précompte estimé : {est.withholding == null ? "—" : <span className="money">{formatEur(est.withholding, 0)}</span>} · ONSS : {est.onss == null ? "à vérifier" : <span className="money">{formatEur(est.onss, 0)}</span>}{est.unexplained ? " · écart à vérifier" : ""}
         </Link>
       )}

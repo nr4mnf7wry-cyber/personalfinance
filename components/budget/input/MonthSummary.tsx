@@ -1,7 +1,6 @@
 "use client";
 // Récapitulatif du mois (fixe sur grand écran) : état de l'enregistrement, complétude, totaux et contrôle.
 import type { SaveStatus } from "@/components/budget/input/useMonthAutosave";
-import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
 import type { Group } from "@/lib/budget/categories";
 import { num } from "@/lib/format";
@@ -46,16 +45,13 @@ export default function MonthSummary({ saveStatus, saveError, loadError, filled,
           <div className="flex justify-between border-t border-line pt-2 font-medium"><dt>{msg("budget.inputClient.revenus_depenses")}</dt><dd className="tabular-nums"><Amount value={totals.revenus - depensesThisMonth} /></dd></div>
         </dl>
         <div className="mt-5 pt-4 border-t border-line text-sm">
-          {hasCheck ? (
+          {hasCheck && (
             <p className={controlOk ? "text-positive" : "text-warning"}>
               {controlOk ? "✓ Soldes cohérents" : <>Écart de contrôle : <span className="money tabular-nums">{ecart > 0 ? "+" : ""}{num(ecart, 2)} €</span></>}
             </p>
-          ) : (
-            <p className="text-small text-muted">{msg("budget.inputClient.renseignez_les_deux_soldes")}</p>
           )}
         </div>
       </div>
-      <Note>{msg("budget.inputClient.astuce_entree_passe_au")}</Note>
     </aside>
   );
 }
