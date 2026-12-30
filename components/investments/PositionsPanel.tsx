@@ -185,14 +185,14 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
         <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={!!f.isEmployer} onChange={(e) => setF({ ...f, isEmployer: e.target.checked })} />{msg("investments.positionsPanel.action_de_mon_employeur")}</label>
         <L t="Lots vendus en premier"><select className={`${fieldBase} w-full px-2.5 py-1.5`} value={f.lotMethod ?? "fifo"} onChange={(e) => setF({ ...f, lotMethod: e.target.value })}><option value="fifo">{msg("investments.positionsPanel.les_plus_anciens_fifo")}</option><option value="lifo">{msg("investments.positionsPanel.les_plus_recents_lifo")}</option></select></L>
         <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={f.isPensionSavings} onChange={(e) => setF({ ...f, isPensionSavings: e.target.checked })} />{msg("investments.positionsPanel.produit_d_epargne_pension")}</label>
-        <div className="col-span-2 flex items-center gap-3"><Button variant="primary" onClick={save}>{msg("investments.estateClient.enregistrer")}</Button>{notice && <span className="text-xs text-muted" role="status">{notice}</span>}</div>
+        <div className="col-span-2 flex items-center gap-3"><Button data-edit variant="primary" onClick={save}>{msg("investments.estateClient.enregistrer")}</Button>{notice && <span className="text-xs text-muted" role="status">{notice}</span>}</div>
       </div>
       <div>
         <h3 className="text-sm font-semibold">{isInsurance ? "Valeur du contrat (relevé)" : "Ajouter une VNI / un prix"}</h3>
         <div className="flex flex-wrap items-end gap-2 mt-3">
           <L t="Date"><input type="date" className={inputClass} value={nav.date} max={localToday()} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
           <L t={isInsurance ? "Valeur totale" : `Prix (${f.currency})`}><input type="number" step="0.0001" min="0" className={`${inputClass} w-32`} value={nav.price} onChange={(e) => setNav({ ...nav, price: e.target.value })} /></L>
-          <Button variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
+          <Button data-edit variant="secondary" onClick={addNav} disabled={!nav.price}>{msg("investments.privateInvestments.ajouter")}</Button>
         </div>
         <h3 className="text-xs text-muted mt-5 mb-1">{msg("investments.positionsPanel.derniers_prix_enregistres")}</h3>
         <ul className="text-xs divide-y divide-line max-h-48 overflow-auto">

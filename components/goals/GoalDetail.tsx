@@ -58,13 +58,13 @@ export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptio
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-small text-muted flex items-center gap-2"><TypeIcon type={g.type} />{TYPE_LABEL[g.type]} · {STATUS_LABEL[g.status] ?? g.status} · priorité {g.priority}</p>
-        <RowMenu label="Actions sur l'objectif" actions={[
+        <span data-edit><RowMenu label="Actions sur l'objectif" actions={[
         { label: editing ? "Fermer la modification" : "Modifier", onClick: () => setEditing((e) => !e) },
         ...(g.type === "project" && g.status !== "closed" ? [{ label: "Clôturer le projet", onClick: async () => {
           if (await confirmDialog({ title: "Clôturer ce projet ?", message: "Les dépenses saisies sont conservées.", confirmLabel: "Clôturer" })) patch({ status: "closed" }, "Projet clôturé");
         } }] : []),
         { label: "Supprimer", onClick: remove },
-      ]} />
+      ]} /></span>
       </div>
 
       {g.closingSummary && <ClosingSummary s={g.closingSummary} />}
@@ -189,7 +189,7 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
   const al = p.allocation;
   return (
     <section aria-label="Sources" className="space-y-2">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" data-edit className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
       {al && al.parts.length === 1 && al.contributionsAfter === 0 ? (
         <p className="text-sm flex justify-between gap-3"><span>{al.parts[0].label}{al.parts[0].asOf && <span className="text-caption text-muted"> · au {new Date(al.parts[0].asOf).toLocaleDateString("fr-BE")}</span>}
           </span>
@@ -259,7 +259,7 @@ function Lines({ g, track, onSave }: { g: any; track: NonNullable<ReturnType<typ
             {track.unassigned > 0 && <tr><td className="py-2 text-muted">Non affecté</td><td /><td className="text-right tabular-nums"><Amount value={track.unassigned} digits={0} /></td><td /></tr>}
           </tbody></table>) : null}
       {track.overBudget && <p className="text-sm text-negative">Budget dépassé</p>}
-      <Button onClick={() => setEdit(true)}>Modifier les postes</Button>
+      <Button data-edit onClick={() => setEdit(true)}>Modifier les postes</Button>
     </div>
   );
   return (
@@ -292,11 +292,11 @@ function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
   const SRC: Record<string, string> = { plan: "Versement prévu", distribution: "Répartition du reste libre", manual: "Ajout manuel" };
   return (
     <section aria-label="Versements" className="space-y-3"><h2 className="text-h3">Montants mis de côté</h2>
-      {p.goal.type === "project" && <div className="flex items-start gap-2 max-w-sm"><div className="flex-1"><CurrencyInput label="Mettre de côté ce mois-ci" value={amount} onChange={setAmount} /></div><Button variant="primary" className="mt-6" disabled={!amount} onClick={add}>Ajouter</Button></div>}
+      {p.goal.type === "project" && <div data-edit className="flex items-start gap-2 max-w-sm"><div className="flex-1"><CurrencyInput label="Mettre de côté ce mois-ci" value={amount} onChange={setAmount} /></div><Button variant="primary" className="mt-6" disabled={!amount} onClick={add}>Ajouter</Button></div>}
       {list.length === 0 ? null : (
         <ul className="card divide-y divide-line text-sm">{list.map((c: any) => (
           <li key={c.id} className="px-4 py-2 flex items-center justify-between gap-3"><span>{MONTH_SHORT[c.month - 1]} {c.year} · <span className="text-muted">{SRC[c.source] ?? c.source}</span></span>
-            <span className="flex items-center gap-2"><Amount value={c.amount} /><Button variant="ghost" aria-label="Retirer ce montant" onClick={() => del(c.id)}>×</Button></span></li>))}</ul>)}
+            <span className="flex items-center gap-2"><Amount value={c.amount} /><Button data-edit variant="ghost" aria-label="Retirer ce montant" onClick={() => del(c.id)}>×</Button></span></li>))}</ul>)}
     </section>
   );
 }

@@ -27,7 +27,7 @@ export default function CashPage() {
   return (
     <div className="rise space-y-9">
       <PageHeader title="Comptes" back={{ href: "/patrimoine", label: "Patrimoine" }}>
-        <Link href="/plan#repartition" className={buttonClass("secondary")}>Gérer les comptes</Link><Link href="/input" className={buttonClass("primary")}>Mettre à jour</Link>
+        <Link data-edit href="/plan#repartition" className={buttonClass("secondary")}>Gérer les comptes</Link><Link href="/input" className={buttonClass("primary")}>Mettre à jour</Link>
       </PageHeader>
       <Statement label={s.liquidBalance != null ? `Solde au ${formatDate(s.wealthAsOf)}` : "Solde"} value={s.liquidBalance} unknown="À compléter">
         {pts.filter((p) => p.assets != null).length > 1 && <div className="mt-6"><AssetsDebtsChart title="Solde, fin de mois" names={["Solde", "—"]} points={pts} height={200} /></div>}

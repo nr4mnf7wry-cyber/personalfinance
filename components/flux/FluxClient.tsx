@@ -141,7 +141,7 @@ function StartCard({ cal, avgIncome, flow, onConfirm }: { cal: CalendarMonth; av
   const avail = income != null ? income - cal.totals.fixed - (goal ?? 0) - cal.totals.plannedScheduled : null;
   return (
     // Invitation en ligne, dans le relevé : disparaît une fois le mois confirmé
-    <div aria-label="Confirmer le mois" role="group" className="statement-intro">
+    <div data-edit aria-label="Confirmer le mois" role="group" className="statement-intro">
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-44"><CurrencyInput label="Revenus attendus" value={income} onChange={setIncome} hint={avgIncome != null ? "Moyenne des 3 derniers mois" : undefined} /></div>
         <div className="pb-1"><p className="text-caption text-muted">{cal.totals.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"}</p><p className="tabular-nums font-medium">{goal == null ? <Link href="/plan/annuel" className="text-accent-strong">À fixer</Link> : <Amount value={goal} digits={0} />}</p></div>
@@ -156,7 +156,7 @@ function StartCard({ cal, avgIncome, flow, onConfirm }: { cal: CalendarMonth; av
 function Reflection({ savingsGoal, saved, onSave }: { savingsGoal: number | null; saved: number | null; onSave: (r: { wanted: number | null; improve: string }) => Promise<string | null> }) {
   const [wanted, setWanted] = useState<number | null>(savingsGoal); const [improve, setImprove] = useState("");
   return (
-    <section aria-label="Bilan du mois" className="space-y-3 border-t border-line pt-5">
+    <section data-edit aria-label="Bilan du mois" className="space-y-3 border-t border-line pt-5">
       <div className="grid sm:grid-cols-2 gap-3">
         <CurrencyInput label="Combien vouliez-vous épargner ?" value={wanted} onChange={setWanted} />
         <div><p className="text-caption text-muted">Combien avez-vous épargné ?</p><p className="tabular-nums font-medium py-2">{saved == null ? "—" : <Amount value={saved} digits={0} />}</p></div>
@@ -179,7 +179,7 @@ function Distribute({ amount, year, month, goals, onDone }: { amount: number; ye
     toast("Reste réparti", "success"); onDone();
   }
   return (
-    <section className="space-y-4 border-t border-line pt-5" aria-label="Répartir le reste">
+    <section data-edit className="space-y-4 border-t border-line pt-5" aria-label="Répartir le reste">
       <h2 className="text-h2 text-ink">Reste à répartir · <Amount value={amount} digits={0} /></h2>
       <div className="grid sm:grid-cols-2 gap-3">{goals.map((g) => <CurrencyInput key={g.id} label={g.name} value={amounts[g.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [g.id]: v }))} />)}</div>
       <p className={`text-sm ${left < 0 ? "text-negative" : "text-muted"}`}>Laisser sur le compte : <Amount value={Math.max(0, left)} digits={0} /></p>

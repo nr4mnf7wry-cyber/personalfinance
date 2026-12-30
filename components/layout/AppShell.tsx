@@ -8,7 +8,7 @@ import Nav from "@/components/layout/Nav";
 import { PendingPath } from "@/components/layout/pendingPath";
 import { PageSkeleton } from "@/components/ui/States";
 import { invalidateData } from "@/lib/api";
-import { activeView, applyCouple, setViewPath, useCouple } from "@/lib/couple/client";
+import { activeView, applyCouple, scopeOf, setViewPath, useCouple } from "@/lib/couple/client";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
 import { preloadRouteData } from "@/lib/routeData";
 
@@ -30,6 +30,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const read = () => { if (busy) return; busy = true; fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
     read(); window.addEventListener("space-changed", read); return () => window.removeEventListener("space-changed", read);
   }, []);
+  const consulting = !!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/");
+  useEffect(() => { document.documentElement.classList.toggle("is-consulting", consulting); return () => document.documentElement.classList.remove("is-consulting"); }, [consulting]);
   useRevealAll(main, [path, shown]);
   useEffect(() => {
     // En-tête condensé au-delà de 72 px : observé par un repère invisible plutôt qu'à chaque défilement.

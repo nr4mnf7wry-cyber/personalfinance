@@ -17,6 +17,7 @@ import { ErrorState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
+import { activeView } from "@/lib/couple/client";
 import { fetchMonth } from "@/lib/hooks/useCalendarMonth";
 import type { Planner as P, Scope } from "@/lib/hooks/usePlanner";
 import { reducedMotion } from "@/lib/hooks/useReveal";
@@ -60,7 +61,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
     if (window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
   }, [focus, p.model, p.today]);
 
-  const revenue = useRevenueOwners(p.ctx.cats);
+  const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView(); // vue d'un prénom : consultation
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
   // Compte à deux : un revenu porte la couleur de la personne
   const color = useCallback((it: Item) => (it.group === "revenus" && revenue?.colorOf(it.category)) || colorOf(it, pillarOf), [pillarOf, revenue]);
@@ -110,9 +111,10 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
     if (t.kind === "day") requestSchedule(keys, t.date, at); else unscheduleKeys(keys);
   });
   const onDragStart = useCallback((e: React.PointerEvent, it: Item) => {
+    if (locked) return;
     const keys = sel.includes(it.key) && sel.length > 1 ? sel : [it.key];
     begin(e, keys, keys.length > 1 ? `${keys.length} postes` : it.name);
-  }, [begin, sel]);
+  }, [begin, sel, locked]);
 
   const pickDay = useCallback((date: string, at?: { x: number; y: number }) => {
     if (!picking) return false;
@@ -132,7 +134,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const nav = (d: number) => { const i = year * 12 + month - 1 + d; onMonth(Math.floor(i / 12), (i % 12) + 1); };
 
   const panel = (
-    <PostesPanel m={m} revenue={revenue} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} drop={!!drag}
+    <PostesPanel m={m} revenue={revenue} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={locked ? undefined : onAmount} onDragStart={onDragStart} drop={!!drag}
       onAddPlanned={() => setQuick({ date: selDay })} />
   );
 
@@ -153,7 +155,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
             {(["calendrier", "liste"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => chooseView(v)}>{v === "calendrier" ? "Calendrier" : "Liste"}</button>)}
           </div>
           <Button className="lg:hidden" onClick={() => setPostes(true)} aria-haspopup="dialog">Postes</Button>
-          <Button className="hidden sm:inline-flex" onClick={() => setSheet({ open: true, initial: null })}>Ajouter une dépense</Button>
+          <Button data-edit className="hidden sm:inline-flex" onClick={() => setSheet({ open: true, initial: null })}>Ajouter une dépense</Button>
         </div>
       </div>
 
@@ -166,7 +168,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
         </div>
       )}
 
-      {selected.length > 0 && !picking && (
+      {selected.length > 0 && !picking && !locked && (
         <ActionBar items={selected} selDay={selDay} onClear={() => setSel([])}
           onPlan={() => setPicking(sel)} onPlanHere={() => requestSchedule(sel, selDay, { x: window.innerWidth / 2, y: 200 })}
           onPaid={async () => { for (const it of selected) if (it.status !== "paid" && (it.kind === "fixed" || it.kind === "planned")) report(await p.pay(it)); setSel([]); }}
@@ -175,20 +177,20 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
       )}
 
       {view === "liste" ? (
-        <ListView m={m} revenue={revenue} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={onAmount} />
+        <ListView m={m} revenue={revenue} filter={filter} setFilter={setFilter} color={color} onPay={onPay} onAmount={locked ? undefined : onAmount} />
       ) : (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:items-start">
           <aside className="hidden lg:block lg:order-2 lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:max-h-[calc(100vh-var(--header-h,0px)-3rem)] lg:overflow-auto planner-aside" aria-label="Postes du mois">{panel}</aside>
           <div className="space-y-6 min-w-0 lg:order-1">
             <MonthGrid days={cal.days.map((d) => d.date)} lead={lead} byDay={m.byDay} highlight={highlight} today={p.today} selDay={selDay} sel={sel} quick={quick} picking={!!picking} dragging={!!drag}
               color={color} cats={p.ctx.cats} year={year} month={month}
-              onDay={(date, e) => { if (pickDay(date, { x: e.clientX, y: e.clientY })) return; setSelDay(date); setSel([]); setQuick({ date }); }}
-              onDayKey={(date) => { if (pickDay(date)) return; setSelDay(date); setQuick({ date }); }}
+              onDay={(date, e) => { if (pickDay(date, { x: e.clientX, y: e.clientY })) return; setSelDay(date); setSel([]); if (!locked) setQuick({ date }); }}
+              onDayKey={(date) => { if (pickDay(date)) return; setSelDay(date); if (!locked) setQuick({ date }); }}
               onMoveSel={(d) => { const n = addDays(selDay, d); if (n.startsWith(prefix)) setSelDay(n); }}
               onSelect={onSelect} onDragStart={onDragStart}
               onQuickSave={async (q) => { const date = quick!.date; setQuick(null); report(await p.quickAdd({ ...q, date })); }} onQuickClose={() => setQuick(null)} />
             <WeekStrip selDay={selDay} prefix={prefix} byDay={m.byDay} today={p.today} onPick={(d) => { if (pickDay(d)) return; if (!d.startsWith(prefix)) { const [y, mm] = d.split("-").map(Number); onMonth(y, mm); } setSelDay(d); }} />
-            <DayPanel date={selDay} items={m.byDay.get(selDay) ?? []} sel={sel} color={color} today={p.today} onSelect={onSelect} onPay={onPay} onAmount={onAmount}
+            <DayPanel date={selDay} items={m.byDay.get(selDay) ?? []} sel={sel} color={color} today={p.today} onSelect={onSelect} onPay={onPay} onAmount={locked ? undefined : onAmount}
               unscheduled={m.panel.a_planifier} onAddItem={(it) => requestSchedule([it.key], selDay, { x: window.innerWidth / 2, y: 240 })}
               onQuick={() => setQuick({ date: selDay })} onFull={() => setSheet({ open: true, initial: null })}
               onEdit={(it) => { const e = p.data?.days.find((d) => d.id === it.ref.entryId); if (e) setSheet({ open: true, initial: e as DayEntry }); }}
@@ -205,7 +207,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
             <div className="flex items-center justify-between px-4 py-3 border-b border-line"><h2 className="text-h3">Postes</h2><Button variant="ghost" onClick={() => setPostes(false)}>Fermer</Button></div>
             <div className="overflow-auto p-4">
               {panel}
-              {selected.length > 0 && <div className="sticky bottom-0 bg-surface pt-3"><Button variant="primary" className="w-full" onClick={() => { requestSchedule(sel, selDay, { x: window.innerWidth / 2, y: 200 }); setPostes(false); }}>Planifier le {dayLabel(selDay, { day: "numeric", month: "long" })}</Button></div>}
+              {selected.length > 0 && !locked && <div className="sticky bottom-0 bg-surface pt-3"><Button variant="primary" className="w-full" onClick={() => { requestSchedule(sel, selDay, { x: window.innerWidth / 2, y: 200 }); setPostes(false); }}>Planifier le {dayLabel(selDay, { day: "numeric", month: "long" })}</Button></div>}
             </div>
           </div>
         </div>, document.body)}
@@ -234,19 +236,19 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 // ---------------------------------------------------------------------------------------------------------------
 function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onAddPlanned }: {
   m: NonNullable<P["model"]>; revenue: RevenueOwners | null; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
-  onAmount: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onAddPlanned: () => void;
+  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onAddPlanned: () => void;
 }) {
   return (
     <div data-drop-list className={`planner-panel ${drop ? "is-drop-zone" : ""}`}>
       {SECTIONS.map((s) => <PanelSection key={s} s={s} revenue={s === "revenus" ? revenue : null} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
-      <button type="button" className="text-small text-muted hover:text-ink px-2 py-2" onClick={onAddPlanned}>+ Prévoir une dépense</button>
+      <button type="button" data-edit className="text-small text-muted hover:text-ink px-2 py-2" onClick={onAddPlanned}>+ Prévoir une dépense</button>
       {drop && <p className="text-caption text-muted px-2 pb-2">À planifier</p>}
     </div>
   );
 }
 const PanelSection = memo(function PanelSection({ s, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart }: {
   s: Section; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
-  onAmount: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
+  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
 }) {
   const total = items.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
   // Catégories sans dépense : regroupées sur une ligne (rien n'est caché, la liste reste lisible)
@@ -320,7 +322,7 @@ const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today,
               {items.slice(0, MAX_CHIPS).map((it) => <Chip key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} dim={!inFocus(it, highlight)} onSelect={onSelect} onDragStart={onDragStart} />)}
               {items.length > MAX_CHIPS && <span className="planner-more">+{items.length - MAX_CHIPS} autre{items.length - MAX_CHIPS > 1 ? "s" : ""}</span>}
             </div>
-            <span className="planner-add" aria-hidden="true">+</span>
+            <span className="planner-add" data-edit aria-hidden="true">+</span>
             {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} initialAmount={quick.amount} onSave={onQuickSave} onClose={onQuickClose} />}
           </div>
         );
@@ -357,7 +359,7 @@ function WeekStrip({ selDay, prefix, byDay, today, onPick }: { selDay: string; p
 // Détail du jour sélectionné : postes (payé d'un clic, montant sur place), ajout d'un poste à planifier ou d'une dépense
 function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay, onAmount, onAddItem, onQuick, onFull, onEdit, onRemove }: {
   date: string; items: Item[]; sel: string[]; color: (it: Item) => string; today: string; unscheduled: Item[];
-  onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void; onAmount: (it: Item, v: number) => void;
+  onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void; onAmount?: (it: Item, v: number) => void;
   onAddItem: (it: Item) => void; onQuick: () => void; onFull: () => void; onEdit: (it: Item) => void; onRemove: (it: Item) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -369,7 +371,7 @@ function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay
         <h3 className="text-sm font-medium first-letter:uppercase">{dayLabel(date, { weekday: "long", day: "numeric", month: "long" })}{date > today && <span className="text-caption text-muted font-normal"> · à venir</span>}</h3>
         <span className="flex items-center gap-2">
           {total > 0 && <span className="text-small tabular-nums text-muted"><Amount value={total} /></span>}
-          <Button size="sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Ajouter</Button>
+          <Button data-edit size="sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Ajouter</Button>
         </span>
       </header>
       {adding && (
@@ -384,7 +386,7 @@ function DayPanel({ date, items, sel, color, today, unscheduled, onSelect, onPay
           </>)}
         </div>
       )}
-      {items.length === 0 ? <button type="button" className="planner-dayempty" onClick={onQuick}>+ {date > today ? "Prévoir une dépense ce jour" : "Dépense ce jour"}</button> : (
+      {items.length === 0 ? <button type="button" data-edit className="planner-dayempty" onClick={onQuick}>+ {date > today ? "Prévoir une dépense ce jour" : "Dépense ce jour"}</button> : (
         <ul className="divide-y divide-line">
           {items.map((it) => (
             <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount}
@@ -435,7 +437,7 @@ function ActionBar({ items, selDay, onClear, onPlan, onPlanHere, onPaid, onUnsch
 
 // ---------------------------------------------------------------------------------------------------------------
 function ListView({ m, revenue, filter, setFilter, color, onPay, onAmount }: { m: NonNullable<P["model"]>; revenue: RevenueOwners | null; filter: Filter; setFilter: (f: Filter) => void; color: (it: Item) => string;
-  onPay: (it: Item, paid: boolean) => void; onAmount: (it: Item, v: number) => void }) {
+  onPay: (it: Item, paid: boolean) => void; onAmount?: (it: Item, v: number) => void }) {
   const STATUS = { planned: "Prévu", paid: "Payé", unscheduled: "À planifier", info: "" } as const;
   return (
     <section aria-label="Liste du mois" className="space-y-3">
@@ -456,11 +458,11 @@ function ListView({ m, revenue, filter, setFilter, color, onPay, onAmount }: { m
                 ) : (
                   <tr key={r.key} className={r.status === "info" ? "text-muted" : ""}>
                     <td className="text-left"><span className="flex items-center gap-2 min-w-0">
-                      {r.item && (r.item.kind === "fixed" || r.item.kind === "planned") ? <input type="checkbox" className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
+                      {r.item && (r.item.kind === "fixed" || r.item.kind === "planned") ? <input type="checkbox" data-edit className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
                       {r.item && <span className="h-3.5 w-[3px] rounded-full shrink-0" style={{ background: color(r.item) }} aria-hidden="true" />}
                       <span className="truncate">{g.id === "revenus" && revenue && r.item?.kind === "category" ? revenue.short(r.name) : r.name}</span></span></td>
                     <td className="text-left text-muted">{r.date ? dayLabel(r.date) : r.status === "info" || r.item?.kind === "category" ? "" : "—"}</td>
-                    <td className="tabular-nums">{r.planned == null ? "" : r.item?.editableAmount && r.status !== "paid" ? <AmountCell it={r.item} v={r.planned} onAmount={onAmount} /> : <Amount value={r.planned} />}</td>
+                    <td className="tabular-nums">{r.planned == null ? "" : onAmount && r.item?.editableAmount && r.status !== "paid" ? <AmountCell it={r.item} v={r.planned} onAmount={onAmount} /> : <Amount value={r.planned} />}</td>
                     <td className="tabular-nums">{r.paid == null ? "" : <Amount value={r.paid} />}</td>
                     <td className={`tabular-nums ${r.diff != null && r.diff > 0.004 ? "text-negative" : ""}`}>{r.diff == null || Math.abs(r.diff) < 0.005 ? "" : <Amount value={r.diff} />}</td>
                     <td className="text-left">{r.status !== "info" && r.item?.kind !== "category" && r.item?.kind !== "entry" && <span className={`planner-status is-${r.status}`}>{STATUS[r.status]}</span>}</td>

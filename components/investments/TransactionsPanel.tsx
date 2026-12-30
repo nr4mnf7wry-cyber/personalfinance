@@ -248,8 +248,8 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
                 <span className="tabular-nums w-28 text-right font-medium money">{formatNumber(t.amount, 2, 2)} {t.currency}</span>
                 <span className="tabular-nums w-28 text-right text-xs text-muted">{costs > 0 ? `frais ${formatNumber(costs, 2)}${t.tob ? ` (TOB ${formatNumber(t.tob)})` : ""}` : ""}</span>
                 <span className="flex gap-1 ml-auto">
-                  <Button variant="ghost" onClick={() => edit(t)} aria-label={msg("investments.transactionsPanel.modifier_la_transaction")}>{msg("investments.debtsClient.modifier")}</Button>
-                  <Button variant="ghost" onClick={() => remove(t.id)} aria-label={msg("investments.transactionsPanel.supprimer_la_transaction")}>{msg("investments.debtsClient.supprimer")}</Button>
+                  <Button data-edit variant="ghost" onClick={() => edit(t)} aria-label={msg("investments.transactionsPanel.modifier_la_transaction")}>{msg("investments.debtsClient.modifier")}</Button>
+                  <Button data-edit variant="ghost" onClick={() => remove(t.id)} aria-label={msg("investments.transactionsPanel.supprimer_la_transaction")}>{msg("investments.debtsClient.supprimer")}</Button>
                 </span>
               </li>
             );

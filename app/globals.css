@@ -557,6 +557,8 @@ html .hero .seg-indicator, html[data-theme] .hero .seg-indicator { background: r
 :root { --own-a: 168 130 60; --own-b: 74 116 178; }
 :root[data-theme="dark"], .on-navy { --own-a: 201 164 94; --own-b: 143 176 220; }
 .ring-a { stroke: rgb(var(--own-a)); } .ring-b { stroke: rgb(var(--own-b)); }
+/* Vue d'un prénom : consultation, les commandes de modification sont retirées */
+html.is-consulting [data-edit] { display: none !important; }
 .owner-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); vertical-align: middle; }
 .panel-owner { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9375rem; font-weight: 500; color: rgb(var(--c-ink)); }
 .owner-group + .owner-group, .owner-group + .own-list:not(:empty) { margin-top: 28px; }

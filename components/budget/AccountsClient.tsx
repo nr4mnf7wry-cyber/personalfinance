@@ -13,6 +13,7 @@ import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, MONTH_LABELS } from "@/lib/budget/categories";
+import { activeView } from "@/lib/couple/client";
 import type { Owner } from "@/lib/couple/names";
 import { Entry, MonthTotals } from "@/lib/finance/aggregate";
 import { msg } from "@/lib/i18n/budget";
@@ -255,7 +256,7 @@ export default function AccountsClient({
             </table>
           </div>
           <div className="flex justify-end">
-            <button onClick={handleConfirmRepartition} className="text-sm bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
+            <button data-edit onClick={handleConfirmRepartition} className="text-sm bg-ink text-surface hover:bg-gray-800 rounded-lg px-4 py-2 font-medium">
               {msg("budget.accountsClient.enregistrer_la_repartition")}
             </button>
           </div>
@@ -263,7 +264,7 @@ export default function AccountsClient({
       )}
 
       <div className="flex justify-end">
-        <button onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm border border-line bg-white text-ink hover:bg-gray-50 rounded-lg px-4 py-2 font-medium">
+        <button data-edit onClick={() => (showForm ? cancelForm() : setShowForm(true))} className="text-sm border border-line bg-white text-ink hover:bg-gray-50 rounded-lg px-4 py-2 font-medium">
           {showForm ? "Annuler" : "+ Ajouter un compte"}
         </button>
       </div>
@@ -323,14 +324,14 @@ export default function AccountsClient({
                 </td>
                 <td className="px-4 py-2 text-right">
                   <input
-                    type="number" step="0.01" defaultValue={a.balance}
+                    type="number" step="0.01" defaultValue={a.balance} readOnly={!!activeView()}
                     onBlur={(e) => handleQuickBalance(a, e.target.value)}
                     className="border border-transparent hover:border-gray-200 focus:border-gray-300 rounded px-2 py-1 w-28 text-right focus:outline-none"
                   />
                 </td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">
-                  <button onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
-                  <button onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
+                  <button data-edit onClick={() => startEdit(a)} className="text-gray-400 hover:text-accent-strong text-xs mr-2">✎</button>
+                  <button data-edit onClick={() => handleDelete(a.id)} className="text-gray-400 hover:text-negative text-xs">✕</button>
                 </td>
               </tr>
             ))}

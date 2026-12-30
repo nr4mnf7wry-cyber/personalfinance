@@ -53,7 +53,7 @@ export default function IncomePanel({ snapshot: s, onChanged }: { snapshot: any;
     <div className="space-y-10">
       <section aria-labelledby="h-div">
         <h2 id="h-div" className="text-base font-semibold mb-3">{msg("investments.incomeCostsPanel.dividendes_et_distributions")}</h2>
-        <form onSubmit={addDividend} className="card p-4 grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
+        <form onSubmit={addDividend} data-edit className="card p-4 grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
           {own.needed && <div className="col-span-2 md:col-span-5 max-w-sm"><OwnerPicker value={owner} onChange={setOwner} /></div>}
           <div className="col-span-2"><F t="Instrument"><select className={inputClass} required value={form.instrumentId} onChange={(e) => setForm({ ...form, instrumentId: e.target.value })}>
             <option value="">{msg("investments.incomeCostsPanel.choisir")}</option>{s.instruments.map((i: any) => <option key={i.id} value={i.id}>{i.name}</option>)}
@@ -71,7 +71,7 @@ export default function IncomePanel({ snapshot: s, onChanged }: { snapshot: any;
                 <span className="flex-1 flex items-center gap-2">{instOf(d.instrumentId)?.name}<OwnerMark owner={d.ownerId ?? null} /></span>
                 <span className="text-muted text-xs">brut {num(d.gross, 2)} · précompte {num(d.withholdingTax, 2)}</span>
                 <span className="font-medium w-24 text-right">{num(d.net, 2)} {d.currency}</span>
-                <Button variant="ghost" onClick={() => removeDividend(d.id)} aria-label={msg("investments.incomeCostsPanel.supprimer_le_dividende")}>{msg("investments.debtsClient.supprimer")}</Button>
+                <Button data-edit variant="ghost" onClick={() => removeDividend(d.id)} aria-label={msg("investments.incomeCostsPanel.supprimer_le_dividende")}>{msg("investments.debtsClient.supprimer")}</Button>
               </li>
             ))}
           </ul>

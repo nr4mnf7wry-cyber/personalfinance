@@ -58,10 +58,10 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
   return (
     <li className={`planner-row group ${selected ? "is-selected" : ""} ${it.status === "paid" && !isCat ? "is-paid" : ""}`} onClick={(e) => onSelect(it, e)} data-row={it.key}>
       {it.draggable && onDragStart ? (
-        <span className="planner-handle" onPointerDown={(e) => onDragStart(e, it)} aria-hidden="true" title="Glisser vers un jour">⋮⋮</span>
+        <span data-edit className="planner-handle" onPointerDown={(e) => onDragStart(e, it)} aria-hidden="true" title="Glisser vers un jour">⋮⋮</span>
       ) : <span className="w-3 shrink-0" aria-hidden="true" />}
       {payable ? (
-        <input type="checkbox" className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} payé`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
+        <input type="checkbox" data-edit className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} payé`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
       ) : <span className="w-4 shrink-0" aria-hidden="true" />}
       <span className="h-4 w-[3px] rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
       <button type="button" className="min-w-0 flex-1 text-left truncate focus-visible:underline" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }}>
@@ -72,7 +72,7 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
         {onAmount && it.editableAmount && it.kind !== "category" ? <InlineAmount value={it.paidAmount ?? it.amount} label={it.name} onSave={(v) => onAmount(it, v)} /> : <span className="tabular-nums"><Amount value={isCat ? it.amount : it.paidAmount ?? it.amount} digits={dg(isCat ? it.amount : it.paidAmount ?? it.amount)} subtle /></span>}
       </span>
       {!isCat && <StatusMark status={it.status} overdue={it.overdue} />}
-      {trailing && <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{trailing}</span>}
+      {trailing && <span data-edit className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{trailing}</span>}
     </li>
   );
 });
