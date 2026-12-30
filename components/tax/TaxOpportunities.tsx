@@ -53,7 +53,7 @@ export default function TaxOpportunities({ t }: { t: TaxSheet; year: number }) {
     <div className="space-y-6">
       <p className="text-small">Estimation : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>
       {list.length ? (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid gap-4">
           {list.map((o) => <OpportunityCard key={o.key} o={o} onState={(s) => t.setOppState(o.key, s)} />)}
         </div>
       ) : null}
