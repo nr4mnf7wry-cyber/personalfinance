@@ -195,7 +195,7 @@ function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthS
   const tone = st.kind === "reached" ? "text-positive" : st.kind === "short" ? "text-warning" : "";
   return (
     <div id="epargne"><Facts title="Épargne du mois" items={[
-      { label: "Épargné", value: savings?.savings == null ? <Link href="/input" className="text-accent-strong underline underline-offset-2">Comptes à compléter</Link> : <span className={tone}><Amount value={savings.savings} digits={0} /></span>, sub: savings?.rate != null ? `${num(savings.rate * 100, 0)} % des revenus` : undefined },
+      { label: "Épargné", value: savings?.savings == null ? <Link href="/input" className="text-base font-normal text-accent-strong underline underline-offset-2">à compléter</Link> : <span className={tone}><Amount value={savings.savings} digits={0} /></span>, sub: savings?.rate != null ? `${num(savings.rate * 100, 0)} % des revenus` : undefined },
       { label: "Visé", value: target == null ? <Link href="/plan/annuel" className="text-accent-strong underline underline-offset-2">À fixer</Link> : <Amount value={target} digits={0} /> },
       savings?.market != null && { label: "Effet marché", value: <Signed value={savings.market} /> },
       !!savings?.employerReceived && { label: "Actions reçues", value: <Amount value={savings.employerReceived} digits={0} /> },

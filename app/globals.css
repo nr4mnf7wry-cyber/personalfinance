@@ -517,6 +517,7 @@ thead .plan-grid-first { z-index: 3; }
 .mover-bar > span { display: block; height: 100%; border-radius: 99px; transform-origin: left; animation: grow-x 900ms var(--ease-standard) both; }
 .mover-bar > .is-saved { background: rgb(var(--c-ink)); } .mover-bar > .is-value { background: rgb(var(--c-accent)); } .mover-bar > .is-debt { background: rgb(143 163 192); } .mover-bar > .is-over { background: rgb(var(--c-warning)); }
 .movers dd small { font-size: 0.875rem; font-weight: 400; color: rgb(var(--c-muted)); letter-spacing: 0; }
+@media (max-width: 639px) { .movers { gap: 14px; } .movers > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; row-gap: 6px; } .movers dt { font-size: 0.875rem; } .movers dd { margin: 0; min-height: 1.5rem; font-size: 1.0625rem; line-height: 1.5rem; } .mover-bar { grid-column: 1 / -1; } }
 .own-legend { display: flex; gap: 20px; padding-bottom: 10px; font-size: 0.8125rem; color: rgb(var(--c-muted)); }
 .own-legend span { display: inline-flex; align-items: center; gap: 7px; } .own-legend span::before { content: ""; width: 14px; height: 8px; border-radius: 3px; background: rgb(var(--c-accent)); } .own-legend .is-owed::before { background: rgb(var(--c-gray-300)); }
 .own-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; min-height: 64px; padding: 12px 8px; margin: 0 -8px; border-radius: 10px; }

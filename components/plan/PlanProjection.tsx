@@ -57,9 +57,9 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Objectifs atteints la même année : un seul jalon (noms réunis)
-  const marks = useMemo(() => { const by = new Map<number, { id: string; names: string; year: number; yearOffset: number }>();
-    for (const m of proj?.milestones ?? []) { const x = by.get(m.yearOffset); if (x) x.names += `, ${m.name}`; else by.set(m.yearOffset, { id: m.id, names: m.name, year: m.year, yearOffset: m.yearOffset }); }
+  // Objectifs atteints la même année : un seul jalon (« Voyage +2 »)
+  const marks = useMemo(() => { const by = new Map<number, { id: string; name: string; more: number; year: number; yearOffset: number }>();
+    for (const m of proj?.milestones ?? []) { const x = by.get(m.yearOffset); if (x) x.more++; else by.set(m.yearOffset, { id: m.id, name: m.name, more: 0, year: m.year, yearOffset: m.yearOffset }); }
     return Array.from(by.values()); }, [proj]);
   // Actifs détenus et prêts en cours au point de départ : leur valeur à chaque date (le premier point est le patrimoine affiché)
   const rows = useMemo(() => {
@@ -101,7 +101,7 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
               <Line type="linear" dataKey="Patrimoine net" stroke="rgb(var(--c-accent))" strokeWidth={2.25} dot={false} {...CHART_MOTION()} animationDuration={1100} />
               {marks.map((m) => (
                 <ReferenceDot key={m.yearOffset} x={pointLabel(proj.from, m.yearOffset, MONTH_SHORT)} y={Math.round(net.p50[m.yearOffset])} r={6} fill="rgb(var(--c-canvas))" stroke="rgb(var(--c-accent))" strokeWidth={2.5}
-                  style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/annuel?objectif=${m.id}`)} label={{ value: `${m.names} · ${m.year}`, position: "top", fontSize: 11, fill: "rgb(var(--c-ink))" }} />))}
+                  style={{ cursor: "pointer" }} onClick={() => router.push(`/plan/annuel?objectif=${m.id}`)} label={{ value: `${m.name}${m.more ? ` +${m.more}` : ""} · ${m.year}`, position: "top", fontSize: 11, fill: "rgb(var(--c-ink))" }} />))}
             </ComposedChart>
           </LazyChart>)}</div>
       </Statement>
