@@ -185,7 +185,7 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
                 {cell?.refChanged && <span title="Référence modifiée" className="plan-refchanged"><span className="sr-only">Référence modifiée</span></span>}
                 {c.delta ? <Delta value={plan} base={c.key === "dRef" ? r.reference.value : r.landing.landing} compact /> : <Money value={shown(c)} />}
                 {o?.note && <span className="sr-only"> Note : {o.note}</span>}
-                {c.year != null && prevDiffers(previous, r, c.year) && <span className="plan-prev" title="Plan précédent">préc. <Money value={previous.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
+                {c.year != null && prevDiffers(previous, r, c.year) && <span className="plan-prev" title="Plan précédent">préc. <Money value={previous?.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
               </span>
             )}
           </td>
