@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
+import PageHeader from "@/components/ui/PageHeader";
 import Segmented from "@/components/ui/Segmented";
 import Signed from "@/components/ui/Signed";
 import Statement from "@/components/ui/Statement";
@@ -72,6 +73,7 @@ export default function PatrimoineEnsemble() {
 
   return (
     <div className="rise space-y-9">
+      <PageHeader title="Patrimoine"><Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button></PageHeader>
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
         explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
         aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>
@@ -84,10 +86,7 @@ export default function PatrimoineEnsemble() {
       {move && <Movers label="Ce qui a bougé" saved={move.saved} revalued={move.revalued} repaid={move.repaid} />}
 
       <section aria-labelledby="h-own">
-        <div className="flex items-center justify-between gap-4 pb-3">
-          <h2 id="h-own" className="text-h2 text-ink">Ce que je possède</h2>
-          <Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button>
-        </div>
+        <h2 id="h-own" className="text-h2 text-ink pb-3">Ce que je possède</h2>
         {debts > 0 && <p className="own-legend" aria-hidden="true"><span className="is-own">À moi</span><span className="is-owed">À rembourser</span></p>}
         <ul className="own-list">
           {lines.map((l) => <Row key={l.key} l={l} max={max} move={l.value != null && before.has(l.key) ? l.value - l.debt - before.get(l.key)! : null}
