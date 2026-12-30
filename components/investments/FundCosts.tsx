@@ -2,8 +2,8 @@
 // Répartition : frais courants des fonds (TER) par an et leur coût sur la durée.
 import { useState } from "react";
 import Amount from "@/components/ui/Amount";
-import { inputClass } from "@/components/ui/Field";
 import Facts from "@/components/ui/Facts";
+import { inputClass } from "@/components/ui/Field";
 import { annualFundCosts, feeDrag } from "@/lib/finance/costs";
 import type { HoldingValue } from "@/lib/finance/valuation";
 import { num } from "@/lib/format";

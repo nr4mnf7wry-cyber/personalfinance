@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-
 import { AcqBadge, LotStatusBadge } from "@/components/investments/LotBadges";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";

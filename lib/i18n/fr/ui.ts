@@ -4,7 +4,6 @@ export const fr = {
   "ui.debtsClient.annuler": "Annuler",
   "ui.drawer.fermer": "Fermer",
   "ui.familyFile.chargement": "Chargement…",
-  "ui.infoTip.en_savoir_plus": "En savoir plus",
   "ui.kpi.non_disponible": "Non disponible",
   "ui.kpi.non_disponible_2": "non disponible",
   "ui.monthYearPicker.mois_precedent": "Mois précédent",

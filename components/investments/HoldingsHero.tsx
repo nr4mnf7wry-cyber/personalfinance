@@ -6,7 +6,8 @@ import Signed from "@/components/ui/Signed";
 import Statement from "@/components/ui/Statement";
 import AssetsDebtsChart from "@/components/wealth/AssetsDebtsChart";
 import { MONTH_SHORT } from "@/lib/budget/categories";
-import { netContributionsUntil } from "@/lib/finance/lots";
+import { lotMethods, netContributionsUntil } from "@/lib/finance/lots";
+import { realizedResults } from "@/lib/finance/portfolioPerformance";
 import { portfolioAt, type HoldingValue } from "@/lib/finance/valuation";
 import { monthEnd } from "@/lib/finance/wealth";
 import { formatDate, formatPct } from "@/lib/format";
@@ -40,11 +41,14 @@ export function HoldingsHero({ s, scope, onFix, gain, cost, children }: { s: S; 
     }).slice(-61);
   }, [scope, s.instruments, s.histories, s.rates]);
   const g = gain === undefined ? scope.gain : gain; const c = cost === undefined ? scope.cost : cost;
+  // Ventes passées : résultat réalisé, lot par lot (null si une valeur d'achat manque)
+  const sales = useMemo(() => realizedResults(scope.tx, s.rates, lotMethods(s.instruments)), [scope, s.rates, s.instruments]);
+  const realized = sales.every((x) => x.result != null) ? sales.reduce((a, x) => a + x.result!, 0) : null;
   const nameOf = (i: HoldingValue) => s.instruments.find((x) => x.id === i.key)?.name ?? i.key;
   return (
     <Statement label={scope.oldest ? `Valeur au ${formatDate(scope.oldest)}` : "Valeur"} value={scope.value}
       explain={g != null && c != null && scope.items.length > 0 ? <><Signed value={g} />{c > 0 && <span className="tabular-nums"> ({formatPct((g / c) * 100, 1, true)})</span>}</> : undefined}
-      aside={scope.items.length ? [{ label: "Investi", value: c }] : undefined}
+      aside={[...(scope.items.length ? [{ label: "Investi", value: c }] : []), ...(sales.length ? [{ label: "Gains réalisés", value: realized }] : [])]}
       status={[...(scope.missing.length ? [{ text: `Cours à compléter : ${scope.missing.map(nameOf).join(", ")}`, onClick: onFix }] : []), ...(scope.stale.length ? [{ text: `Cours à mettre à jour : ${scope.stale.map(nameOf).join(", ")}`, onClick: onFix }] : [])]}>
       {points.filter((p) => p.assets != null).length > 1 && <div className="mt-6"><AssetsDebtsChart title="Valeur et argent investi" names={["Valeur", "Investi"]} points={points} height={220} /></div>}
       {children}
