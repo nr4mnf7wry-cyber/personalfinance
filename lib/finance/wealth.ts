@@ -58,10 +58,17 @@ export type HeadlineWealth = WealthAt & {
  */
 export function headlineWealth(d: WealthData, ref: Date, now: Date = new Date()): HeadlineWealth {
   const liq = liquidBalanceAt(d.balances, ref);
-  const asOf = liq ? monthEnd(liq.year, liq.month) : now;
+  const asOf = liq ? valueDate(liq.year, liq.month, now) : now;
   const w = wealthAt(d, asOf, liq?.amount ?? null);
   const emp = employerEquitySummary({ transactions: d.transactions, instruments: d.instruments, histories: d.histories, rates: d.rates, at: asOf });
   return { ...w, liquidAsOf: liq ? { year: liq.year, month: liq.month } : null, employerVested: emp.vestedValue, unvested: emp.unvestedValue };
+}
+
+/** Date de valeur d'un solde de fin de mois : la fin du mois, ou aujourd'hui pour le mois en cours (solde saisi avant
+ *  la fin du mois : placements et dettes valorisés au jour, jamais à une date future). */
+export function valueDate(year: number, month: number, now: Date): Date {
+  const end = monthEnd(year, month);
+  return end.getTime() > now.getTime() ? now : end;
 }
 
 export const netWorthOn = (w: WealthAt, basis: ValuationBasis) => (basis === "market" ? w.netWorthMarket : w.netWorthCost);
@@ -72,7 +79,7 @@ export type MonthNetWorth = { value: number | null; complete: boolean; reason: s
 export function netWorthOfMonth(d: WealthData, basis: ValuationBasis, year: number, month: number): MonthNetWorth {
   const liquid = liquidBalanceOfMonth(d.balances, year, month);
   if (liquid == null) return { value: null, complete: false, reason: "solde du mois non saisi", wealth: null };
-  const w = wealthAt(d, monthEnd(year, month), liquid);
+  const w = wealthAt(d, valueDate(year, month, new Date()), liquid);
   const pricesOk = basis !== "market" || w.portfolio.complete;
   const fxOk = w.unlistedExcluded.length === 0 && (basis === "market" || w.costExcluded.length === 0);
   const reason = !pricesOk ? "prix manquants à cette date" : !fxOk ? "taux de change manquant" : null;
@@ -100,6 +107,9 @@ export function computeWealthEvolution(d: WealthData, basis: ValuationBasis, ref
       status: !w ? "Solde de fin de mois manquant" : m.reason === "prix manquants à cette date" ? "Prix manquants : positions comptées à leur prix d'acquisition" : m.reason ?? undefined,
     });
   }
+  // Mois en cours sans solde saisi : pas de trou en bout de courbe (il n'est pas encore « manquant »)
+  const last = out[out.length - 1];
+  if (last && last.total == null && last.year === ref.getFullYear() && last.month === ref.getMonth() + 1) out.pop();
   return out;
 }
 

@@ -32,6 +32,20 @@ describe("C1 : patrimoine net, une seule date de valeur", () => {
     const h = headlineWealth(d, NOV_END, NOW);
     expect(h.debts).toBe(netWorthOfMonth(d, "cost", 2026, 11).wealth!.debts);
   });
+  it("solde du mois en cours saisi → compté tout de suite, placements et dettes valorisés au jour (jamais à une date future)", () => {
+    const h = headlineWealth(c1, NOW, NOW);
+    expect(h.liquidAsOf).toEqual({ year: 2026, month: 12 });
+    expect(h.asOf.getTime()).toBe(NOW.getTime());
+    expect(h.netWorthCost).toBe(20000); // 15 000 de liquidités + 5 000 d'ETF achetés le 10 décembre
+    const evo = computeWealthEvolution(c1, "cost", NOW);
+    expect(evo[evo.length - 1]).toMatchObject({ year: 2026, month: 12, total: 20000 });
+  });
+  it("mois en cours sans solde : chiffre au dernier mois saisi, pas de trou en bout de courbe", () => {
+    const d = data({ balances: [{ year: 2026, month: 11, endBalance: 20000 }] });
+    expect(headlineWealth(d, NOW, NOW).liquidAsOf).toEqual({ year: 2026, month: 11 });
+    const evo = computeWealthEvolution(d, "cost", NOW);
+    expect(evo[evo.length - 1]).toMatchObject({ year: 2026, month: 11, total: 20000 });
+  });
   it("sans solde : liquidités null (signalées), pas un 0 silencieux", () => {
     const h = headlineWealth(data({ transactions: c1.transactions }), NOV_END, NOW);
     expect(h.liquid).toBeNull(); expect(h.liquidAsOf).toBeNull();
