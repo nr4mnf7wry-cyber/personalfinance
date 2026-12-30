@@ -26,7 +26,7 @@ export default function MigrationDrawer({ d, plan, goals }: { d: GoalsData; plan
   }, [open, plan.result, goals, d]);
   const close = () => update({ goalsPlanMigrationSeenAt: new Date().toISOString() });
   return (
-    <Drawer open={open} title="Nouvelles dates prévues" onClose={close}>
+    <Drawer open={open && rows.some((r) => r.oldDate != null)} title="Nouvelles dates prévues" onClose={close}>
       <div className="space-y-4">
         <p className="text-small text-muted">Vos objectifs sont désormais financés par le plan. Cibles, dates et montants mis de côté sont conservés.</p>
         <table className="w-full text-sm">

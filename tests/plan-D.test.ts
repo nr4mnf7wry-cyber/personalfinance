@@ -7,7 +7,7 @@ import { computePlan, type PlanInput } from "@/lib/fplan/computePlan";
 import { migrationComparison, showMigration } from "@/lib/goals/legacy/migration";
 import { goalView } from "@/lib/goals/verdict";
 import type { VersionFull, VersionSummary } from "@/lib/hooks/usePlanData";
-import { netWorthAllocation, planProjectionInput, pointLabel } from "@/lib/plan/planProjection";
+import { netOfDebts, netWorthAllocation, planProjectionInput, pointDate, pointLabel } from "@/lib/plan/planProjection";
 import { actualsByYear, compareVersions, entriesActualGroups, leafLines, planMonth, planVsActual, planYearTotals, planYtd, reforecastVersion, versionFromResult, PLAN_GROUPS } from "@/lib/plan/planVersions";
 import { goalPlanYear, preparePlanYear } from "@/lib/plan/planYear";
 import { fixture } from "./fplan/fixture";
@@ -215,5 +215,19 @@ describe("année du plan et invitation annuelle", () => {
     expect(preparePlanYear([v(2027), v(2028)], { year: 2027, month: 12 }, 10)).toBeNull();
     expect(preparePlanYear([v(2028, "draft")], { year: 2027, month: 11 }, 10)).toBe(2028);
     expect(preparePlanYear(null, { year: 2027, month: 11 }, 10)).toBeNull();
+  });
+});
+
+describe("projection selon le plan : dettes supérieures aux actifs", () => {
+  it("actifs simulés − capital restant dû : pas de remontée artificielle à 0", () => {
+    // 10 000 € d'actifs, 160 000 € de dette, 5 000 €/an remboursés, rendement nul, 6 000 €/an d'épargne
+    const cash = { expectedReturnPct: 0, volatilityPct: 0 }; const a0 = { equity: cash, bond: cash, cash, real_estate: cash } as any;
+    const p = planProjectionInput({ startValue: 10000, from: { year: 2027, month: 1 }, capacity: [2027, 2028, 2029].map((year) => ({ year, capacity: 6000 })), allocation: { equity: 0, bond: 0, cash: 100, real_estate: 0 }, assets: a0, inflationPct: 0, goals: [], runs: 100, seed: 1 })!;
+    const net = netOfDebts(runMonteCarlo(p.input), [160000, 155000, 150000, 145000]);
+    expect(net.p50[0]).toBe(-150000); expect(net.p50[1]).toBeCloseTo(-139000, 0); expect(net.p50[3]).toBeCloseTo(-117000, 0);
+  });
+  it("dates des points : fin du mois de départ, puis chaque année", () => {
+    expect(pointDate({ year: 2027, month: 1 }, 0).toDateString()).toBe(new Date(2026, 11, 31).toDateString());
+    expect(pointDate({ year: 2026, month: 12 }, 1).toDateString()).toBe(new Date(2027, 10, 30).toDateString());
   });
 });

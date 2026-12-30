@@ -22,7 +22,7 @@ export default function WealthTrend({ s }: { s: ReturnType<typeof useWealthSnaps
   }, [s.loading, s.balancesCapped, s.transactions, s.instruments, s.histories, s.rates, s.privateInvestments, s.debts, s.valuationBasis, s.referenceDate]);
   if (pts.filter((p) => p["Patrimoine net"] != null).length < 2) return null;
   return (
-    <section aria-label="Évolution du patrimoine" className="space-y-2">
+    <section aria-label="Évolution du patrimoine" className="mt-7">
       <ChartFrame title="Évolution, fin de mois" actions={<Link href="/patrimoine" className="text-caption text-muted hover:text-ink hover:underline underline-offset-2">Détail</Link>} question={`${pts[0].label} → ${pts[pts.length - 1].label}`}
         summary="Patrimoine net à chaque fin de mois, même définition que le chiffre ci-dessus. Un mois sans solde saisi est un trou, pas un zéro."
         table={{ columns: [{ label: "Mois" }, { label: "Patrimoine net", numeric: true }], rows: pts.map((p) => [p.label, p["Patrimoine net"]]) }}>
@@ -33,7 +33,7 @@ export default function WealthTrend({ s }: { s: ReturnType<typeof useWealthSnaps
             <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={false} minTickGap={16} />
             <YAxis className={MONEY_AXIS} tick={TICK} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} domain={["auto", "auto"]} />
             <Tooltip cursor={{ stroke: "rgb(var(--c-accent))", strokeOpacity: 0.5 }} content={<MoneyTooltip statusKey="status" />} />
-            <Area {...CHART_MOTION()} animationDuration={1100} type="linear" dataKey="Patrimoine net" stroke="rgb(var(--c-accent))" strokeWidth={2.25} fill="url(#wt-fill)" dot={false}
+            <Area {...CHART_MOTION()} animationDuration={1100} type="linear" baseValue="dataMin" dataKey="Patrimoine net" stroke="rgb(var(--c-accent))" strokeWidth={2.25} fill="url(#wt-fill)" dot={false}
               activeDot={{ r: 4, fill: "rgb(var(--c-accent))", stroke: "rgb(var(--c-canvas))", strokeWidth: 2 }} connectNulls={false} />
           </ComposedChart>
         </LazyChart>

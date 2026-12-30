@@ -6,13 +6,16 @@
 //    versée en milieu de période. Montants du plan nominaux → euros d'aujourd'hui (le moteur réapplique l'inflation).
 //  • Mois avant la 1re année du plan (ex. décembre quand le plan commence en janvier) : non planifiés, rien n'est ajouté (signalé).
 //  • Capacité inconnue d'une année : projection arrêtée à l'année précédente (signalé), jamais 0 à la place.
+//  • Dettes : le moteur simule les ACTIFS (jamais sous 0) ; le capital restant dû à chaque date (tableau d'amortissement)
+//    est retiré ensuite (netOfDebts). Le rendement ne s'applique donc jamais à une dette, et le capital remboursé
+//    par les mensualités (déjà comptées dans les charges fixes) augmente bien le patrimoine net.
 //  • Objectifs : jalons à leur année d'atteinte prévue par le plan (goalOutcomes.completionYear).
-import type { AssetKey, Assumption, McInput } from "@/lib/finance/montecarlo";
+import type { AssetKey, Assumption, McInput, McOutput } from "@/lib/finance/montecarlo";
 import { r2 } from "@/lib/num";
 
 const KEYS: AssetKey[] = ["equity", "bond", "cash", "real_estate"];
 export type PlanProjectionArgs = {
-  startValue: number; from: { year: number; month: number };
+  /** actifs (patrimoine net + dettes restantes) au point de départ */ startValue: number; from: { year: number; month: number };
   capacity: { year: number; capacity: number | null }[];
   /** capacité mensuelle du plan par année (PlanResult.monthly[y].capacity) */ monthly?: Record<number, { capacity: number[] }>;
   allocation: Record<AssetKey, number>; assets: Record<AssetKey, Assumption>; inflationPct: number;
@@ -57,6 +60,15 @@ export function planProjectionInput(a: PlanProjectionArgs): PlanProjection | nul
       .map((g) => { const m = milestones.find((x) => x.id === g.id)!; return { name: g.name, target: g.target! / d(m.yearOffset), yearOffset: m.yearOffset }; }),
     runs: a.runs, seed: a.seed };
   return { input, startYear: y0, from: a.from, added, milestones, flags };
+}
+
+/** Dates des points de la trajectoire : fin du mois précédant `from`, puis chaque année. */
+export const pointDate = (from: { year: number; month: number }, k: number) => new Date(from.year + k, from.month - 1, 0, 23, 59, 59);
+
+/** Trajectoire des actifs − dettes restantes à chaque date (`debts[k]`) → patrimoine net. */
+export function netOfDebts(out: Pick<McOutput, "nominal" | "deterministic">, debts: number[]) {
+  const sub = (v: number[]) => v.map((x, k) => r2(x - (debts[k] ?? 0)));
+  return { p10: sub(out.nominal.p10), p50: sub(out.nominal.p50), p90: sub(out.nominal.p90), deterministic: sub(out.deterministic.nominal) };
 }
 
 /** Répartition du patrimoine net par classe d'actifs (%) : liquidités, placements (classe de l'instrument), non coté.

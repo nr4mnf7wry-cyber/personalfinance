@@ -67,7 +67,7 @@ export default function LoginPage() {
         </div>
         <button
           disabled={loading}
-          className="w-full bg-accent-strong text-white rounded-lg py-2 font-medium disabled:opacity-50"
+          className="w-full bg-accent-strong text-canvas rounded-lg py-2 font-medium disabled:opacity-50"
         >
           {loading ? "Connexion..." : "Se connecter"}
         </button>
