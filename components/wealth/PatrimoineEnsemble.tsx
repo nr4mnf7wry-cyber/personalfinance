@@ -1,200 +1,144 @@
 "use client";
-
-
+// Patrimoine = actifs − dettes. Un panneau (patrimoine net, courbe actifs / dettes), les trois raisons du dernier
+// mouvement, puis une ligne par actif avec ce qui est à moi et ce qui reste à rembourser. Chiffres : lib/finance/wealth
+// (total et évolution) et lib/finance/wealthLines (lignes et mouvements), à la même date.
 import Link from "next/link";
-import { useMemo } from "react";
-import { ComposedChart, Area, Line as ChartLine, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
-import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
-import LazyChart from "@/components/charts/LazyChart";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import Amount from "@/components/ui/Amount";
-import { buttonClass } from "@/components/ui/Button";
-import { ChangeLine } from "@/components/ui/Kpi";
-import PageHeader from "@/components/ui/PageHeader";
+import Button, { buttonClass } from "@/components/ui/Button";
+import Drawer from "@/components/ui/Drawer";
+import Segmented from "@/components/ui/Segmented";
+import Signed from "@/components/ui/Signed";
 import Statement from "@/components/ui/Statement";
-import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
-import StatusBadge from "@/components/ui/StatusBadge";
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/States";
+import AssetForm from "@/components/wealth/AssetForm";
+import AssetsDebtsChart from "@/components/wealth/AssetsDebtsChart";
 import HouseholdWealth from "@/components/wealth/HouseholdWealth";
-import SavingsStock from "@/components/wealth/SavingsStock";
-import ValuationSwitch, { DataAsOf } from "@/components/wealth/ValuationSwitch";
+import LoanForm from "@/components/wealth/LoanForm";
+import Movers from "@/components/wealth/Movers";
+import type { Asset, Loan } from "@/components/wealth/types";
 import { MONTH_SHORT } from "@/lib/budget/categories";
-import { capitalSplit } from "@/lib/finance/employerEquity";
-import { computeWealthEvolution } from "@/lib/finance/wealth";
-import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
-import { formatDate, formatPct } from "@/lib/format";
+import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/finance/assets";
+import { computeWealthEvolution, valueDate } from "@/lib/finance/wealth";
+import { wealthLinesAt, wealthMoves, type WealthLine } from "@/lib/finance/wealthLines";
+import { formatDate } from "@/lib/format";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
-import { msg } from "@/lib/i18n/wealth";
-import { VIZ, EMPLOYER, GRID, INK, AXIS_TICK, AXIS_LINE, axisEuro } from "@/lib/theme";
 
-type Line = { key: string; label: string; value: number; color: string; note?: string };
+type Adding = { type: "choose" } | { type: "asset"; kind?: AssetKind; loan?: Loan } | { type: "loan" };
+const SPANS = [{ id: "1", label: "1 an" }, { id: "5", label: "5 ans" }] as const;
 
 export default function PatrimoineEnsemble() {
-  const s = useWealthSnapshot();
-  const w = s.wealth;
-  // Répartition du prix d'acquisition À LA DATE du patrimoine net (mêmes positions que le bilan)
-  const listedSplit = useMemo(() => capitalSplit(w.portfolio.positions, null, s.rates), [w, s.rates]);
+  const s = useWealthSnapshot(); const router = useRouter();
+  const [span, setSpan] = useState<"1" | "5">("5"); const [adding, setAdding] = useState<Adding | null>(null);
+  const employerIds: Set<string> = s.employer.instrumentIds;
 
-  // Évolution : patrimoine net de chaque fin de mois, MÊME définition que le chiffre principal
-  // (lib/finance/wealth.computeWealthEvolution → netWorthOfMonth). Mois sans solde saisi = trou, jamais 0.
-  const evolution = useMemo(() => {
-    if (s.loading) return [] as { label: string; year: number; month: number; Liquidités: number | null; Investissements: number | null; "Non coté": number | null; "Patrimoine net": number | null; status?: string }[];
-    return computeWealthEvolution({ balances: s.balancesCapped, transactions: s.transactions, instruments: s.instruments, histories: s.histories, rates: s.rates, privateInvestments: s.privateInvestments, debts: s.debts },
-      s.valuationBasis, s.referenceDate as Date).map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, year: p.year, month: p.month,
-      Liquidités: p.liquid, Investissements: p.invested, "Non coté": p.unlisted, "Patrimoine net": p.total, status: p.status }));
-  }, [s.loading, s.balancesCapped, s.referenceDate, s.valuationBasis, s.transactions, s.instruments, s.histories, s.rates, s.privateInvestments, s.debts]);
-  const hasUnlisted = evolution.some((e) => (e["Non coté"] ?? 0) > 0);
+  const evolution = useMemo(() => (s.loading ? [] : computeWealthEvolution(s.wealthData, "market", s.referenceDate as Date)), [s.loading, s.wealthData, s.referenceDate]);
+  // Dernier mouvement : entre les deux derniers soldes connus
+  const move = useMemo(() => {
+    const known = evolution.filter((p) => p.liquid != null); if (known.length < 2) return null;
+    const [a, b] = known.slice(-2);
+    const received = (y: number, m: number) => (s.monthTotals as { year: number; month: number; employerEquity?: number }[]).find((t) => t.year === y && t.month === m)?.employerEquity ?? 0;
+    return wealthMoves(s.wealthData, a, b, received);
+  }, [evolution, s.wealthData, s.monthTotals]);
+  const lines = useMemo(() => (s.loading ? [] : wealthLinesAt(s.wealthData, s.wealthAsOf, s.liquidBalance, employerIds)), [s.loading, s.wealthData, s.wealthAsOf, s.liquidBalance, employerIds]);
+  const before = useMemo(() => {
+    if (!move) return new Map<string, number>();
+    const liquid = evolution.find((p) => p.year === move.from.year && p.month === move.from.month)?.liquid ?? null;
+    return new Map(wealthLinesAt(s.wealthData, valueDate(move.from.year, move.from.month, new Date()), liquid, employerIds).filter((l) => l.value != null).map((l) => [l.key, l.value! - l.debt]));
+  }, [move, evolution, s.wealthData, employerIds]);
 
   if (s.loading) return <PageSkeleton />;
   if (s.error) return <ErrorState message={s.error} onRetry={s.refresh} />;
-  if (s.entries.length === 0 && s.liquidBalance == null && s.positions.length === 0) {
-    return (
-      <EmptyState
-        title={msg("wealth.patrimoineEnsemble.votre_patrimoine_apparaitra_ici")}
-        hint={msg("wealth.patrimoineEnsemble.renseignez_le_solde_de")}
-        action={<Link href="/input" className={buttonClass("primary")}>{msg("wealth.patrimoineEnsemble.faire_ma_premiere_saisie")}</Link>}
-      />
-    );
+
+  const assets = s.privateInvestments as Asset[]; const loans = s.debts as Loan[];
+  const saved = (href: string) => { setAdding(null); s.refresh(); router.push(href); };
+  const drawer = adding && <AddDrawer adding={adding} setAdding={setAdding} loans={loans} assets={assets} onSaved={saved} />;
+  if (s.liquidBalance == null && s.positions.length === 0 && assets.length === 0 && loans.length === 0) {
+    return <><EmptyState title="Patrimoine à compléter" action={<div className="flex gap-2"><Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button><Link href="/input" className={buttonClass("secondary")}>Saisie</Link></div>} />{drawer}</>;
   }
 
-  const gain = s.marketValueInfo.pricedTotal - w.listedCost;
+  const total = lines.reduce((a, l) => a + (l.value ?? 0), 0) + s.unvestedIncluded; const debts = lines.reduce((a, l) => a + l.debt, 0);
+  const max = Math.max(1, ...lines.map((l) => Math.max(l.value ?? 0, l.debt)));
+  const shown = evolution.slice(span === "1" ? -13 : -61);
   const mv = s.marketValueInfo;
-  const market = s.valuationBasis === "market";
-
-  // Bilan : chaque position classée une seule fois (épargne-pension, actions de l'employeur, autres cotés)
-  const groups = { listed: 0, pension: 0, employer: 0 };
-  for (const it of w.portfolio.items as any[]) {
-    const v = market ? (it.valueEur ?? it.costEur ?? 0) : (it.costEur ?? 0);
-    const inst = s.instruments.find((i: any) => i.id === it.key);
-    if (inst?.isPensionSavings) groups.pension += v;
-    else if (s.employer.instrumentIds.has(it.key)) groups.employer += v;
-    else groups.listed += v;
-  }
-  const basisNote = market ? "valeur de marché" : "prix d'acquisition";
-  const assetLines: Line[] = [
-    { key: "liquid", label: msg("wealth.patrimoineEnsemble.liquidites"), value: s.liquidBalance ?? 0, color: VIZ[0], note: s.liquidBalance == null ? "aucun solde saisi" : undefined },
-    { key: "listed", label: msg("wealth.patrimoineEnsemble.investissements_cotes"), value: groups.listed, color: VIZ[1], note: basisNote },
-    { key: "pension", label: msg("wealth.pensionPage.epargne_pension"), value: groups.pension, color: VIZ[2], note: basisNote },
-    { key: "employer", label: msg("wealth.patrimoineEnsemble.actions_de_l_employeur"), value: groups.employer, color: EMPLOYER, note: w.unvested > 0 ? `${basisNote} · lots non acquis ${s.includeUnvested ? "inclus" : "exclus"}` : basisNote },
-    ...(s.includeUnvested && w.unvested > 0 ? [{ key: "unvested", label: msg("wealth.patrimoineEnsemble.actions_non_acquises_incluses"), value: w.unvested, color: VIZ[6] }] : []),
-    { key: "private", label: msg("wealth.patrimoineEnsemble.non_cote"), value: s.privateInvestedValue, color: VIZ[3], note: "dernière valorisation" },
-  ].filter((l) => l.key === "liquid" || Math.abs(l.value) > 0.005);
-  const totalAssets = assetLines.reduce((a, l) => a + l.value, 0);
-  const debts = s.totalDebtRemaining;
-  const scale = Math.max(totalAssets, debts, 1);
-  const missingMonths = evolution.filter((e) => e.Liquidités == null);
+  const status = [
+    ...(s.liquidBalance == null ? [{ text: "Comptes à compléter", href: "/input" }] : []),
+    ...(s.pricesReady && mv.unpriced.length ? [{ text: `Cours à compléter : ${mv.unpriced.join(", ")}`, href: "/patrimoine/investissements" }] : []),
+    ...(s.pricesReady && mv.stale.length ? [{ text: `Cours à mettre à jour : ${mv.stale.join(", ")}`, href: "/patrimoine/investissements" }] : []),
+    ...(mv.excluded.length ? [{ text: `Taux de change manquant : ${mv.excluded.join(", ")}` }] : []),
+  ];
+  const closed = assets.filter((a) => a.closedAt);
 
   return (
-    <div className="space-y-8">
-      <PageHeader title={msg("wealth.patrimoineEnsemble.patrimoine")}>
-        <ValuationSwitch basis={s.valuationBasis} />
-      </PageHeader>
+    <div className="rise space-y-9">
+      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
+        explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
+        aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>
+        {shown.filter((p) => p.total != null).length > 1 && <div className="mt-6">
+          {evolution.length > 13 && <div className="flex justify-end mb-1"><Segmented label="Période" items={SPANS} value={span} onChange={setSpan} /></div>}
+          <AssetsDebtsChart title="Actifs et dettes" points={shown.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, assets: p.total == null ? null : p.total + (p.debts ?? 0), debts: p.total == null ? null : p.debts, status: p.status }))} />
+        </div>}
+      </Statement>
 
-      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && w.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
-        tip="Total des actifs − dettes restantes, sur la base choisie (prix d'acquisition ou valeur de marché), toutes les composantes à la date du dernier solde de fin de mois."
-        aside={[{ label: "Total des actifs", value: totalAssets }, { label: "Dettes", value: debts }]}
-        explain={<><ChangeLine change={wealthChange(s)} />{wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}<div className="mt-2"><DataAsOf s={s} /></div></>}
-        status={[
-          ...(s.liquidBalance == null ? [{ text: <>Solde non saisi : liquidités non comptées <Link href="/input">compléter la saisie</Link></> }] : []),
-          ...(s.pricesReady && mv.unpriced.length ? [{ text: <>Prix indisponible : {mv.unpriced.join(", ")} <Link href="/patrimoine/investissements?vue=positions">corriger</Link></> }] : []),
-          ...(s.pricesReady && mv.stale.length ? [{ text: <>Prix périmé : {mv.stale.join(", ")} <Link href="/patrimoine/investissements?vue=positions">mettre à jour</Link></> }] : []),
-          ...(mv.excluded.length ? [{ text: <>Taux de change indisponible : {mv.excluded.join(", ")} exclu{mv.excluded.length > 1 ? "s" : ""} des totaux</> }] : []),
-        ]} />
-      <SavingsStock s={s} />
+      {move && <Movers label="Ce qui a bougé" saved={move.saved} revalued={move.revalued} repaid={move.repaid} />}
 
-      <section className="grid lg:grid-cols-[1.15fr_1fr] gap-10 items-start">
-        {/* Bilan : actifs → passifs → patrimoine net */}
-        <div aria-labelledby="h-bilan">
-          <h2 id="h-bilan" className="text-h2 text-ink">{msg("wealth.patrimoineEnsemble.bilan")}</h2>
-          <div className="mt-3 space-y-1.5" aria-hidden="true">
-            <div className="h-2.5 rounded-full overflow-hidden flex bg-gray-100" style={{ width: `${(totalAssets / scale) * 100}%` }}>
-              {assetLines.filter((l) => l.value > 0).map((l) => <div key={l.key} style={{ width: `${totalAssets > 0 ? (l.value / totalAssets) * 100 : 0}%`, backgroundColor: l.color }} />)}
-            </div>
-            {debts > 0 && <div className="h-2.5 rounded-full bg-ink/25" style={{ width: `${(debts / scale) * 100}%` }} />}
-          </div>
-          <dl className="mt-4 text-sm">
-            <dt className="text-small font-medium text-muted pb-1">{msg("wealth.patrimoineEnsemble.actifs")}</dt>
-            {assetLines.map((l) => (
-              <div key={l.key} className="flex items-center justify-between gap-3 py-2 border-t border-line">
-                <dt className="flex items-center gap-2 text-gray-700 min-w-0"><span aria-hidden="true" className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: l.color }} /><span className="truncate">{l.label}</span>{l.note && <span className="text-caption text-muted hidden sm:inline">· {l.note}</span>}</dt>
-                <dd className="tabular-nums text-ink"><Amount value={l.value} digits={0} /></dd>
-              </div>
-            ))}
-            <div className="flex items-center justify-between py-2 border-t border-line font-medium"><dt>{msg("wealth.patrimoineEnsemble.total_des_actifs")}</dt><dd className="tabular-nums"><Amount value={totalAssets} digits={0} /></dd></div>
-            <dt className="text-small font-medium text-muted pt-4 pb-1">{msg("wealth.patrimoineEnsemble.passifs")}</dt>
-            <div className="flex items-center justify-between gap-3 py-2 border-t border-line">
-              <dt className="flex items-center gap-2 text-gray-700"><span aria-hidden="true" className="w-2 h-2 rounded-sm bg-ink/25" />{msg("wealth.patrimoineEnsemble.dettes_capital_restant_du")}</dt>
-              <dd className="tabular-nums text-ink">{debts > 0 ? <>−<Amount value={debts} digits={0} /></> : <Amount value={0} digits={0} />}</dd>
-            </div>
-            <div className="flex items-center justify-between py-2.5 border-t-2 border-ink/20 mt-1 font-semibold text-ink"><dt>{msg("wealth.patrimoineEnsemble.patrimoine_net")}</dt><dd className="tabular-nums"><Amount value={s.totalWealth} digits={0} /></dd></div>
-          </dl>
-          <Link href="/patrimoine/dettes" className="text-small text-accent-strong hover:underline">{msg("wealth.patrimoineEnsemble.voir_les_dettes")}</Link>
+      <section aria-labelledby="h-own">
+        <div className="flex items-center justify-between gap-4 pb-3">
+          <h2 id="h-own" className="text-h2 text-ink">Ce que je possède</h2>
+          <Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button>
         </div>
-
-        {/* Valorisation des investissements cotés : les deux bases, toujours visibles */}
-        <div className="lg:border-l lg:border-line lg:pl-8">
-          <h2 className="text-h2 text-ink">{msg("wealth.patrimoineEnsemble.investissements_cotes")}</h2>
-          <dl className="grid grid-cols-2 gap-4 mt-4">
-            <div>
-              <dt className="text-xs text-muted">{msg("wealth.patrimoineEnsemble.prix_d_acquisition")}</dt>
-              <dd className="text-lg font-semibold tabular-nums"><Amount value={w.listedCost} digits={0} /></dd>
-              <p className="text-xs text-muted">{listedSplit.employer > 0 ? <>{msg("wealth.patrimoineEnsemble.votre_argent")}<Amount value={listedSplit.own} digits={0} />{msg("wealth.patrimoineEnsemble.apport_de_l_employeur")}<Amount value={listedSplit.employer} digits={0} />{listedSplit.reinvested > 0 && <>{msg("wealth.patrimoineEnsemble.dividendes_reinvestis")}<Amount value={listedSplit.reinvested} digits={0} /></>}</> : "Ce que vous avez payé (frais compris) pour les titres détenus"}</p>
-            </div>
-            <div>
-              <dt className="text-xs text-muted flex items-center gap-1.5">Valeur de marché
-                {s.pricesReady && (mv.unpriced.length + mv.excluded.length > 0 ? <StatusBadge status="missing" /> : mv.stale.length > 0 ? <StatusBadge status="stale" /> : <StatusBadge status="live" />)}
-              </dt>
-              <dd className="text-lg font-semibold tabular-nums">{s.pricesReady ? <Amount value={mv.pricedTotal} digits={0} /> : <span className="text-gray-400">{msg("wealth.patrimoineEnsemble.chargement")}</span>}</dd>
-              <p className="text-xs text-muted">{mv.complete ? "Quantité × dernier prix (cours, VNI, relevé)" : "Positions avec un prix valide uniquement"}</p>
-            </div>
-          </dl>
-          {s.pricesReady && s.positions.length > 0 && !mv.complete && (
-            <p className="text-small text-muted">{msg("wealth.patrimoineEnsemble.plus_value_latente_non")}</p>
-          )}
-          {s.pricesReady && s.positions.length > 0 && mv.complete && (
-            <p className={`text-sm mt-4 tabular-nums ${gain >= 0 ? "text-positive" : "text-negative"}`}>
-              Plus-value latente : {gain >= 0 ? "+" : "−"}<Amount value={Math.abs(gain)} />
-              {w.listedCost > 0 && ` (${formatPct((gain / w.listedCost) * 100, 1, true)})`}
-              {listedSplit.employer > 0 && <span className="block text-caption text-muted">Prix d'acquisition dont apport de l'employeur <Amount value={listedSplit.employer} digits={0} /> (non compté comme plus-value)</span>}
-            </p>
-          )}
-          <Link href="/patrimoine/investissements" className="inline-block text-sm text-accent-strong font-medium mt-4">{msg("wealth.patrimoineEnsemble.voir_les_positions_2")}</Link>
-        </div>
-      </section>
-
-      <section aria-label={msg("wealth.patrimoineEnsemble.evolution_du_patrimoine")}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-          <h2 className="text-h2 text-ink">{msg("wealth.patrimoineEnsemble.evolution")}</h2>
-          <p className="text-xs text-muted">Patrimoine net en fin de mois : liquidités + investissements {market ? "en valeur de marché" : "au prix d'acquisition"} + non coté − dettes, tout à la même date</p>
-        </div>
-        {evolution.length > 0 ? (
-          <div>
-            <ChartFrame title={msg("wealth.patrimoineEnsemble.liquidites_et_investissements")} question={`${evolution[0].label} → ${evolution[evolution.length - 1].label}, empilés`}
-              summary={`${evolution.length - missingMonths.length} mois avec solde sur ${evolution.length}. Aires empilées : actifs ; ligne : patrimoine net (dettes déduites). Un mois sans solde saisi est un trou, pas un zéro.`}
-              table={{ columns: [{ label: msg("wealth.patrimoineEnsemble.mois") }, { label: msg("wealth.patrimoineEnsemble.liquidites"), numeric: true }, { label: `Investissements (${basisNote})`, numeric: true }, { label: msg("wealth.patrimoineEnsemble.non_cote"), numeric: true }, { label: "Patrimoine net", numeric: true }],
-                rows: evolution.map((e) => [e.label, e.Liquidités, e.Investissements, e["Non coté"], e["Patrimoine net"]]) }}>
-            <LazyChart width="100%" height={280}>
-              <ComposedChart data={evolution}>
-                <CartesianGrid strokeDasharray="3 3" stroke={GRID} vertical={false} />
-                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: AXIS_LINE }} minTickGap={16} />
-                <YAxis className={MONEY_AXIS} tick={AXIS_TICK} tickFormatter={axisEuro} width={56} tickLine={false} axisLine={false} />
-                <Tooltip content={<MoneyTooltip statusKey="status" />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area isAnimationActive={false} type="linear" dataKey="Liquidités" stackId="1" stroke={VIZ[0]} fill={VIZ[0]} fillOpacity={0.18} strokeWidth={1.5} />
-                <Area isAnimationActive={false} type="linear" dataKey="Investissements" stackId="1" stroke={VIZ[1]} fill={VIZ[1]} fillOpacity={0.22} strokeWidth={1.5} />
-                {hasUnlisted && <Area isAnimationActive={false} type="linear" dataKey="Non coté" stackId="1" stroke={VIZ[3]} fill={VIZ[3]} fillOpacity={0.22} strokeWidth={1.5} />}
-                <ChartLine isAnimationActive={false} type="linear" dataKey="Patrimoine net" stroke={INK} strokeWidth={2} dot={false} connectNulls={false} />
-              </ComposedChart>
-            </LazyChart>
-            {missingMonths.length > 0 && (
-              <p className="text-caption text-muted mt-2">Solde manquant : {missingMonths.map((m) => m.label).join(", ")} · <Link href={`/input?periode=${missingMonths[0].year}-${String(missingMonths[0].month).padStart(2, "0")}`} className="text-accent-strong hover:underline">{msg("wealth.patrimoineEnsemble.completer_la_saisie")}</Link></p>
-            )}
-            </ChartFrame>
-          </div>
-        ) : (
-          <EmptyState title={msg("wealth.patrimoineEnsemble.pas_encore_d_historique")} hint={msg("wealth.patrimoineEnsemble.renseignez_un_solde_de")} />
+        {debts > 0 && <p className="own-legend" aria-hidden="true"><span className="is-own">À moi</span><span className="is-owed">À rembourser</span></p>}
+        <ul className="own-list">
+          {lines.map((l) => <Row key={l.key} l={l} max={max} move={l.value != null && before.has(l.key) ? l.value - l.debt - before.get(l.key)! : null}
+            onAddAsset={l.kind === "loan" ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />)}
+          {s.unvestedIncluded > 0 && <li className="own-row"><Link href="/patrimoine/actions-employeur" className="own-name">Actions non acquises</Link><span className="own-bar" /><span className="own-move" /><span className="own-value"><Amount value={s.unvestedIncluded} digits={0} /></span></li>}
+        </ul>
+        {closed.length > 0 && (
+          <details className="mt-4"><summary className="cursor-pointer text-small text-muted">Vendus · {closed.length}</summary>
+            <ul className="own-list mt-2">{closed.map((a) => <li key={a.id} className="own-row is-closed"><Link href={`/patrimoine/actifs/${a.id}`} className="own-name">{a.name}<small>{formatDate(a.closedAt!)}</small></Link><span className="own-bar" /><span className="own-move" /><span className="own-value">{a.closedAmount == null ? "—" : <Amount value={a.closedAmount} digits={0} currency={a.currency} />}</span></li>)}</ul>
+          </details>
         )}
       </section>
 
-      <HouseholdWealth myWealth={s.netWorthCost} asOf={s.liquidBalance != null ? s.wealthAsOf : null} refDate={s.referenceDate} />
+      <HouseholdWealth myWealth={s.netWorthCost} refDate={s.referenceDate as Date} />
+      {drawer}
     </div>
+  );
+}
+
+function Row({ l, max, move, onAddAsset }: { l: WealthLine; max: number; move: number | null; onAddAsset?: () => void }) {
+  const own = Math.max((l.value ?? 0) - l.debt, 0), owed = l.debt;
+  return (
+    <li className="own-row">
+      <span className="own-name">
+        <Link href={l.href} className="own-link">{l.label}</Link>
+        {l.kind !== "loan" && l.debt > 0 && l.value != null && <small>À moi <Amount value={l.value - l.debt} digits={0} /></small>}
+        {onAddAsset && <button type="button" onClick={onAddAsset}>Ajouter le bien</button>}
+      </span>
+      <span className="own-bar" aria-hidden="true"><span className="is-own" style={{ width: `${(own / max) * 100}%` }} /><span className="is-owed" style={{ width: `${(owed / max) * 100}%` }} /></span>
+      <span className="own-move">{move != null && Math.abs(move) >= 0.5 && <Signed value={move} />}</span>
+      <span className="own-value">{l.incomplete && l.value == null ? <span className="text-warning text-small font-normal">à compléter</span> : l.kind === "loan" ? <>−<Amount value={l.debt} digits={0} /></> : <Amount value={l.value ?? 0} digits={0} />}</span>
+    </li>
+  );
+}
+
+const TILES: { label: string; add: Adding | string }[] = [
+  { label: ASSET_KIND_LABEL.real_estate, add: { type: "asset", kind: "real_estate" } }, { label: ASSET_KIND_LABEL.vehicle, add: { type: "asset", kind: "vehicle" } },
+  { label: "Placement", add: "/patrimoine/investissements?vue=operations&nouveau=1" }, { label: "Compte", add: "/patrimoine/comptes" },
+  { label: ASSET_KIND_LABEL.private_loan, add: { type: "asset", kind: "private_loan" } }, { label: ASSET_KIND_LABEL.company, add: { type: "asset", kind: "company" } },
+  { label: "Autre actif", add: { type: "asset", kind: "other" } }, { label: "Prêt à rembourser", add: { type: "loan" } },
+];
+function AddDrawer({ adding, setAdding, loans, assets, onSaved }: { adding: Adding; setAdding: (a: Adding | null) => void; loans: Loan[]; assets: Asset[]; onSaved: (href: string) => void }) {
+  const close = () => setAdding(null);
+  if (adding.type === "asset") return <AssetForm kind={adding.kind} loan={adding.loan} loans={loans} onClose={close} onSaved={(id) => onSaved(`/patrimoine/actifs/${id}`)} />;
+  if (adding.type === "loan") return <LoanForm assets={assets} onClose={close} onSaved={(id) => onSaved(`/patrimoine/prets/${id}`)} />;
+  return (
+    <Drawer open title="Ajouter" onClose={close}>
+      <div className="grid grid-cols-2 gap-3">
+        {TILES.map((t) => typeof t.add === "string" ? <Link key={t.label} href={t.add} className="add-tile">{t.label}</Link>
+          : <button key={t.label} type="button" className="add-tile" onClick={() => setAdding(t.add as Adding)}>{t.label}</button>)}
+      </div>
+    </Drawer>
   );
 }

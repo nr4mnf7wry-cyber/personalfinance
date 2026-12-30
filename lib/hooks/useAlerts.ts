@@ -47,7 +47,7 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
       holdings: s.portfolio.items.map((i: any) => ({ name: s.instruments.find((x: any) => x.id === i.key)?.name ?? i.key, status: i.status, priceDate: i.price?.date ?? null })),
       drift: Object.keys(targets).length ? driftFromTarget(classRows, targets) : [],
       pension: ps && ps.ok ? { remaining: ps.remaining, deadline: deadline(s.taxParams, "pension.deadline_mmdd", y) } : null,
-      simulatedGoals: (prefs.lastSimulation?.goals ?? []).map((g) => ({ ...g, at: prefs.lastSimulation!.at })),
+      simulatedGoals: [],
       employer: s.employer.instrumentIds.size || (prefs.employerPlans ?? []).length ? {
         events: s.employer.timeline,
         concentrationPct: s.employerShareOfNetWorth, // même calcul que le panneau Répartition (valeur de marché, même date)

@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import InfoTip from "@/components/ui/InfoTip";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { formatDate, formatNumber } from "@/lib/format";
 import { msg } from "@/lib/i18n/tax";
@@ -25,7 +24,7 @@ export default function TaxParameters() {
   const toCheck = list.filter((p) => p.status !== "checked").length;
   return (
     <div className="space-y-8 max-w-4xl">
-      <p className="text-small flex items-center gap-2">{toCheck > 0 && <strong className="text-warning">{toCheck} à vérifier</strong>}<InfoTip concept="parametres-fiscaux" /></p>
+      <p className="text-small flex items-center gap-2">{toCheck > 0 && <strong className="text-warning">{toCheck} à vérifier</strong>}</p>
       {years.map((y) => (
         <section key={y} aria-labelledby={`y-${y}`}>
           <h2 id={`y-${y}`} className="text-sm font-semibold mb-2 px-1">Revenus {y} <span className="font-normal text-muted">· exercice d'imposition {y + 1} · {list.filter((p) => p.incomeYear === y).length} paramètres</span></h2>

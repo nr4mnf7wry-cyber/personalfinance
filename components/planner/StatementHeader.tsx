@@ -4,7 +4,6 @@
 // Mêmes chiffres dans Saisie et Plan › Ce mois (computeCalendarMonth) — aucun calcul ici.
 import { memo, useState } from "react";
 import Amount from "@/components/ui/Amount";
-import InfoTip from "@/components/ui/InfoTip";
 import type { CalendarMonth } from "@/lib/calendar/month";
 import { useTween } from "@/lib/hooks/useTween";
 
@@ -56,7 +55,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
     <section aria-label="Relevé du mois" className="statement">
       <div className="statement-hero">
         <div className="min-w-0">
-          <p className="statement-label">Reste à dépenser<InfoTip text="Revenus − charges fixes (payées et prévues) − épargne visée (celle du plan actif s'il existe) − dépenses variables − dépenses planifiées non payées. L'épargne réelle se mesure en fin de mois avec vos soldes." /></p>
+          <p className="statement-label">Reste à dépenser</p>
           {reste.shown == null
             ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à indiquer</p>
             : <p className={`statement-figure ${negative ? "text-negative" : ""}`} aria-live="polite"><Amount value={reste.shown} digits={0} subtle /></p>}

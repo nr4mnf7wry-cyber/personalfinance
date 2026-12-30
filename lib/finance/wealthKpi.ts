@@ -19,9 +19,7 @@ export function wealthChange(s: any): KpiChange {
 
 export function wealthStatus(s: any): { status: DataStatus } | undefined {
   const m = s.marketValueInfo;
-  // devises sans taux (coté ou non coté) : composante exclue des totaux, quelle que soit la base
-  if (m?.excluded?.length && s.valuationBasis !== "market") return { status: "check" };
-  if (s.valuationBasis !== "market") return undefined;
+  if (!m) return undefined;
   if (m.excluded.length || m.unpriced.length) return { status: "check" };
   if (m.stale.length) return { status: "stale" };
   return undefined;

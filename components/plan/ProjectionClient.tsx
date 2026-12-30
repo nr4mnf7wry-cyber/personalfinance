@@ -1,22 +1,18 @@
 "use client";
-// Plan › Projection : « Selon le plan » (patrimoine net actuel + capacité d'épargne du plan + effet marché, objectifs en jalons)
-// par défaut quand un plan actif existe ; éventail Monte Carlo libre, comparaison de scénarios et projection simple restent
-// disponibles. Hypothèses du Plan : le même jeu que les objectifs et le plan.
+// Plan › Projection : une seule projection, selon le plan. Hypothèses : le même jeu que les objectifs et le plan.
 import AssumptionsPanel from "@/components/plan/AssumptionsPanel";
-import SimulatorTabs from "@/components/planning/SimulatorTabs";
+import PlanProjection from "@/components/plan/PlanProjection";
 import PageHeader from "@/components/ui/PageHeader";
-import { useAssumptions } from "@/lib/hooks/useAssumptions";
+import { useAssumptionsFrom } from "@/lib/hooks/useAssumptions";
+import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
 export default function ProjectionClient() {
-  const a = useAssumptions();
+  const s = useWealthSnapshot(); const a = useAssumptionsFrom(s);
   return (
-    <div className="space-y-6">
-      <PageHeader title="Projection" subtitle="Patrimoine net projeté selon le plan, objectifs en jalons" />
-      <details className="group">
-        <summary className="cursor-pointer text-sm font-medium inline-flex items-center gap-2">Hypothèses du Plan<span className="text-caption font-normal text-muted">capacité, rendements, inflation — partagées avec vos objectifs</span></summary>
-        <div className="mt-3"><AssumptionsPanel a={a} /></div>
-      </details>
-      <SimulatorTabs />
+    <div className="space-y-8">
+      <PageHeader title="Projection" />
+      <PlanProjection s={s} A={a} />
+      <details><summary className="cursor-pointer text-h2 text-ink">Hypothèses</summary><div className="mt-4"><AssumptionsPanel a={a} compact /></div></details>
     </div>
   );
 }

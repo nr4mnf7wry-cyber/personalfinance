@@ -17,7 +17,7 @@ export function Autres({ p, up, t, onDelete }: StepProps & { t: TaxSheet; onDele
             {t.prefilled.has(`v${k}`) && <p className="text-caption text-info mb-1">{msg("tax.stepAutres.repris_de_dettes_credit")}</p>}
             <Grid>
               <Text label={msg("tax.stepAutres.vehicule")} value={v.label} onChange={(x) => up((d) => { d.vehicles[k].label = x ?? ""; })} />
-              <Eur label={msg("tax.stepAutres.taxe_de_circulation_annuelle")} value={v.annualTax} onChange={(x) => up((d) => { d.vehicles[k].annualTax = x; })} tip={msg("tax.stepAutres.montant_de_l_avis")} />
+              <Eur label={msg("tax.stepAutres.taxe_de_circulation_annuelle")} value={v.annualTax} onChange={(x) => up((d) => { d.vehicles[k].annualTax = x; })} />
               <Eur label={msg("tax.stepAutres.taxe_de_mise_en")} value={v.registrationTax} onChange={(x) => up((d) => { d.vehicles[k].registrationTax = x; })} />
             </Grid>
             <button className="text-caption text-muted hover:text-negative mt-1" onClick={() => up((d) => { d.vehicles.splice(k, 1); })}>{msg("tax.estateClient.retirer")}</button>

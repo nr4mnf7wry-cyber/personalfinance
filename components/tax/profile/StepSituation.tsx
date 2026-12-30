@@ -11,13 +11,13 @@ export function Situation({ p, up }: StepProps) {
     <div className="space-y-5">
       <Block title={msg("tax.stepSituation.residence")}>
         <Grid>
-          <Field label={msg("tax.stepSituation.region")} tip={msg("tax.stepSituation.region_de_votre_domicile")}>{(id) => (
+          <Field label={msg("tax.stepSituation.region")}>{(id) => (
             <select id={id} className={`mt-1 ${inputClass}`} value={p.region ?? ""} onChange={(e) => up((d) => { d.region = (e.target.value || null) as any; })}>
               <option value="">{msg("tax.currencyInput.non_renseigne")}</option>{Object.entries(REGIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           )}</Field>
           <Text label={msg("tax.stepSituation.commune")} value={p.municipality} onChange={(v) => up((d) => { d.municipality = v; })} />
-          <Num label={msg("tax.stepSituation.taux_additionnel_communal")} value={p.municipalRate} step={0.1} min={0} max={20} onChange={(v) => up((d) => { d.municipalRate = v; })} tip={msg("tax.stepSituation.pourcentage_applique_a_l")} />
+          <Num label={msg("tax.stepSituation.taux_additionnel_communal")} value={p.municipalRate} step={0.1} min={0} max={20} onChange={(v) => up((d) => { d.municipalRate = v; })} />
           <YesNo label={msg("tax.stepSituation.resident_fiscal_belge")} value={p.taxResidentBE} onChange={(v) => up((d) => { d.taxResidentBE = v; })} />
         </Grid>
         {p.taxResidentBE === false && <p className="text-small text-warning">{msg("tax.stepSituation.non_residents_regles_differentes")}</p>}
@@ -29,9 +29,9 @@ export function Situation({ p, up }: StepProps) {
               <option value="">{msg("tax.currencyInput.non_renseigne")}</option>{Object.entries(MARITAL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           )}</Field>
-          {(p.marital === "married" || p.marital === "legal_cohab") && <YesNo label={msg("tax.stepSituation.mariage_ou_cohabitation_legale")} value={p.statusChangedThisYear} onChange={(v) => up((d) => { d.statusChangedThisYear = v; })} tip={msg("tax.stepSituation.l_annee_du_mariage")} />}
+          {(p.marital === "married" || p.marital === "legal_cohab") && <YesNo label={msg("tax.stepSituation.mariage_ou_cohabitation_legale")} value={p.statusChangedThisYear} onChange={(v) => up((d) => { d.statusChangedThisYear = v; })} />}
           {(p.marital === "divorced" || p.marital === "widowed" || p.marital === "single" || p.marital === "de_facto") && <YesNo label={msg("tax.stepSituation.separation_ou_changement_cette")} value={p.statusChangedThisYear} onChange={(v) => up((d) => { d.statusChangedThisYear = v; })} />}
-          {p.marital !== "married" && p.marital !== "legal_cohab" && <YesNo label={msg("tax.stepSituation.parent_isole_avec_enfant")} value={p.singleParent} onChange={(v) => up((d) => { d.singleParent = v; })} tip={msg("tax.stepSituation.supplement_de_quotite_exemptee")} />}
+          {p.marital !== "married" && p.marital !== "legal_cohab" && <YesNo label={msg("tax.stepSituation.parent_isole_avec_enfant")} value={p.singleParent} onChange={(v) => up((d) => { d.singleParent = v; })} />}
         </Grid>
         {p.marital === "de_facto" && <Note>{msg("tax.stepSituation.cohabitants_de_fait_chacun")}</Note>}
       </Block>
@@ -62,8 +62,8 @@ export function Situation({ p, up }: StepProps) {
               <Text label={msg("tax.stepSituation.prenom")} value={dep.label} onChange={(v) => up((d) => { d.dependants[k].label = v ?? ""; })} />
               <Num label={msg("tax.stepSituation.annee_de_naissance")} value={dep.birthYear} min={1900} max={2100} onChange={(v) => up((d) => { d.dependants[k].birthYear = v; })} />
               <YesNo label={msg("tax.stepSituation.handicap_compte_double")} value={dep.disabled} onChange={(v) => up((d) => { d.dependants[k].disabled = v; })} />
-              {dep.kind === "child" && <YesNo label={msg("tax.stepSituation.coparentage_hebergement_egalitaire")} value={dep.coParenting} onChange={(v) => up((d) => { d.dependants[k].coParenting = v; })} tip={msg("tax.stepSituation.les_supplements_sont_alors")} />}
-              <Eur label={msg("tax.stepSituation.ressources_nettes_de_la")} value={dep.netResources} onChange={(v) => up((d) => { d.dependants[k].netResources = v; })} tip={msg("tax.stepSituation.au_dela_d_un")} />
+              {dep.kind === "child" && <YesNo label={msg("tax.stepSituation.coparentage_hebergement_egalitaire")} value={dep.coParenting} onChange={(v) => up((d) => { d.dependants[k].coParenting = v; })} />}
+              <Eur label={msg("tax.stepSituation.ressources_nettes_de_la")} value={dep.netResources} onChange={(v) => up((d) => { d.dependants[k].netResources = v; })} />
             </Grid>
             <button className="text-caption text-muted hover:text-negative mt-2" onClick={() => up((d) => { d.dependants.splice(k, 1); })}>{msg("tax.estateClient.retirer")}</button>
           </div>

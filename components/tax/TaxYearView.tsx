@@ -7,7 +7,6 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase, inputClass } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { errorOf, getJson, sendJson } from "@/lib/api";
@@ -25,11 +24,11 @@ import { pensionSavingsStatus } from "@/lib/tax/params";
 type Interest = { id: string; incomeYear: number; institution: string; accountLabel: string | null; isRegulated: boolean; holder: string; grossInterest: number; withholdingTax: number };
 const eur = (v: number) => <Amount value={v} />;
 
-function Section({ title, tip, children, status }: { title: string; tip?: string; children: React.ReactNode; status?: React.ReactNode }) {
+function Section({ title, children, status }: { title: string; children: React.ReactNode; status?: React.ReactNode }) {
   return (
     <section className="card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-        <h2 className="text-sm font-semibold">{title}{tip && <InfoTip text={tip} />}</h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         {status}
       </div>
       {children}
@@ -145,7 +144,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
       </>}
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <Section title={msg("tax.pensionPage.epargne_pension")} tip={msg("tax.taxYearView.reduction_d_impot_sur")}>
+        <Section title={msg("tax.pensionPage.epargne_pension")}>
           {!pension.hasProducts ? <p className="text-sm text-muted">{msg("tax.taxYearView.aucun_produit_d_epargne")}</p>
             : !pension.status.ok ? <Warn>{pension.status.reason}</Warn> : (
             <dl>
@@ -156,7 +155,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           )}
         </Section>
 
-        <Section title={msg("tax.taxYearView.comptes_d_epargne_reglementes")} tip={msg("tax.taxYearView.les_interets_sont_exoneres")}>
+        <Section title={msg("tax.taxYearView.comptes_d_epargne_reglementes")}>
           {!savings.ok ? <Warn>{savings.reason}</Warn> : savings.perHolder.length === 0 ? <p className="text-sm text-muted">Aucun intérêt saisi pour {year}.</p> : (
             <ul className="space-y-2">
               {savings.perHolder.map((h) => (
@@ -186,7 +185,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           )}
         </Section>
 
-        <Section title={msg("tax.taxYearView.dividendes")} tip={msg("tax.taxYearView.l_exoneration_via_la")}>
+        <Section title={msg("tax.taxYearView.dividendes")}>
           <dl>
             <Row l="Dividendes bruts" v={<Amount value={dividends.totals.gross} />} />
             <Row l="Précompte retenu" v={<Amount value={dividends.totals.withheld} />} />
@@ -197,7 +196,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           {dividends.totals.excludedCount > 0 && <p className="text-small text-muted">{dividends.totals.excludedCount} distribution(s) de fonds/ETF non éligibles — vérifiez le type des instruments.</p>}
         </Section>
 
-        <Section title={msg("tax.taxYearView.taxes_sur_les_transactions")} tip={msg("tax.taxYearView.tob_taxe_sur_les")}>
+        <Section title={msg("tax.taxYearView.taxes_sur_les_transactions")}>
           <dl>
             <Row l="TOB payée" v={<Amount value={tob.paid} />} />
             {tob.expected > 0 && <Row l="TOB attendue selon les paramètres" v={<Amount value={tob.expected} />} />}
@@ -209,7 +208,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
           {tob.gaps.length > 0 && <p className="text-xs text-warning mt-2">TOB saisie différente du montant attendu : {tob.gaps.join(" ; ")}.</p>}
         </Section>
 
-        <Section title={msg("tax.taxYearView.plus_values_sur_actifs")} tip={msg("tax.taxYearView.taxe_de_10_sur")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.estimation")}</span>}>
+        <Section title={msg("tax.taxYearView.plus_values_sur_actifs")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.estimation")}</span>}>
           <dl>
             <Row l="Plus-values réalisées" v={<Amount value={cgt.gains} />} />
             <Row l="Moins-values de l'année" v={cgt.losses > 0 ? <>−<Amount value={cgt.losses} /></> : <Amount value={0} />} />
@@ -226,7 +225,7 @@ export default function TaxYearView({ embeddedYear, onChange }: { embeddedYear?:
         </Section>
 
         {(emp.lots.length > 0 || emp.dividends.count > 0 || emp.sales.length > 0) && (
-          <Section title={msg("tax.patrimoineEnsemble.actions_de_l_employeur")} tip={msg("tax.taxYearView.actions_de_matching_gratuites")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.reel_et_estimation")}</span>}>
+          <Section title={msg("tax.patrimoineEnsemble.actions_de_l_employeur")} status={<span className="text-xs text-muted">{msg("tax.taxYearView.reel_et_estimation")}</span>}>
             <Note>{msg("tax.taxYearView.le_traitement_fiscal_depend")}</Note>
             {emp.lots.length > 0 && (
               <ul className="divide-y divide-line text-sm mb-3">

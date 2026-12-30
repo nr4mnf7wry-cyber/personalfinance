@@ -11,7 +11,6 @@ import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import RowMenu from "@/components/ui/RowMenu";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -191,7 +190,7 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
       <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
       {al && al.parts.length === 1 && al.contributionsAfter === 0 ? (
         <p className="text-sm flex justify-between gap-3"><span>{al.parts[0].label}{al.parts[0].asOf && <span className="text-caption text-muted"> · au {new Date(al.parts[0].asOf).toLocaleDateString("fr-BE")}</span>}
-          {d.assumptions.allocationMode === "priority" && <InfoTip text="Source partagée : l'objectif le plus prioritaire se remplit d'abord jusqu'à sa cible, le suivant reçoit le reste." />}</span>
+          </span>
           <span className="tabular-nums">{al.parts[0].amount == null ? "—" : <Amount value={al.parts[0].amount} digits={0} />}</span></p>
       ) : !al ? (
         <p className="text-sm text-muted">{p.currentSource}. {p.goal.currentMode === "manual" ? "" : "Reliez un compte, un placement ou votre épargne totale pour un suivi automatique."}</p>

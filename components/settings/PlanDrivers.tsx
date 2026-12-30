@@ -5,7 +5,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { MonthSelect, OptNumber, SourceNote } from "@/components/settings/PlanInputs";
 import { fieldBase } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { getJson } from "@/lib/api";
 import { PILLAR_LABEL, PILLARS } from "@/lib/calendar/month";
@@ -13,19 +12,19 @@ import { formatPct } from "@/lib/format";
 import type { Driver } from "@/lib/hooks/usePlanData";
 import { setDriver, type DriverRow, type DriversResponse } from "@/lib/hooks/usePlanSettings";
 
-type Row = { type: Driver["type"]; target: string | null; label: string; unit: string; min: number; max: number; month?: boolean; optional?: boolean; tip?: string; removable?: boolean };
+type Row = { type: Driver["type"]; target: string | null; label: string; unit: string; min: number; max: number; month?: boolean; optional?: boolean; removable?: boolean };
 const SALARY: Row[] = [
   { type: "indexation", target: null, label: "Indexation", unit: "%", min: -10, max: 30, month: true },
   { type: "raise", target: null, label: "Augmentation", unit: "%", min: -50, max: 100, optional: true },
-  { type: "bonus", target: null, label: "Prime annuelle", unit: "€", min: 0, max: 1_000_000, optional: true, tip: "Montant net attendu sur l'année." },
-  { type: "bonus", target: "holiday_pay", label: "Pécule de vacances", unit: "€", min: 0, max: 1_000_000, month: true, optional: true, tip: "Vide : montant repris du salaire de l'an dernier." },
-  { type: "bonus", target: "thirteenth_month", label: "13e mois", unit: "€", min: 0, max: 1_000_000, month: true, optional: true, tip: "Vide : montant repris du salaire de l'an dernier." },
+  { type: "bonus", target: null, label: "Prime annuelle", unit: "€", min: 0, max: 1_000_000, optional: true },
+  { type: "bonus", target: "holiday_pay", label: "Pécule de vacances", unit: "€", min: 0, max: 1_000_000, month: true, optional: true },
+  { type: "bonus", target: "thirteenth_month", label: "13e mois", unit: "€", min: 0, max: 1_000_000, month: true, optional: true },
 ];
 const INFLATION: Row[] = [
   { type: "inflation", target: null, label: "Inflation générale", unit: "%", min: -10, max: 30 },
-  ...PILLARS.map((p): Row => ({ type: "inflation_pillar", target: p, label: PILLAR_LABEL[p], unit: "%", min: -10, max: 50, optional: true, tip: "Vide : inflation générale." })),
+  ...PILLARS.map((p): Row => ({ type: "inflation_pillar", target: p, label: PILLAR_LABEL[p], unit: "%", min: -10, max: 50, optional: true })),
 ];
-const categoryRow = (name: string): Row => ({ type: "inflation_category", target: name, label: name, unit: "%", min: -50, max: 200, optional: true, removable: true, tip: "Vide : inflation du pilier, sinon générale." });
+const categoryRow = (name: string): Row => ({ type: "inflation_category", target: name, label: name, unit: "%", min: -50, max: 200, optional: true, removable: true });
 /** Catégories de l'inflation par catégorie : celles qui ont une hypothèse enregistrée, puis celles ajoutées (sans doublon). */
 export function categoryTargets(list: Pick<Driver, "type" | "target">[], added: string[]): string[] {
   return Array.from(new Set([...list.filter((d) => d.type === "inflation_category" && d.target).map((d) => d.target as string), ...added]));
@@ -57,7 +56,7 @@ export default function PlanDrivers({ data, years, onSave }: { data: DriversResp
     <>
       <section className="form-section">
         <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">Salaire</h2>
-          {refs && <span className="text-caption text-muted">Indexation<InfoTip text={refs.wageIndexationHint} /></span>}</div>
+          {refs && <span className="text-caption text-muted">Indexation</span>}</div>
         <Grid rows={SALARY} years={years} list={list} edit={edit} extra={refs ? (year) => {
           const h = refs.healthIndex.find((v) => v.year === year);
           return h?.value != null ? <span className="text-caption text-muted">Indice santé {formatPct(h.value, 1)}</span> : null;
@@ -66,7 +65,7 @@ export default function PlanDrivers({ data, years, onSave }: { data: DriversResp
       </section>
       <section className="form-section">
         <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">Inflation</h2>
-          {refs?.inflationActual.value == null && <span className="text-caption text-muted">Inflation 2026 constatée : à compléter<InfoTip text={refs?.inflationActual.hint} /></span>}</div>
+          {refs?.inflationActual.value == null && <span className="text-caption text-muted">Inflation 2026 constatée : à compléter</span>}</div>
         <Grid rows={inflationRows} years={years} list={list} edit={edit} onRemove={remove} known={cats} />
         {choices.length > 0 && (
           <div className="md:col-start-2">
@@ -97,7 +96,7 @@ function Grid({ rows, years, list, edit, extra, onRemove, known }: { rows: Row[]
           {rows.map((r) => (
             <Fragment key={`${r.type}|${r.target ?? ""}`}>
               <tr className="border-t border-line">
-                <th scope="row" className="text-left font-normal pr-4 py-1.5 sticky left-0 bg-surface whitespace-nowrap">{r.label}{r.tip && <InfoTip text={r.tip} />}
+                <th scope="row" className="text-left font-normal pr-4 py-1.5 sticky left-0 bg-surface whitespace-nowrap">{r.label}
                   {r.removable && known && r.target && !known.includes(r.target) && <span className="ml-1.5 text-caption text-warning">Catégorie introuvable</span>}
                   {r.removable && onRemove && <button type="button" onClick={() => onRemove(r)} aria-label={`Retirer ${r.label}`} className="ml-2 text-caption text-muted hover:text-ink underline underline-offset-2">Retirer</button>}</th>
                 {years.map((y) => { const d = find(list, r, y); return (

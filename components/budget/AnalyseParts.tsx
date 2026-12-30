@@ -4,7 +4,6 @@ import { useState } from "react";
 import { JUDGMENT_STYLE, type RatioDef, type RatioKey } from "@/components/budget/RatioDefs";
 import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
-import InfoTip from "@/components/ui/InfoTip";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import { judgeRatio, benchmarkOf } from "@/lib/finance/ratios";
 import { formatPct, formatPt } from "@/lib/format";
@@ -83,7 +82,7 @@ export function RatioRow({ def, value, compare, compareLabel, housingApplicable,
   const why = notApplicable ? "aucune dépense de logement saisie" : !hasIncome && def.isPct ? "aucun revenu sur la période" : def.key === "savingsRate" || def.key === "avgSavings" ? "soldes de compte manquants" : "non calculable";
   return (
     <div className="py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-baseline">
-      <dt className="text-small text-gray-700 flex items-center gap-1.5 min-w-0">{def.label}<InfoTip text={tip} />
+      <dt className="text-small text-gray-700 flex items-center gap-1.5 min-w-0">{def.label}
         {judgment && <span className={`ml-1 text-caption px-1.5 py-0.5 rounded ${JUDGMENT_STYLE[judgment].className}`}>{JUDGMENT_STYLE[judgment].label}</span>}
       </dt>
       <dd className="text-right">

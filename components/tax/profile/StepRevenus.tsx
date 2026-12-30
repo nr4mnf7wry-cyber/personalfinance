@@ -38,24 +38,24 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
       {e && (
         <Block title={`Salaire${who}`}>
           <Grid>
-            <Eur label={msg("tax.stepRevenus.remunerations_brutes_imposables")} value={e.grossTaxable} onChange={(v) => set((x) => { x.grossTaxable = v; })} tip={msg("tax.stepRevenus.salaire_pecule_de_vacances")} />
-            <Num label={msg("tax.stepRevenus.nombre_de_mois_couverts")} value={e.monthsCovered} min={1} max={12} onChange={(v) => set((x) => { x.monthsCovered = v; })} tip={msg("tax.stepRevenus.si_vous_saisissez_un")} />
-            <Eur label={msg("tax.stepRevenus.cotisations_onss_retenues")} value={e.socialContrib} onChange={(v) => set((x) => { x.socialContrib = v; })} tip={msg("tax.stepRevenus.vide_estimees_a_partir")} />
+            <Eur label={msg("tax.stepRevenus.remunerations_brutes_imposables")} value={e.grossTaxable} onChange={(v) => set((x) => { x.grossTaxable = v; })} />
+            <Num label={msg("tax.stepRevenus.nombre_de_mois_couverts")} value={e.monthsCovered} min={1} max={12} onChange={(v) => set((x) => { x.monthsCovered = v; })} />
+            <Eur label={msg("tax.stepRevenus.cotisations_onss_retenues")} value={e.socialContrib} onChange={(v) => set((x) => { x.socialContrib = v; })} />
             <Eur label={msg("tax.stepRevenus.precompte_professionnel_retenu")} value={e.withholding} onChange={(v) => set((x) => { x.withholding = v; })} />
             <Eur label={msg("tax.stepRevenus.cotisation_speciale_de_securite")} value={e.csssWithheld} onChange={(v) => set((x) => { x.csssWithheld = v; })} />
-            <Eur label={msg("tax.stepRevenus.dont_avantages_de_toute")} value={e.benefitsIncluded} onChange={(v) => set((x) => { x.benefitsIncluded = v; })} tip={msg("tax.stepRevenus.voiture_telephone_ordinateur_deja")} />
+            <Eur label={msg("tax.stepRevenus.dont_avantages_de_toute")} value={e.benefitsIncluded} onChange={(v) => set((x) => { x.benefitsIncluded = v; })} />
           </Grid>
           <details className="text-small"><summary className="cursor-pointer text-muted">{msg("tax.stepRevenus.detail_du_brut_bonus")}</summary>
             <div className="mt-3"><Grid>
               <Eur label={msg("tax.stepRevenus.dont_pecule_de_vacances")} value={e.holidayPay} onChange={(v) => set((x) => { x.holidayPay = v; })} />
               <Eur label={msg("tax.stepRevenus.dont_13e_mois")} value={e.thirteenth} onChange={(v) => set((x) => { x.thirteenth = v; })} />
               <Eur label={msg("tax.stepRevenus.dont_primes")} value={e.bonus} onChange={(v) => set((x) => { x.bonus = v; })} />
-              <Eur label={msg("tax.stepRevenus.bonus_a_l_emploi")} value={e.workBonusA} onChange={(v) => set((x) => { x.workBonusA = v; })} tip={msg("tax.stepRevenus.reduction_de_cotisations_pour")} />
+              <Eur label={msg("tax.stepRevenus.bonus_a_l_emploi")} value={e.workBonusA} onChange={(v) => set((x) => { x.workBonusA = v; })} />
               <Eur label={msg("tax.stepRevenus.bonus_a_l_emploi_2")} value={e.workBonusB} onChange={(v) => set((x) => { x.workBonusB = v; })} />
-              <Eur label={msg("tax.stepRevenus.frais_professionnels_reels")} value={e.actualCosts} onChange={(v) => set((x) => { x.actualCosts = v; })} tip={msg("tax.stepRevenus.si_vous_comptez_les")} />
+              <Eur label={msg("tax.stepRevenus.frais_professionnels_reels")} value={e.actualCosts} onChange={(v) => set((x) => { x.actualCosts = v; })} />
               <Num label={msg("tax.stepRevenus.distance_domicile_travail_km")} value={e.commuteKmOneWay} min={0} onChange={(v) => set((x) => { x.commuteKmOneWay = v; })} />
-              <Eur label={msg("tax.stepRevenus.arrieres_de_remuneration")} value={e.arrears} onChange={(v) => set((x) => { x.arrears = v; })} tip={msg("tax.stepRevenus.imposes_distinctement")} />
-              <Eur label={msg("tax.stepRevenus.indemnite_de_depart")} value={e.severance} onChange={(v) => set((x) => { x.severance = v; })} tip={msg("tax.stepRevenus.imposee_distinctement")} />
+              <Eur label={msg("tax.stepRevenus.arrieres_de_remuneration")} value={e.arrears} onChange={(v) => set((x) => { x.arrears = v; })} />
+              <Eur label={msg("tax.stepRevenus.indemnite_de_depart")} value={e.severance} onChange={(v) => set((x) => { x.severance = v; })} />
             </Grid></div>
           </details>
           <details className="text-small"><summary className="cursor-pointer text-muted">{msg("tax.stepRevenus.elements_exoneres_controle_des")}</summary>
@@ -98,8 +98,8 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
       {person.selfEmployed && (
         <Block title={`Activité indépendante${who}`}>
           <Grid>
-            <Eur label={msg("tax.stepRevenus.benefice_ou_remuneration_nette")} value={person.selfEmployed.netProfit} allowNegative onChange={(v) => up((d) => { d.persons[i].selfEmployed!.netProfit = v; })} tip={msg("tax.stepRevenus.fiche_281_20_pour")} />
-            <Eur label={msg("tax.stepRevenus.cotisations_sociales_payees")} value={person.selfEmployed.socialContrib} onChange={(v) => up((d) => { d.persons[i].selfEmployed!.socialContrib = v; })} tip={msg("tax.stepRevenus.vide_estimees_a_partir_2")} />
+            <Eur label={msg("tax.stepRevenus.benefice_ou_remuneration_nette")} value={person.selfEmployed.netProfit} allowNegative onChange={(v) => up((d) => { d.persons[i].selfEmployed!.netProfit = v; })} />
+            <Eur label={msg("tax.stepRevenus.cotisations_sociales_payees")} value={person.selfEmployed.socialContrib} onChange={(v) => up((d) => { d.persons[i].selfEmployed!.socialContrib = v; })} />
             <Eur label={msg("tax.stepRevenus.pension_libre_complementaire_plci")} value={person.selfEmployed.vapz} onChange={(v) => up((d) => { d.persons[i].selfEmployed!.vapz = v; })} />
             <Eur label={msg("tax.stepRevenus.versements_anticipes_effectues")} value={person.selfEmployed.prepayments} onChange={(v) => up((d) => { d.persons[i].selfEmployed!.prepayments = v; })} />
           </Grid>

@@ -1,17 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { priceEurOf } from "@/components/investments/EmployerBlock";
+import { useMemo, useState } from "react";
+
 import { AcqBadge, LotStatusBadge } from "@/components/investments/LotBadges";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { fieldBase, inputClass } from "@/components/ui/Field";
-import Segmented from "@/components/ui/Segmented";
 import { EmptyState } from "@/components/ui/States";
 import StatusBadge, { statusFromValuation } from "@/components/ui/StatusBadge";
 import { errorOf, sendJson } from "@/lib/api";
 import { localToday } from "@/lib/dates";
-import { lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
+import { employerPriceEur, lotReturn, ownMoneyReturn } from "@/lib/finance/employerEquity";
 import { buildLots, lotMethods, type Lot } from "@/lib/finance/lots";
 import { TYPE_LABEL, InstrumentType, HoldingValue } from "@/lib/finance/valuation";
 import { num , formatDate, formatNumber } from "@/lib/format";
@@ -21,27 +20,21 @@ import { msg } from "@/lib/i18n/investments";
 import { TOB_CLASS_LABEL } from "@/lib/tax/investments";
 const SOURCE_LABEL: Record<string, string> = { market: "Cours de marché", eodhd: "VNI (EODHD)", manual: "Saisie manuelle", statement: "Relevé" };
 
-export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: any; thresholds: any }) {
+export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; items: HoldingValue[] }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [lotsOpen, setLotsOpen] = useState<string | null>(null);
   // Une ligne par titre, dépliable en lots (achats et actions reçues restent séparables)
   const allLots = useMemo(() => buildLots(s.transactions, { methods: lotMethods(s.instruments) }).lots, [s.transactions, s.instruments]);
   const employerIds: Set<string> = s.employer?.instrumentIds ?? new Set();
-  const [origin, setOrigin] = useState<"all" | "bought" | "employer">("all");
-  useEffect(() => { const o = new URLSearchParams(window.location.search).get("origine"); if (o === "employeur") setOrigin("employer"); else if (o === "achetees") setOrigin("bought"); }, []);
-  const allItems: HoldingValue[] = s.portfolio.items;
-  const items = allItems.filter((it) => origin === "all" || (origin === "employer") === employerIds.has(it.key));
-  const pEur = priceEurOf(s);
+  const pEur = employerPriceEur(s.portfolio.items, s.rates);
   const inst = (id: string): Instrument | undefined => s.instruments.find((i: Instrument) => i.id === id);
   const pos = (key: string) => s.positions.find((p: any) => p.key === key);
 
-  if (allItems.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} hint={msg("investments.positionsPanel.les_positions_apparaissent_apres")} />;
+  if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} />;
 
   return (
     <div className="space-y-6">
       {s.priceErrors?._global && <p role="status" className="text-xs text-muted">{s.priceErrors._global}</p>}
-      {employerIds.size > 0 && <Segmented label="Origine" value={origin} onChange={setOrigin}
-        items={[{ id: "all", label: "Toutes" }, { id: "bought", label: "Achetées" }, { id: "employer", label: "Employeur" }] as const} />}
       <ul className="space-y-3 lg:space-y-0 lg:card lg:divide-y lg:divide-line">
         <li className="hidden lg:grid grid-cols-[1.6fr_0.9fr_0.9fr_1.1fr_1fr_1fr] gap-4 px-5 py-2 text-xs text-muted" aria-hidden="true">
           <span>{msg("investments.positionsPanel.instrument")}</span><span className="text-right">{msg("investments.positionsPanel.quantite")}</span><span className="text-right">{msg("investments.patrimoineEnsemble.prix_d_acquisition")}</span><span>{msg("investments.positionsPanel.dernier_prix")}</span><span className="text-right">{msg("investments.positionsPanel.valeur_de_marche")}</span><span className="text-right">{msg("investments.positionsPanel.resultat_latent")}</span>
@@ -76,15 +69,12 @@ export default function PositionsPanel({ snapshot: s, thresholds }: { snapshot: 
                 </span>
               </div>
               <LotsToggle lots={allLots.filter((l) => l.key === it.key)} open={lotsOpen === it.key} onToggle={() => setLotsOpen(lotsOpen === it.key ? null : it.key)} price={it.price} rates={s.rates} priceEur={pEur(it.key)} />
-              {it.reason && it.status !== "ok" && <p className="text-xs text-muted mt-1.5">{it.reason}{s.priceErrors[it.key] ? ` Source : ${s.priceErrors[it.key]}` : ""}</p>}
+              {s.priceErrors[it.key] && it.status !== "ok" && <p className="text-xs text-warning mt-1.5">{s.priceErrors[it.key]}</p>}
               {editing === it.key && i && <InstrumentEditor instrument={i} history={s.histories[i.id] ?? []} onSaved={() => { s.refreshPrices(); }} />}
             </li>
           );
         })}
       </ul>
-      <p className="text-xs text-muted">
-        Fraîcheur : un cours de marché est périmé après {thresholds.live} jours, une VNI quotidienne après {thresholds.daily} jours, une valeur manuelle après {thresholds.manual} jours. Cliquez sur un instrument pour préciser son type, son ISIN, ses frais ou saisir une VNI.
-      </p>
     </div>
   );
 }
@@ -194,7 +184,6 @@ function InstrumentEditor({ instrument, history, onSaved }: { instrument: Instru
       </div>
       <div>
         <h3 className="text-sm font-semibold">{isInsurance ? "Valeur du contrat (relevé)" : "Ajouter une VNI / un prix"}</h3>
-        <p className="text-xs text-muted mt-0.5">{isInsurance ? "Une assurance épargne-pension n'a pas de VNI : saisissez la valeur indiquée sur votre relevé." : "Prioritaire sur la source automatique le même jour."}</p>
         <div className="flex flex-wrap items-end gap-2 mt-3">
           <L t="Date"><input type="date" className={inputClass} value={nav.date} max={localToday()} onChange={(e) => setNav({ ...nav, date: e.target.value })} /></L>
           <L t={isInsurance ? "Valeur totale" : `Prix (${f.currency})`}><input type="number" step="0.0001" min="0" className={`${inputClass} w-32`} value={nav.price} onChange={(e) => setNav({ ...nav, price: e.target.value })} /></L>

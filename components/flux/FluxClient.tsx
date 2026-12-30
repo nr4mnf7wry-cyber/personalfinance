@@ -10,7 +10,6 @@ import Planner from "@/components/planner/Planner";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
-import InfoTip from "@/components/ui/InfoTip";
 import PageHeader from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
@@ -82,7 +81,7 @@ export default function FluxClient() {
 
       {pillars.length > 0 && (
         <section aria-label="Piliers du mois" className="space-y-3">
-          <h2 className="text-h3">Piliers<InfoTip text="Kakeibo : chaque catégorie de dépenses variables appartient à un pilier (Essentiel, Plaisir, Culture, Imprévu), choisi dans Catégories. Écart comparé à la moyenne des 3 mois précédents." /></h2>
+          <h2 className="text-h3">Piliers</h2>
           <ul className="space-y-2">
             {(() => { const max = Math.max(...pillars.map((p) => Math.max(p.value, p.avg3 ?? 0)), 1); return pillars.map((p) => (
               <li key={p.pillar} className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 text-sm">
@@ -196,7 +195,7 @@ function SavingsSection({ savings, target }: { savings: ReturnType<typeof monthS
   return (
     <section aria-label="Épargne du mois" id="epargne" className="space-y-3 border-t border-line pt-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-h3">Épargne du mois<InfoTip text="Soldes de fin de mois + argent investi net − soldes du mois précédent. Les variations de cours n'en font pas partie (effet marché)." /></h2>
+        <h2 className="text-h3">Épargne du mois</h2>
         {st.kind === "reached" && <span className="text-caption rounded px-1.5 py-0.5 bg-positive-soft text-positive">Atteinte</span>}
         {st.kind === "short" && <span className="text-caption rounded px-1.5 py-0.5 bg-warning-soft text-warning">Pas atteinte</span>}
       </div>

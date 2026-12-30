@@ -1,4 +1,4 @@
-// Projection « Selon le plan » (pur, testé : tests/plan-D.test.ts) : patrimoine net = patrimoine net actuel (le chiffre de
+// Projection « Selon le plan » (pur, testé : tests/plan-D.test.ts) : patrimoine net = patrimoine actuel (le chiffre de
 // la Vue d'ensemble, daté de son dernier solde) + capacité d'épargne de chaque année du plan + effet marché des Hypothèses
 // partagées (lib/finance/montecarlo : même moteur que la projection probabiliste et les objectifs d'investissement).
 //  • Point de départ : fin du mois du dernier solde (`from` = mois suivant). Les mois du plan à partir de `from` sont ajoutés :
@@ -6,6 +6,7 @@
 //    versée en milieu de période. Montants du plan nominaux → euros d'aujourd'hui (le moteur réapplique l'inflation).
 //  • Mois avant la 1re année du plan (ex. décembre quand le plan commence en janvier) : non planifiés, rien n'est ajouté (signalé).
 //  • Capacité inconnue d'une année : projection arrêtée à l'année précédente (signalé), jamais 0 à la place.
+//  • Actifs saisis à la main (maison, voiture…) : hors simulation, chacun suit son évolution annuelle (lib/finance/assets).
 //  • Dettes : le moteur simule les ACTIFS (jamais sous 0) ; le capital restant dû à chaque date (tableau d'amortissement)
 //    est retiré ensuite (netOfDebts). Le rendement ne s'applique donc jamais à une dette, et le capital remboursé
 //    par les mensualités (déjà comptées dans les charges fixes) augmente bien le patrimoine net.
@@ -20,6 +21,8 @@ export type PlanProjectionArgs = {
   /** capacité mensuelle du plan par année (PlanResult.monthly[y].capacity) */ monthly?: Record<number, { capacity: number[] }>;
   allocation: Record<AssetKey, number>; assets: Record<AssetKey, Assumption>; inflationPct: number;
   goals: { id: string; name: string; target: number | null; completionYear: number | null }[];
+  /** prolongement après la dernière année du plan : `years` années en tout, `perYear` épargné chaque année ajoutée (montant courant) */
+  extend?: { years: number; perYear: number };
   runs: number; seed: number;
 };
 export type PlanProjection = { input: McInput; startYear: number; from: { year: number; month: number }; added: { year: number; amount: number }[]; milestones: { id: string; name: string; year: number; yearOffset: number }[]; flags: string[] };
@@ -50,6 +53,10 @@ export function planProjectionInput(a: PlanProjectionArgs): PlanProjection | nul
     events.push({ yearOffset: t, amount: amount / d(t), label: `Plan ${c.year}` });
   }
   if (!added.length) return null;
+  // Au-delà du plan : même calcul, avec l'épargne annuelle choisie (jamais ajoutée si une année du plan est inconnue)
+  if (a.extend && !flags.some((f) => f.startsWith("capacity_unknown"))) for (let y = lastYear + 1; y < a.extend.years + added[0].year; y++) {
+    const t = y - y0 + 0.5 - (m0 - 1) / 12; added.push({ year: y, amount: r2(a.extend.perYear) }); events.push({ yearOffset: t, amount: a.extend.perYear / d(t), label: String(y) }); lastYear = y;
+  }
   // horizon : jusqu'à la fin de la dernière année ajoutée
   const years = Math.max(1, Math.round(lastYear - y0 + 1 - (m0 - 1) / 12));
   const alloc = Object.fromEntries(KEYS.map((k) => [k, a.allocation[k] ?? 0])) as Record<AssetKey, number>;
@@ -65,14 +72,15 @@ export function planProjectionInput(a: PlanProjectionArgs): PlanProjection | nul
 /** Dates des points de la trajectoire : fin du mois précédant `from`, puis chaque année. */
 export const pointDate = (from: { year: number; month: number }, k: number) => new Date(from.year + k, from.month - 1, 0, 23, 59, 59);
 
-/** Trajectoire des actifs − dettes restantes à chaque date (`debts[k]`) → patrimoine net. */
-export function netOfDebts(out: Pick<McOutput, "nominal" | "deterministic">, debts: number[]) {
-  const sub = (v: number[]) => v.map((x, k) => r2(x - (debts[k] ?? 0)));
+/** Comptes et placements simulés + actifs saisis à la main (`assets[k]`, chacun selon son évolution) − dettes restantes
+ *  (`debts[k]`) à chaque date → patrimoine net. */
+export function netOfDebts(out: Pick<McOutput, "nominal" | "deterministic">, debts: number[], assets: number[] = []) {
+  const sub = (v: number[]) => v.map((x, k) => r2(x + (assets[k] ?? 0) - (debts[k] ?? 0)));
   return { p10: sub(out.nominal.p10), p50: sub(out.nominal.p50), p90: sub(out.nominal.p90), deterministic: sub(out.deterministic.nominal) };
 }
 
-/** Répartition du patrimoine net par classe d'actifs (%) : liquidités, placements (classe de l'instrument), non coté.
- *  Même règle que la projection probabiliste (components/planning/MonteCarloClient). */
+/** Répartition des comptes et placements par classe d'actifs (%) : liquidités, placements (classe de l'instrument).
+ *  Les actifs saisis à la main ne sont pas simulés ici : ils suivent leur propre évolution (lib/finance/assets). */
 export function netWorthAllocation(s: { liquidBalance: number | null; privateInvestedValue: number; portfolio: { items: { key: string; valueEur: number | null; costEur?: number | null }[] }; instruments: { id: string; assetClass?: string | null }[] }): Record<AssetKey, number> {
   const v: Record<AssetKey, number> = { equity: 0, bond: 0, cash: Math.max(s.liquidBalance ?? 0, 0), real_estate: Math.max(s.privateInvestedValue, 0) };
   for (const it of s.portfolio.items) {

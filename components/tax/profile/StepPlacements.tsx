@@ -24,7 +24,7 @@ export function Placements({ p, up, t }: StepProps & { t: TaxSheet }) {
       <Block title={msg("tax.stepPlacements.obligations_de_declaration_checklist")}>
         <Grid>
           <YesNo label={msg("tax.stepPlacements.compte_bancaire_ou_titres")} value={p.reporting.foreignAccounts} onChange={(v) => up((d) => { d.reporting.foreignAccounts = v; })} />
-          {p.reporting.foreignAccounts && <YesNo label={msg("tax.stepPlacements.communique_au_point_de")} value={p.reporting.declaredCPC} onChange={(v) => up((d) => { d.reporting.declaredCPC = v; })} tip={msg("tax.stepPlacements.obligation_unique_par_compte")} />}
+          {p.reporting.foreignAccounts && <YesNo label={msg("tax.stepPlacements.communique_au_point_de")} value={p.reporting.declaredCPC} onChange={(v) => up((d) => { d.reporting.declaredCPC = v; })} />}
           <YesNo label={msg("tax.stepPlacements.assurance_vie_souscrite_a")} value={p.reporting.foreignLifeInsurance} onChange={(v) => up((d) => { d.reporting.foreignLifeInsurance = v; })} />
         </Grid>
       </Block>
