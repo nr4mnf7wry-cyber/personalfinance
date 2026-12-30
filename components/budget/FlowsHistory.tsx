@@ -144,7 +144,7 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
                 </div>
                 {y.monthsWithSavings < y.monthsCount && (
                   <p className="text-xs text-gray-500 mb-1.5">
-                    Épargne calculée sur {y.monthsWithSavings}/{y.monthsCount} mois — soldes manquants pour les autres.
+                    {y.monthsWithSavings}/{y.monthsCount} mois
                   </p>
                 )}
                 <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-gray-100">

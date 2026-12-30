@@ -1,12 +1,11 @@
 "use client";
 // Vue annuelle de l'analyse : chiffres de l'année, taux d'épargne mensuel et épargne cumulée.
 import { Tooltip, Legend, XAxis, YAxis, CartesianGrid, LineChart, Line } from "recharts";
-import { PeriodLine } from "@/components/budget/AnalyseParts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
-import { KpiRow } from "@/components/ui/Kpi";
+import Statement from "@/components/ui/Statement";
 import type { yearTotals } from "@/lib/finance/aggregate";
-import { num } from "@/lib/format";
+import { formatPct, num } from "@/lib/format";
 import { msg } from "@/lib/i18n/budget";
 import { VIZ, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
@@ -17,13 +16,9 @@ export default function YearView({ selYear, yearSummary, savingsRateSeries, ytdC
   return (
     <>
       <section aria-label={msg("budget.dashboardAnalyse.l_annee_en_chiffres")}>
-        <PeriodLine label={`Année ${selYear}`} />
-        <KpiRow items={[
-          { label: msg("budget.dashboardAnalyse.epargne_de_l_annee"), value: yearSummary.epargne, note: yearSummary.missingMonths.length ? `sur ${yearSummary.monthsWithSavings} mois avec soldes` : undefined },
-          { label: msg("budget.dashboardAnalyse.taux_d_epargne_moyen"), value: yearSummary.savingsRate, isPct: true },
-          { label: msg("budget.dashboardAnalyse.revenus_de_l_annee"), value: yearSummary.revenus },
-          { label: msg("budget.dashboardAnalyse.depenses_de_l_annee"), value: yearSummary.depenses },
-        ]} />
+        <Statement label={`Dépenses ${selYear}`} value={yearSummary.depenses}
+          aside={[{ label: msg("budget.dashboardAnalyse.revenus_de_l_annee"), value: yearSummary.revenus }, { label: msg("budget.dashboardAnalyse.epargne_de_l_annee"), value: yearSummary.epargne, sub: yearSummary.missingMonths.length ? `${yearSummary.monthsWithSavings} mois` : undefined }]}
+          explain={<>{msg("budget.dashboardAnalyse.taux_d_epargne_moyen")} {yearSummary.savingsRate == null ? <span className="text-warning">à compléter</span> : formatPct(yearSummary.savingsRate, 1)}</>} />
       </section>
 
       <section className="space-y-3">

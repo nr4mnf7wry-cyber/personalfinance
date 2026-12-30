@@ -6,10 +6,11 @@ import { PeriodLine, SpendingBars } from "@/components/budget/AnalyseParts";
 import { MoneyTooltip, MONEY_AXIS, ChartFrame } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
 import Amount from "@/components/ui/Amount";
-import { KpiRow } from "@/components/ui/Kpi";
+import Statement from "@/components/ui/Statement";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import type { spendingBreakdown, yoyByCategory } from "@/lib/finance/aggregate";
+import { formatPct } from "@/lib/format";
 import { msg } from "@/lib/i18n/budget";
 import { CURSOR_FILL, VIZ, axisEuro, GRID, AXIS_TICK } from "@/lib/theme";
 
@@ -19,14 +20,11 @@ export default function MonthView({ selYear, selMonth, current, showCurrentMonth
 }) {
   return (
     <>
-      <section aria-label={msg("budget.dashboardAnalyse.le_mois_en_chiffres")}>
+      <section className="space-y-3" aria-label={msg("budget.dashboardAnalyse.le_mois_en_chiffres")}>
         <PeriodLine label={`${MONTH_LABELS[(selMonth as number) - 1]} ${selYear}`} showingCurrent={selYear === CURRENT_YEAR && selMonth === CURRENT_MONTH} onShowCurrent={showCurrentMonth} />
-        <KpiRow items={[
-          { label: msg("budget.taxSheet.revenus"), value: current ? current.revenus : null, note: current ? undefined : "mois non saisi" },
-          { label: msg("budget.dashboardAnalyse.depenses"), value: current ? current.depenses : null },
-          { label: msg("budget.dashboardAnalyse.solde_net"), value: current ? current.net : null, tone: current && current.net < 0 ? "negative" : undefined },
-          { label: msg("budget.analyseParts.taux_d_epargne"), value: current?.savingsRate ?? null, isPct: true, note: current && current.savingsRate == null ? (current.revenus <= 0 ? "aucun revenu saisi" : "soldes manquants") : undefined },
-        ]} />
+        <Statement label={`Dépenses, ${MONTH_LABELS[(selMonth as number) - 1].toLowerCase()} ${selYear}`} value={current ? current.depenses : null} unknown="Saisie à compléter"
+          aside={current ? [{ label: msg("budget.taxSheet.revenus"), value: current.revenus }, { label: msg("budget.dashboardAnalyse.solde_net"), value: current.net }] : undefined}
+          explain={current ? <>{msg("budget.analyseParts.taux_d_epargne")} {current.savingsRate == null ? <span className="text-warning">à compléter</span> : formatPct(current.savingsRate, 1)}</> : undefined} />
         {current && (current.employerEquity > 0 || current.employerEquityIncomplete) && (
           <p className="text-small text-muted mt-3">Actions reçues de l'employeur : <Amount value={current.employerEquity} />{current.employerEquityIncomplete && " (à compléter)"}</p>
         )}

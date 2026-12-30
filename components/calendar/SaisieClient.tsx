@@ -71,8 +71,7 @@ function MissingBalances({ onPick }: { onPick: (y: number, m: number) => void })
   const last = miss[miss.length - 1];
   return (
     <p role="status" className="text-small text-warning">
-      {miss.length} solde{miss.length > 1 ? "s" : ""} de fin de mois manquant{miss.length > 1 ? "s" : ""} : l'épargne de {miss.length > 1 ? "ces mois" : "ce mois"} ne peut pas être calculée.{" "}
-      <button type="button" className="underline font-medium" onClick={() => onPick(last.year, last.month)}>Compléter {MONTH_LABELS[last.month - 1].toLowerCase()} {last.year}</button>
+      <button type="button" className="underline font-medium" onClick={() => onPick(last.year, last.month)}>Comptes à compléter : {miss.slice(-3).map((m) => `${MONTH_LABELS[m.month - 1].toLowerCase()} ${m.year}`).join(", ")}</button>
     </p>
   );
 }
