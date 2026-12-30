@@ -3,7 +3,7 @@
 // d'atteinte, statut) vient du plan pluriannuel une fois l'objectif créé : aucun versement ni rendement à saisir ici.
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { TypeIcon, TYPE_HINT, TYPE_LABEL } from "@/components/goals/GoalBits";
+import { TypeIcon, TYPE_LABEL } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -42,7 +42,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
     if (!x.sources.length) return r0;
     const tot = x.sources.reduce<number | null>((a, s) => { const v = d.sourceValues.get(`${s.kind}:${s.ref ?? ""}`)?.value; return a == null || v == null ? null : a + (d.assumptions.allocationMode === "fixed" ? v * (s.pct ?? 0) / 100 : v); }, 0);
     const cur = tot == null ? null : r0.input.target != null ? Math.min(tot, r0.input.target) : tot;
-    return { ...r0, input: { ...r0.input, current: cur }, currentSource: "Sources choisies (au plus, avant les objectifs plus prioritaires)" };
+    return { ...r0, input: { ...r0.input, current: cur }, currentSource: "Sources choisies" };
   }, [r0, x.sources, d.sourceValues, d.assumptions.allocationMode]);
   if (d.loading) return <PageSkeleton rows={3} />;
   const fixedOK = x.targetMode === "calculated" || (x.targetAmount != null && x.targetAmount > 0);
@@ -63,7 +63,6 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
 
   return (
     <div className="space-y-6">
-      <p className="text-small text-muted">Étape {step + 1} sur 3</p>
       <ol className="flex gap-2 text-caption" aria-label="Étapes">
         {["Type", "Montant et date", "Sources"].map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className={`flex-1 border-t-2 pt-1 ${i <= step ? "border-accent text-ink" : "border-line text-muted"}`}>{s}</li>)}
       </ol>
@@ -74,7 +73,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
           {(["project", "reserve", "wealth", "debt"] as GoalType[]).map((t) => (
             <label key={t} className={`card p-4 cursor-pointer flex gap-3 ${x.type === t ? "ring-2 ring-accent" : ""}`}>
               <input type="radio" name="type" className="sr-only" checked={x.type === t} onChange={() => set({ type: t, targetMode: t === "reserve" || t === "debt" ? "calculated" : "fixed", fundingSource: t === "wealth" ? "investissements" : t === "debt" ? "compte" : "reste-libre" })} />
-              <TypeIcon type={t} /><span><span className="font-medium block">{TYPE_LABEL[t]}</span><span className="text-small text-muted">{TYPE_HINT[t]}</span></span>
+              <TypeIcon type={t} /><span><span className="font-medium block">{TYPE_LABEL[t]}</span></span>
             </label>
           ))}
         </fieldset>
@@ -93,7 +92,7 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
           {x.targetMode === "calculated" && x.type === "reserve" && (
             <label className="block text-small"><span className="text-muted">Nombre de mois de charges fixes</span>
               <input type="number" min={1} max={24} step={0.5} className={field} value={x.reserveMonths ?? ""} onChange={(e) => set({ reserveMonths: e.target.value === "" ? null : Number(e.target.value) })} />
-              <span className="text-caption text-muted">Charges fixes moyennes : {d.sources.avgFixed == null ? "inconnues (3 mois saisis requis)" : <Amount value={d.sources.avgFixed} digits={0} />}</span></label>
+              <span className="text-caption text-muted">Charges fixes moyennes : {d.sources.avgFixed == null ? "à compléter" : <Amount value={d.sources.avgFixed} digits={0} />}</span></label>
           )}
           {x.type === "debt" && (
             <label className="block text-small"><span className="text-muted">Dette</span>
@@ -122,14 +121,13 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
       {step === 2 && (
         <div className="space-y-4">
           <SourcesEditor value={x.sources} onChange={(v) => set({ sources: v })} d={d} />
-          <label className="block text-small"><span className="text-muted">Jour du versement mensuel (facultatif — sinon « à planifier » dans Ce mois)</span>
+          <label className="block text-small"><span className="text-muted">Jour du versement</span>
             <input type="number" min={1} max={31} className={field} value={x.contributionDay ?? ""} onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
-          <label className="block text-small"><span className="text-muted">Priorité (1 = la plus haute)</span>
+          <label className="block text-small"><span className="text-muted">Priorité</span>
             <select className={field} value={x.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           {x.type === "project" && (
-            <label className="block text-small"><span className="text-muted">Catégorie liée automatiquement (facultatif)</span>
-              <select className={field} value={x.linkedCategory} onChange={(e) => set({ linkedCategory: e.target.value })}><option value="">— Aucune —</option>{cats.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
-              <span className="text-caption text-muted">Les montants saisis dans cette catégorie seront comptés comme dépenses du projet.</span></label>
+            <label className="block text-small"><span className="text-muted">Catégorie liée</span>
+              <select className={field} value={x.linkedCategory} onChange={(e) => set({ linkedCategory: e.target.value })}><option value="">— Aucune —</option>{cats.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select></label>
           )}
         </div>
       )}
@@ -138,7 +136,6 @@ export default function GoalWizard({ d, onCreated, onCancel }: { d: GoalsData; o
         <section aria-live="polite" className="card p-4 text-sm space-y-1" aria-label="Plan">
           <p className="font-medium">Aperçu</p>
           <p>Cible : {r.input.target == null ? "—" : <Amount value={r.input.target} digits={0} />} <span className="text-muted">({r.targetSource})</span> · Actuel : {r.input.current == null ? "—" : <Amount value={r.input.current} digits={0} />} <span className="text-muted">({r.currentSource})</span></p>
-          <p className="text-caption text-muted">Versements, année prévue et statut : calculés par le plan{!x.targetDate ? " (date cible requise)" : ""}.</p>
           {r.reasons.length > 0 && <p className="text-caption text-muted">{[...new Set(r.reasons)].join(" · ")}</p>}
         </section>
       )}

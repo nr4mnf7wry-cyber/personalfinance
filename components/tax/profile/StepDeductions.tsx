@@ -1,5 +1,4 @@
 "use client";
-import { Note } from "@/components/help/Help";
 import { Field, Num, Eur, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import { inputClass } from "@/components/ui/Field";
@@ -13,7 +12,7 @@ export function Deductions({ p, up, t }: StepProps & { t: TaxSheet }) {
         <Block key={i} title={p.persons.length > 1 ? `Dépenses et réductions — ${person.label}` : "Dépenses et réductions"}>
           <Grid>
             <Eur label={msg("tax.stepDeductions.epargne_pension_versee")} value={person.deductions.pensionSavings} onChange={(v) => up((d) => { d.persons[i].deductions.pensionSavings = v; })} from={person.deductions.pensionSavings == null && i === 0 && fromInv != null ? `Repris de Placements : ${Math.round(fromInv)} €` : undefined} />
-            <Field label={msg("tax.stepDeductions.regime_choisi")} tip={msg("tax.stepDeductions.30_jusqu_au_plafond")}>{(id) => (
+            <Field label={msg("tax.stepDeductions.regime_choisi")}>{(id) => (
               <select id={id} className={`mt-1 ${inputClass}`} value={person.deductions.pensionRegime ?? ""} onChange={(e) => up((d) => { d.persons[i].deductions.pensionRegime = (e.target.value || null) as any; })}>
                 <option value="">{msg("tax.stepDeductions.30_par_defaut")}</option><option value="30">30 %</option><option value="25">25 %</option>
               </select>
@@ -23,7 +22,7 @@ export function Deductions({ p, up, t }: StepProps & { t: TaxSheet }) {
             <Eur label={msg("tax.stepDeductions.dons_a_des_institutions")} value={person.deductions.donations} onChange={(v) => up((d) => { d.persons[i].deductions.donations = v; })} />
             <Eur label={msg("tax.stepDeductions.titres_services_achetes")} value={person.deductions.serviceVouchers} onChange={(v) => up((d) => { d.persons[i].deductions.serviceVouchers = v; })} />
             <Eur label={msg("tax.stepDeductions.rentes_alimentaires_payees")} value={person.deductions.maintenancePaid} onChange={(v) => up((d) => { d.persons[i].deductions.maintenancePaid = v; })} />
-            <Eur label={msg("tax.stepDeductions.reduction_pour_actions_de")} value={person.deductions.employerSharesReduction} onChange={(v) => up((d) => { d.persons[i].deductions.employerSharesReduction = v; })} tip={msg("tax.stepDeductions.seulement_si_votre_plan")} />
+            <Eur label={msg("tax.stepDeductions.reduction_pour_actions_de")} value={person.deductions.employerSharesReduction} onChange={(v) => up((d) => { d.persons[i].deductions.employerSharesReduction = v; })} />
           </Grid>
         </Block>
       ))}
@@ -38,7 +37,6 @@ export function Deductions({ p, up, t }: StepProps & { t: TaxSheet }) {
           ))}
         </Block>
       )}
-      <Note>Réductions énergie ou rénovation : aucune n'est paramétrée comme en vigueur pour les revenus 2026 en Flandre ; elles ne sont donc pas proposées.</Note>
     </div>
   );
 }

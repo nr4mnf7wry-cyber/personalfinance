@@ -115,7 +115,7 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
     const t = cfg("allocation_drift").threshold ?? 5;
     for (const d of ctx.drift) if (Math.abs(d.drift) > t) out.push({ ruleKey: "allocation_drift", subjectKey: `${ym}:${d.bucket}`, severity: "info",
       title: `${d.bucket} : ${d.drift > 0 ? "+" : "−"}${num(Math.abs(d.drift), 1)} pt par rapport à la cible`,
-      explanation: `${num(d.pct, 1)} % du portefeuille pour une cible de ${d.target} % (seuil : ${t} pt).`, href: "/patrimoine/investissements?vue=allocation", linkLabel: "Voir l'allocation" });
+      explanation: `${num(d.pct, 1)} % du portefeuille pour une cible de ${d.target} % (seuil : ${t} pt).`, href: "/patrimoine/investissements?vue=repartition", linkLabel: "Voir l'allocation" });
   }
 
   if (cfg("tax_deadline").enabled && ctx.pension?.deadline && ctx.pension.remaining > 0) {
@@ -123,14 +123,14 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
     const lim = cfg("tax_deadline").days ?? 45;
     if (days >= 0 && days <= lim) out.push({ ruleKey: "tax_deadline", subjectKey: `pension:${ctx.pension.deadline.getFullYear()}`, severity: days <= 14 ? "action" : "attention",
       title: `Épargne-pension : ${eur(ctx.pension.remaining)} de marge, ${days} jour${days > 1 ? "s" : ""} restants`,
-      explanation: `Date limite de versement : ${formatDate(ctx.pension.deadline)} (paramètre fiscal de l'année).`, href: "/patrimoine/investissements?vue=pension", linkLabel: "Voir l'épargne-pension" });
+      explanation: `Date limite de versement : ${formatDate(ctx.pension.deadline)} (paramètre fiscal de l'année).`, href: "/patrimoine/epargne-pension", linkLabel: "Voir l'épargne-pension" });
   }
 
   if (cfg("goal_off_track").enabled) {
     const t = cfg("goal_off_track").threshold ?? 50;
     for (const g of ctx.simulatedGoals) if (g.probability * 100 < t) out.push({ ruleKey: "goal_off_track", subjectKey: `${g.name}:${g.at.slice(0, 10)}`, severity: "attention",
       title: `« ${g.name} » : ${Math.round(g.probability * 100)} % de chances`,
-      explanation: `Selon la simulation du ${formatDate(g.at)} (seuil : ${t} %). Relancez-la après tout changement d'épargne.`, href: "/plan/projection?mode=probabiliste", linkLabel: "Simuler" });
+      explanation: `Selon la simulation du ${formatDate(g.at)} (seuil : ${t} %). Relancez-la après tout changement d'épargne.`, href: "/plan/projection", linkLabel: "Simuler" });
   }
 
   // Actions de l'employeur — aucun montant dans les textes (quantités et pourcentages seulement)
@@ -148,26 +148,26 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
         out.push({ ruleKey: rule, subjectKey: `${e.lotId}:${e.date}`, severity: "info",
           title: kind === "vesting" ? `${qty(e.quantity)} action${e.quantity > 1 ? "s" : ""} ${e.name} deviennent les vôtres le ${fmt(e.date)}` : `Fin de la période de blocage de ${qty(e.quantity)} action${e.quantity > 1 ? "s" : ""} ${e.name} dans ${d} jour${d > 1 ? "s" : ""}`,
           explanation: kind === "vesting" ? "À cette date, elles entrent dans votre patrimoine. Pensez à indiquer leur valeur à l'acquisition (visible sur votre fiche de paie ou le relevé du plan)." : `Le ${fmt(e.date)}, ces actions deviennent disponibles à la vente.`,
-          href: "/patrimoine/investissements?vue=positions&origine=employeur", linkLabel: "Voir les actions de l'employeur" });
+          href: "/patrimoine/actions-employeur", linkLabel: "Voir les actions de l'employeur" });
       }
     }
     if (cfg("employer_concentration").enabled && emp.concentrationPct != null) {
       const t = cfg("employer_concentration").threshold ?? 10;
       if (emp.concentrationPct > t) out.push({ ruleKey: "employer_concentration", subjectKey: `conc:${Math.floor(emp.concentrationPct / 5) * 5}`, severity: "attention",
         title: `Les actions de votre employeur pèsent ${num(emp.concentrationPct, 1)} % de votre patrimoine net`,
-        explanation: `Seuil : ${t} %. Votre salaire et une partie de votre patrimoine dépendent alors de la même entreprise.`, href: "/patrimoine/investissements?vue=positions&origine=employeur", linkLabel: "Voir la concentration" });
+        explanation: `Seuil : ${t} %. Votre salaire et une partie de votre patrimoine dépendent alors de la même entreprise.`, href: "/patrimoine/actions-employeur", linkLabel: "Voir la concentration" });
     }
     if (cfg("employer_window").enabled) {
       const lim = cfg("employer_window").days ?? 30;
       for (const w of emp.windows) {
         const d = daysTo(w.date);
         if (d >= 0 && d <= lim) out.push({ ruleKey: "employer_window", subjectKey: `${w.plan}:${w.date}`, severity: "info",
-          title: `Fenêtre de souscription « ${w.plan} » le ${fmt(w.date)}`, explanation: "Date saisie dans vos plans d'entreprise.", href: "/patrimoine/investissements?vue=positions&origine=employeur", linkLabel: "Voir le plan" });
+          title: `Fenêtre de souscription « ${w.plan} » le ${fmt(w.date)}`, explanation: "Date saisie dans vos plans d'entreprise.", href: "/patrimoine/actions-employeur", linkLabel: "Voir le plan" });
       }
     }
     if (emp.missingValue.length) out.push({ ruleKey: "stale_price", subjectKey: `emp-missing:${emp.missingValue.join(",")}`, severity: "attention",
       title: `Valeur à l'acquisition à compléter : ${emp.missingValue.join(", ")}`,
-      explanation: "Sans elle, l'apport de votre employeur et le rendement des placements (TWR) ne peuvent pas être calculés.", href: "/patrimoine/investissements?vue=transactions", linkLabel: "Compléter" });
+      explanation: "Sans elle, l'apport de votre employeur et le rendement des placements (TWR) ne peuvent pas être calculés.", href: "/patrimoine/investissements?vue=operations", linkLabel: "Compléter" });
   }
 
   const order: Record<Severity, number> = { action: 0, attention: 1, info: 2 };

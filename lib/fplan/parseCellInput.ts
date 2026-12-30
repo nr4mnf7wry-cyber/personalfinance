@@ -38,6 +38,12 @@ export function parseAmount(raw: string): number | null {
   return Number.isFinite(v) ? (neg ? -v : v) : null;
 }
 
+/** Pourcentage tapé : « 2,5 », « -10 % », « 1.125 » (le point est toujours une décimale) ; null si vide ou invalide. */
+export function parsePct(raw: string): number | null {
+  const t = raw.replace(/[\s\u00a0\u202f%]/g, "").replace(/^\u2212/, "-").replace(",", ".");
+  return /^[-+]?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+
 export function parseCellInput(input: string, ref: number | null, nMinus1: number | null): CellParse {
   const s = input.trim().replace(/\u2212/g, "-");
   if (!s) return null;

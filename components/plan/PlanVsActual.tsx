@@ -3,7 +3,6 @@
 // puis la capacité d'épargne. Présentation seulement : chiffres de lib/plan/planVersions (planMonth, entriesActualGroups).
 import Link from "next/link";
 import Amount from "@/components/ui/Amount";
-import InfoTip from "@/components/ui/InfoTip";
 import type { Group } from "@/lib/fplan/types";
 import { GROUP_LABEL, type PlanVsActualRow } from "@/lib/plan/planVersions";
 
@@ -13,7 +12,7 @@ export default function PlanVsActual({ rows, title, version, incomplete }: { row
   return (
     <section aria-label={title} className="space-y-2 border-t border-line pt-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-h3">{title}<InfoTip text="Plan : répartition mensuelle de la version active du plan annuel. Réel : saisies du mois (mois en cours : à ce jour). Écart = réel − plan." /></h2>
+        <h2 className="text-h3">{title}</h2>
         <Link href="/plan/annuel" className="text-caption text-muted hover:text-ink">{version}</Link>
       </div>
       <table className="w-full text-sm tabular-nums">
@@ -28,7 +27,7 @@ export default function PlanVsActual({ rows, title, version, incomplete }: { row
             </tr>))}
         </tbody>
       </table>
-      {incomplete && <p className="text-caption text-muted">Plan incomplet pour ce mois (lignes sans répartition).</p>}
+      {incomplete && <p className="text-caption text-muted">Plan à compléter</p>}
     </section>
   );
 }

@@ -33,7 +33,7 @@ export default function FixedCostsManager() {
   }
   return (
     <div className="space-y-8">
-      <PageHeader title="Charges fixes" subtitle="Elles apparaissent chaque mois dans le calendrier, à leur date" menu={[{ label: "Ajouter une charge fixe", onClick: () => setEdit({ id: "", name: "", category: "", amount: 0, dayOfMonth: 1, frequency: "monthly", startYear: Y, startMonth: M, endDate: null, autoPaid: false, provision: false, confirmed: true }) }]} />
+      <PageHeader title="Charges fixes" menu={[{ label: "Ajouter une charge fixe", onClick: () => setEdit({ id: "", name: "", category: "", amount: 0, dayOfMonth: 1, frequency: "monthly", startYear: Y, startMonth: M, endDate: null, autoPaid: false, provision: false, confirmed: true }) }]} />
       {props.length > 0 && (
         <section aria-label="Propositions" className="space-y-2">
           <h2 className="text-h3">À confirmer</h2>
@@ -49,7 +49,7 @@ export default function FixedCostsManager() {
           </ul>
         </section>
       )}
-      {list.length === 0 && props.length === 0 ? <EmptyState title="Aucune charge fixe" hint="Elles sont proposées automatiquement après quelques mois de saisie, ou ajoutez-en une." /> : list.length > 0 && (
+      {list.length === 0 && props.length === 0 ? <EmptyState title="Aucune charge fixe" /> : list.length > 0 && (
         <ul className="card divide-y divide-line">
           {list.map((f) => (
             <li key={f.id}><button type="button" onClick={() => setEdit(f)} className="w-full px-4 py-3 flex items-center justify-between gap-3 text-sm text-left hover:bg-gray-50">
@@ -87,7 +87,7 @@ function Editor({ f, debts, cats, onClose, onSaved }: { f: FixedCost; debts: { i
           <label className="text-small"><span className="text-muted">Fin (facultatif)</span><input type="date" className={field} value={v.endDate ?? ""} onChange={(e) => set({ endDate: e.target.value || null })} /></label>
           {debts.length > 0 && <label className="text-small sm:col-span-2"><span className="text-muted">Dette liée (facultatif)</span><select className={field} value={v.debtId ?? ""} onChange={(e) => set({ debtId: e.target.value || null })}><option value="">—</option>{debts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         </div>
-        <label className="flex items-center gap-2 text-small"><input type="checkbox" checked={v.autoPaid} onChange={(e) => set({ autoPaid: e.target.checked })} />Marquer payée automatiquement une fois la date passée</label>
+        <label className="flex items-center gap-2 text-small"><input type="checkbox" checked={v.autoPaid} onChange={(e) => set({ autoPaid: e.target.checked })} />Payée automatiquement</label>
         {v.frequency !== "monthly" && <label className="flex items-center gap-2 text-small"><input type="checkbox" checked={v.provision} onChange={(e) => set({ provision: e.target.checked })} />Afficher une provision mensuelle</label>}
         {!isNew && (
           <fieldset className="flex flex-wrap gap-4 text-small"><legend className="sr-only">Portée</legend>

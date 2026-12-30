@@ -13,9 +13,9 @@ type SharingRow = { module: string; visible: boolean };
 
 const MODULE_LABELS: Record<string, string> = {
   entries: "Saisie (revenus et dépenses)",
-  investments: "Investissements cotés (actions, ETF)",
-  private_investments: "Investissements non cotés",
-  debts: "Dettes",
+  investments: "Placements",
+  private_investments: "Biens (immobilier, véhicules…)",
+  debts: "Prêts",
   accounts: "Comptes bancaires",
   goals: "Objectifs patrimoniaux",
   plan: "Plan : salaire net planifié uniquement",
@@ -83,9 +83,6 @@ export default function HouseholdSettings() {
     <div className="space-y-8 max-w-2xl">
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">{msg("settings.estateClient.foyer")}</h2>
-        <p className="text-sm text-gray-500">
-          {msg("settings.householdSettings.un_foyer_permet_de")}
-        </p>
 
         {error && <p className="text-sm text-negative">{error}</p>}
 
@@ -97,7 +94,7 @@ export default function HouseholdSettings() {
               </button>
             </div>
             <div className="border-t border-gray-100 pt-4">
-              <label htmlFor="household-join-code" className="text-xs text-gray-500 block mb-1">{msg("settings.householdSettings.ou_rejoindre_un_foyer")}</label>
+              <label htmlFor="household-join-code" className="text-xs text-gray-500 block mb-1">Code d'invitation</label>
               <div className="flex gap-2">
                 <input
                   id="household-join-code"
@@ -131,8 +128,7 @@ export default function HouseholdSettings() {
               </button>
               {newInviteCode && (
                 <p className="text-sm mt-2 bg-cream rounded-lg p-3">
-                  Code : <span className="font-mono font-semibold">{newInviteCode}</span> — partage-le à la personne que tu veux inviter
-                  (elle doit avoir un compte, puis le saisir dans "Rejoindre un foyer existant"). Valable 48 h, une seule fois.
+                  Code : <span className="font-mono font-semibold">{newInviteCode}</span> · 48 h
                 </p>
               )}
               {household.invites.length > 0 && (
@@ -159,9 +155,6 @@ export default function HouseholdSettings() {
         <section className="space-y-4">
           <div>
             <h2 className="text-lg font-semibold">{msg("settings.householdSettings.ce_que_je_partage")}</h2>
-            <p className="text-sm text-gray-500">
-              {msg("settings.householdSettings.decide_toi_meme_module")}
-            </p>
           </div>
           <div className="card divide-y divide-gray-50">
             {sharing.map((row) => (
@@ -176,9 +169,6 @@ export default function HouseholdSettings() {
               </label>
             ))}
           </div>
-          <p className="text-xs text-gray-400">
-            {msg("settings.householdSettings.ces_reglages_sont_enregistres")}
-          </p>
         </section>
       )}
     </div>

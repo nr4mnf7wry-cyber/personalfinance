@@ -4,7 +4,6 @@ import { useState } from "react";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { inputClass } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/format";
 import type { EmployerPlan } from "@/lib/hooks/usePreferences";
@@ -26,7 +25,7 @@ export default function PlansEditor({ plans, onSave }: { plans: EmployerPlan[]; 
   return (
     <section aria-labelledby="h-plans">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="h-plans" className="text-h2 text-ink">{msg("investments.employerEquityPanel.plans_d_entreprise")}<InfoTip text={msg("investments.employerEquityPanel.references_de_vos_plans")} /></h2>
+        <h2 id="h-plans" className="text-h2 text-ink">{msg("investments.employerEquityPanel.plans_d_entreprise")}</h2>
         {!draft && <Button variant="ghost" onClick={() => setDraft(emptyPlan())}>{msg("investments.employerEquityPanel.ajouter_un_plan")}</Button>}
       </div>
       {plans.length === 0 && !draft && <p className="text-small text-muted mt-2">{msg("investments.employerEquityPanel.aucun_plan_enregistre")}</p>}

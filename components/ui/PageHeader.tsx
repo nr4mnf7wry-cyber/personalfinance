@@ -9,14 +9,15 @@ export type MenuAction = { label: string; href?: string; onClick?: () => void };
 
 // En-tête de page commun : titre, contexte ; à droite : sélecteur de période / action principale
 // (children), puis les actions secondaires regroupées dans un menu « ⋯ ».
-export default function PageHeader({ title, subtitle, children, menu }: {
-  title: string; subtitle?: React.ReactNode; children?: React.ReactNode; menu?: MenuAction[];
+export default function PageHeader({ title, subtitle, back, children, menu }: {
+  title: string; subtitle?: React.ReactNode; back?: { href: string; label: string }; children?: React.ReactNode; menu?: MenuAction[];
 }) {
   useRegisterTitle(title);
   return (
     // Une seule ligne : titre à gauche, actions à droite (le menu « ⋯ » reste à côté du titre, y compris sur mobile)
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 mb-6">
       <div className="min-w-0 flex-1 basis-[11rem]">
+        {back && <Link href={back.href} className="text-small text-muted hover:text-ink">‹ {back.label}</Link>}
         <h1 className="page-title text-h1 text-ink">{title}</h1>
         {subtitle && <p className="text-small text-muted mt-0.5">{subtitle}</p>}
       </div>

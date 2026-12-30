@@ -16,9 +16,7 @@ export type KpiChange = {
 // Variation : seule partie colorée d'un indicateur. Le signe et le texte portent le sens
 // (pas seulement la couleur). Le pourcentage reste visible en mode confidentialité.
 export function ChangeLine({ change }: { change: KpiChange }) {
-  if (change.abs == null) {
-    return <p className="text-small text-muted mt-1">Variation {change.label} : non disponible{change.unavailable ? ` (${change.unavailable})` : ""}</p>;
-  }
+  if (change.abs == null) return null;
   const up = change.abs > 0, flat = Math.abs(change.abs) < 0.5;
   const tone = flat ? "text-muted" : up ? "text-positive" : "text-negative";
   return (

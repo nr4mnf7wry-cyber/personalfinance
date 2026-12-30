@@ -291,7 +291,6 @@ export default function AccountsClient({
                   <span className="text-xs text-gray-400">({GROUP_LABELS[c.group as keyof typeof GROUP_LABELS]})</span>
                 </label>
               ))}
-              {selectableCategories.length === 0 && <p className="text-sm text-gray-400">{msg("budget.accountsClient.aucune_categorie_trouvee_cree")}</p>}
             </div>
           </div>
         </form>

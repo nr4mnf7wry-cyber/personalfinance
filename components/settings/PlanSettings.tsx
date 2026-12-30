@@ -9,7 +9,6 @@ import PlanDrivers from "@/components/settings/PlanDrivers";
 import { MonthSelect, OptNumber } from "@/components/settings/PlanInputs";
 import Button from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import Segmented from "@/components/ui/Segmented";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import type { PlanSettingsData } from "@/lib/fplan/settingsSchema";
@@ -23,11 +22,11 @@ const METHODS: [Method, string][] = [["schedule", "Échéancier"], ["seasonal", 
 const ROW_TYPES: [keyof PlanSettingsData["defaultMethod"], string][] = [["salary", "Salaire"], ["revenus", "Autres revenus"], ["fixes", "Charges fixes"], ["variables", "Charges variables"], ["projets", "Projets"]];
 const sel = `${fieldBase} px-2 py-1`;
 
-function Head({ title, tip }: { title: string; tip?: string }) {
-  return <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">{title}{tip && <InfoTip text={tip} />}</h2></div>;
+function Head({ title }: { title: string }) {
+  return <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">{title}</h2></div>;
 }
-function Line({ label, tip, children }: { label: string; tip?: string; children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-3 text-small"><span className="w-48 text-ink">{label}{tip && <InfoTip text={tip} />}</span>{children}</div>;
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-3 text-small"><span className="w-48 text-ink">{label}</span>{children}</div>;
 }
 
 export default function PlanSettings({ now = new Date() }: { now?: Date }) {
@@ -59,9 +58,9 @@ function Body({ p, planYear }: { p: ReturnType<typeof usePlanSettings>; planYear
       <section className="form-section">
         <Head title="Horizon et calendrier" />
         <div className="space-y-3">
-          <Line label="Horizon" tip="Le plan couvre les 3 années suivantes ; il est revu chaque fin d'année."><span className="text-small text-ink">3 ans</span></Line>
-          <Line label="Préparation du plan" tip="Mois du rappel « Préparer le plan »."><MonthSelect label="Mois de préparation du plan" value={s.planningMonth} onChange={(m) => m && p.update({ planningMonth: m })} /></Line>
-          <Line label="Arrondi des chiffres du plan" tip="Jamais appliqué aux montants réels.">
+          <Line label="Horizon"><span className="text-small text-ink">3 ans</span></Line>
+          <Line label="Préparation du plan"><MonthSelect label="Mois de préparation du plan" value={s.planningMonth} onChange={(m) => m && p.update({ planningMonth: m })} /></Line>
+          <Line label="Arrondi des chiffres du plan">
             <select aria-label="Arrondi" className={sel} value={s.roundTo} onChange={(e) => p.update({ roundTo: Number(e.target.value) })}>
               {[0, 1, 10, 50, 100].map((n) => <option key={n} value={n}>{n === 0 ? "Aucun" : `${n} €`}</option>)}
             </select>
@@ -70,7 +69,7 @@ function Body({ p, planYear }: { p: ReturnType<typeof usePlanSettings>; planYear
       </section>
 
       <section className="form-section">
-        <Head title="Atterrissage" tip="Estimation des mois restants de l'année en cours." />
+        <Head title="Atterrissage" />
         <div className="space-y-3">
           {ROW_TYPES.map(([k, label]) => (
             <Line key={k} label={label}>
@@ -79,7 +78,7 @@ function Body({ p, planYear }: { p: ReturnType<typeof usePlanSettings>; planYear
               </select>
             </Line>
           ))}
-          <Line label="Rythme récent" tip="Moyenne des n derniers mois complets."><OptNumber label="Mois pour le rythme récent" value={s.runRateMonths} min={1} max={24} unit="mois" onCommit={(v) => v != null && p.update({ runRateMonths: Math.round(v) })} /></Line>
+          <Line label="Rythme récent"><OptNumber label="Mois pour le rythme récent" value={s.runRateMonths} min={1} max={24} unit="mois" onCommit={(v) => v != null && p.update({ runRateMonths: Math.round(v) })} /></Line>
           <Line label="Mois incomplets">
             <select aria-label="Mois incomplets" className={sel} value={s.incompleteMonths} onChange={(e) => p.update({ incompleteMonths: e.target.value as PlanSettingsData["incompleteMonths"] })}>
               <option value="exclude">Exclus des moyennes</option><option value="flag_only">Signalés seulement</option>
@@ -101,7 +100,7 @@ function Body({ p, planYear }: { p: ReturnType<typeof usePlanSettings>; planYear
       <PlanAllocation a={s.allocation} pension={p.settings!.pension} onChange={(a) => p.update({ allocation: a })} />
 
       <section className="form-section">
-        <Head title="Placements" tip="Rendements, volatilité et inflation : hypothèses partagées avec la Projection et les objectifs." />
+        <Head title="Placements" />
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" aria-expanded={showShared} onClick={() => setShowShared((v) => !v)}>{showShared ? "Masquer" : "Afficher les hypothèses partagées"}</Button>

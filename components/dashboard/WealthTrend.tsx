@@ -16,10 +16,9 @@ const TICK = { fontSize: 11, fill: "rgb(var(--c-muted))" };
 export default function WealthTrend({ s }: { s: ReturnType<typeof useWealthSnapshot> }) {
   const pts = useMemo(() => {
     if (s.loading) return [];
-    return computeWealthEvolution({ balances: s.balancesCapped, transactions: s.transactions, instruments: s.instruments, histories: s.histories, rates: s.rates, privateInvestments: s.privateInvestments, debts: s.debts },
-      s.valuationBasis, s.referenceDate as Date).slice(-12)
+    return computeWealthEvolution(s.wealthData, "market", s.referenceDate as Date).slice(-12)
       .map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, "Patrimoine net": p.total, status: p.status }));
-  }, [s.loading, s.balancesCapped, s.transactions, s.instruments, s.histories, s.rates, s.privateInvestments, s.debts, s.valuationBasis, s.referenceDate]);
+  }, [s.loading, s.wealthData, s.referenceDate]);
   if (pts.filter((p) => p["Patrimoine net"] != null).length < 2) return null;
   return (
     <section aria-label="Évolution du patrimoine" className="mt-7">

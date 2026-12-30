@@ -55,7 +55,6 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
         {!adding && <Button size="sm" onClick={() => setAdding(true)}>Ajouter un objectif</Button>}
       </div>
       {adding && <QuickAdd d={d} priority={Math.min(5, live.length + 1)} onClose={() => setAdding(false)} onMore={() => { setAdding(false); setPanel({ kind: "wizard" }); }} />}
-      {live.length === 0 && !adding && <p className="text-small text-muted">Un voyage, un apport, un coussin : donnez un montant et une date, le plan vous dit si c&apos;est tenable.</p>}
       {live.length > 0 && (
         <ul className="goals">
           {live.map((p) => {
@@ -78,7 +77,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
                   </span>
                   <span className="block text-caption text-muted mt-0.5">
                     {v.status === "unknown" && o ? goalMissing(o) : v.status === "done" ? "Montant réuni" : v.completionYear != null
-                      ? <span className={late ? "text-warning" : ""}>Prévu par le plan : {fmtYear(v.completionYear, v.beyondHorizon)}{v.perMonth != null && v.perMonth > 0 && <> · <Amount value={v.perMonth} digits={0} /> par mois en {v.firstYear}</>}</span> : null}
+                      ? <span className={late ? "text-warning" : ""}>Tenable en {fmtYear(v.completionYear, v.beyondHorizon)}{v.perMonth != null && v.perMonth > 0 && <> · <Amount value={v.perMonth} digits={0} /> par mois</>}</span> : null}
                   </span>
                 </button>
               </li>
@@ -129,7 +128,6 @@ function QuickAdd({ d, priority, onClose, onMore }: { d: GoalsData; priority: nu
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented label="Usage" items={[{ id: "spend", label: "À dépenser" }, { id: "keep", label: "À garder" }]} value={kind} onChange={(v) => setKind(v as QuickKind)} />
-        <span className="text-caption text-muted">{kind === "spend" ? "La dépense entre dans les projets du plan." : "L'argent reste dans votre patrimoine."}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="primary" disabled={!body || busy}>{busy ? "Ajout…" : "Ajouter l'objectif"}</Button>

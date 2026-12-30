@@ -7,8 +7,7 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { MONTH_SHORT } from "@/lib/budget/categories";
-import { categorySuggestions, emptyLedger, estimateLine, GAP_CHECKLIST, KIND_LABEL, LINK_LABEL, linkedCategoryTotals, RECONCILE_TOLERANCE, salaryPersonOf, yearToDate,
-  type Ledger, type MonthEstimate, type SalaryLine, type SourceBadge } from "@/lib/tax/salary";
+import { categorySuggestions, emptyLedger, estimateLine, GAP_CHECKLIST, KIND_LABEL, LINK_LABEL, linkedCategoryTotals, salaryPersonOf, yearToDate, type Ledger, type MonthEstimate, type SalaryLine, type SourceBadge } from "@/lib/tax/salary";
 
 const BADGE: Record<SourceBadge, string> = { "Saisie mensuelle": "bg-gray-100 text-gray-700", "Fiche de paie": "bg-positive-soft text-positive", Calculé: "bg-info-soft text-info", Estimé: "bg-cream text-accent-strong", Manuel: "bg-gray-100 text-gray-600" };
 const Badge = ({ b }: { b: SourceBadge | null }) => (b ? <span className={`ml-1 rounded px-1 py-px text-[10px] font-medium whitespace-nowrap ${BADGE[b]}`}>{b}</span> : null);
@@ -30,7 +29,7 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
   const suggestions = useMemo(() => categorySuggestions((t.snapshot.categories as any[]).filter((c) => c.group !== "revenus"), ledger.categoryLinks), [t.snapshot.categories, ledger.categoryLinks]);
   const linkedTotals = useMemo(() => linkedCategoryTotals(entries, ledger.categoryLinks, year), [entries, ledger.categoryLinks, year]);
   if (!raw) return <p className="text-sm text-muted">Chargement…</p>;
-  if (!encryption) return <p className="text-sm text-warning">Chiffrement non configuré : le salaire mensuel ne peut pas être enregistré (voir Paramètres › Fiscalité).</p>;
+  if (!encryption) return <p className="text-sm text-warning">Chiffrement non configuré</p>;
 
   const setLine = (id: string, patch: Partial<SalaryLine>) => update({ ...ledger, lines: ledger.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
   const missingScale = lines.map((l) => estimateLine(l, t.params, year)).find((e) => e.theoreticalMissing.length && e.line.kind === "normal");
@@ -39,7 +38,6 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
     <div className="space-y-10">
       <section className="space-y-2" aria-label="Catégories de salaire">
         <h2 className="text-h3">Revenus suivis comme salaire</h2>
-        <p className="text-small text-muted">Le net perçu vient de la Saisie ; le brut se saisit sous la ligne de revenu (« + Saisie »), prérempli depuis le mois précédent.</p>
         <div className="flex flex-wrap gap-3 text-sm">
           {revenueCats.map((c) => {
             const p = salaryPersonOf(ledger, c);
@@ -73,12 +71,12 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
         <h2 className="text-h3">Dépenses liées à la fiscalité</h2>
         {suggestions.map((s) => (
           <div key={s.category} className="card p-4 text-sm flex flex-wrap items-center justify-between gap-3">
-            <p><strong>{s.category}</strong> — {s.question}</p>
+            <p><strong>{s.category}</strong></p>
             <div className="flex gap-2"><Button variant="primary" onClick={() => update({ ...ledger, categoryLinks: { ...ledger.categoryLinks, [s.category]: s.link } })}>Lier</Button>
               <Button onClick={() => update({ ...ledger, categoryLinks: { ...ledger.categoryLinks, [s.category]: "dismissed" } })}>Non</Button></div>
           </div>
         ))}
-        {Object.keys(linkedTotals).length === 0 ? (suggestions.length === 0 && <p className="text-sm text-muted">Aucune catégorie liée.</p>) : (
+        {Object.keys(linkedTotals).length === 0 ? (suggestions.length === 0 && null) : (
           <ul className="card divide-y divide-line text-sm">
             {Object.entries(linkedTotals).map(([k, v]) => (
               <li key={k} className="px-4 py-3 flex flex-wrap justify-between gap-2">
@@ -88,7 +86,6 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
             ))}
           </ul>
         )}
-        <p className="text-caption text-muted">Montants indicatifs : les conditions (attestation, agrément, plafonds, âge de l'enfant) ne peuvent pas être vérifiées par l'application. Reportez-les dans le profil fiscal après contrôle.</p>
       </section>
       <p className="text-caption text-muted">{state === "saving" ? "Enregistrement…" : state === "saved" ? "Enregistré (chiffré)" : state === "error" ? "Échec de l'enregistrement" : ""}</p>
     </div>
@@ -110,8 +107,8 @@ function PersonTable({ person, lines, t, year, ledger, update, open, setOpen, se
         <div><dt className="text-caption text-muted">Précompte compté comme payé</dt><dd className="tabular-nums font-medium"><Amount value={ytd.withholdingPaid} digits={0} /></dd></div>
         <div><dt className="text-caption text-muted">{t.result && t.result.ipp.result < 0 ? "Remboursement estimé" : "Supplément estimé"}</dt><dd className="tabular-nums font-medium">{t.result ? <Amount value={Math.abs(t.result.ipp.result)} digits={0} /> : "—"}</dd></div>
       </dl>
-      {ytd.unconfirmed > 0 && <p className="text-small text-muted">{ytd.unconfirmed} mois avec un précompte seulement estimé : non compté dans les impôts payés tant que vous ne l'avez pas confirmé ou remplacé par la fiche de paie.</p>}
-      {est.length === 0 ? <p className="text-sm text-muted">Aucun mois saisi. Indiquez le brut sous votre salaire dans « + Saisie ».</p> : (
+      {ytd.unconfirmed > 0 && <p className="text-small text-muted">Précompte à confirmer : {ytd.unconfirmed} mois</p>}
+      {est.length === 0 ? <p className="text-sm text-muted">—</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
             <caption className="sr-only">Salaire mois par mois</caption>
@@ -162,13 +159,13 @@ function MonthDetail({ e, onChange }: { e: MonthEstimate; onChange: (p: Partial<
       {e.notes.length > 0 && <ul className="text-muted list-disc pl-5">{e.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       {e.unexplained && (
         <div className="rounded-md border border-warning-line bg-warning-soft px-3 py-2">
-          <p className="font-medium text-warning">Écart non expliqué : <Amount value={e.gap!} /> (tolérance {RECONCILE_TOLERANCE} €). Il n'est pas compté dans les impôts payés.</p>
-          <p className="mt-1">Causes fréquentes à vérifier sur la fiche de paie :</p>
+          <p className="font-medium text-warning">Écart non expliqué : <Amount value={e.gap!} /></p>
+          <p className="mt-1">À vérifier</p>
           <ul className="list-disc pl-5">{GAP_CHECKLIST.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>
       )}
-      {e.theoretical != null && <p>Précompte théorique (formule-clé, paramètres {e.line.month ? "de l'année" : ""}) : <Amount value={e.theoretical} /> <Badge b="Calculé" /></p>}
-      <p className="font-medium">Fiche de paie (facultatif) — remplace l'estimation, statut « Réel » :</p>
+      {e.theoretical != null && <p>Précompte théorique : <Amount value={e.theoretical} /> <Badge b="Calculé" /></p>}
+      <p className="font-medium">Fiche de paie</p>
       <div className="grid sm:grid-cols-3 gap-3">
         <CurrencyInput label="ONSS retenue" value={ps.onss} onChange={(v) => set({ onss: v })} />
         <CurrencyInput label="Précompte professionnel" value={ps.withholding} onChange={(v) => set({ withholding: v })} />

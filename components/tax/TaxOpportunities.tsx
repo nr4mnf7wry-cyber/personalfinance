@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Note } from "@/components/help/Help";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -29,8 +28,6 @@ export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; c
       <p className="text-h2 tabular-nums text-ink">
         {o.saving == null ? <span className="text-small font-normal text-muted">{msg("tax.taxOpportunities.economie_non_chiffree")}</span> : o.saving > 0 ? <>≈ <Amount value={o.saving} digits={0} /> <span className="text-caption font-normal text-muted">{msg("tax.taxOpportunities.d_impot_en_moins")}</span></> : <span className="text-small font-normal text-muted">{msg("tax.taxOpportunities.rien_de_plus_a")}</span>}
       </p>
-      {!compact && <p className="text-small text-muted"><Masked text={o.description} /></p>}
-      {!compact && o.netEffect && <p className="text-caption text-muted"><strong className="text-ink font-medium">Effet net :</strong> <Masked text={o.netEffect} /></p>}
       {!compact && o.conditions.length > 0 && (
         <details className="text-caption"><summary className="cursor-pointer text-muted">{msg("tax.taxOpportunities.conditions_et_points_d")}</summary>
           <ul className="list-disc pl-4 mt-1 space-y-0.5 text-muted">{o.conditions.map((c, i) => <li key={i}><Masked text={c} /></li>)}</ul>
@@ -54,13 +51,12 @@ export default function TaxOpportunities({ t }: { t: TaxSheet; year: number }) {
   const total = list.filter((o) => !o.userStatus && o.status !== "used").reduce((a, o) => a + (o.saving ?? 0), 0);
   return (
     <div className="space-y-6">
-      <Note>Optimisations légales et courantes uniquement. Chaque économie est calculée par le moteur sur votre profil (avec / sans) ; elle reste une estimation. Classement : économie × facilité de mise en œuvre.</Note>
-      <p className="text-small">Économies encore possibles (somme indicative, certaines s'excluent) : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>
+      <p className="text-small">Estimation : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>
       {list.length ? (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid gap-4">
           {list.map((o) => <OpportunityCard key={o.key} o={o} onState={(s) => t.setOppState(o.key, s)} />)}
         </div>
-      ) : <p className="text-small text-muted">{msg("tax.taxOpportunities.aucune_opportunite_detectee_completez")}</p>}
+      ) : null}
     </div>
   );
 }

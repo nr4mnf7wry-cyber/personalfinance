@@ -144,7 +144,7 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
                 </div>
                 {y.monthsWithSavings < y.monthsCount && (
                   <p className="text-xs text-gray-500 mb-1.5">
-                    Épargne calculée sur {y.monthsWithSavings}/{y.monthsCount} mois — soldes manquants pour les autres.
+                    {y.monthsWithSavings}/{y.monthsCount} mois
                   </p>
                 )}
                 <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-gray-100">
@@ -158,7 +158,6 @@ export default function FlowsHistory({ monthTotals, entries = [] }: { monthTotal
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: SLATE }} />{msg("budget.flowsHistory.depenses")}</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: GOLD }} />{msg("budget.flowsHistory.epargne_2")}</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm inline-block bg-gray-100 border border-gray-200" />{msg("budget.flowsHistory.non_explique")}</span>
-            <span>{msg("budget.flowsHistory.proportion_du_revenu_de")}</span>
           </div>
         </section>
       )}

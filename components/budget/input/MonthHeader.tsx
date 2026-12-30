@@ -1,7 +1,6 @@
 "use client";
 // En-tête de la saisie du mois : période, mode d'affichage et import Excel.
 import ExcelImport from "@/components/budget/ExcelImport";
-import { Note } from "@/components/help/Help";
 import { buttonClass } from "@/components/ui/Button";
 import MonthYearPicker from "@/components/ui/MonthYearPicker";
 import PageHeader from "@/components/ui/PageHeader";
@@ -27,7 +26,6 @@ export default function MonthHeader({ year, month, setPeriod, detailed, setDetai
         <summary className={buttonClass("ghost", "sm", "list-none cursor-pointer")} aria-label={msg("budget.pageHeader.autres_actions")}>⋯</summary>
         <div className="absolute right-0 mt-1 z-20 card bg-surface shadow-elev-2 p-2 w-64">
           <ExcelImport onImported={() => refetchCategories()} />
-          <Note>{msg("budget.inputClient.cree_les_categories_et")}</Note>
         </div>
       </details>
     </PageHeader>

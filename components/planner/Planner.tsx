@@ -153,14 +153,11 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
         </div>
       </div>
 
-      {m.items.length === 0 && (
-        <p className="planner-empty">Ce mois est encore vide. <a className="underline" href="/parametres/charges-fixes">Ajoutez vos charges fixes</a> pour voir le mois se dessiner, ou cliquez sur un jour pour noter une dépense.</p>
-      )}
       <Upcoming items={m.upcoming} today={p.today} color={color} onPick={(it) => { setSel([it.key]); if (it.date) setSelDay(it.date); }} />
 
       {picking && (
         <div role="status" className="planner-picking">
-          Choisissez un jour pour {picking.length > 1 ? `${picking.length} postes` : <strong className="font-medium">{byKey.get(picking[0])?.name}</strong>} — clic ou flèches puis Entrée.
+          Choisissez un jour pour {picking.length > 1 ? `${picking.length} postes` : <strong className="font-medium">{byKey.get(picking[0])?.name}</strong>}
           <button type="button" className="underline ml-2" onClick={() => setPicking(null)}>Annuler</button>
         </div>
       )}
@@ -238,7 +235,7 @@ function PostesPanel({ m, sel, color, onSelect, onPay, onAmount, onDragStart, dr
     <div data-drop-list className={`planner-panel ${drop ? "is-drop-zone" : ""}`}>
       {SECTIONS.map((s) => <PanelSection key={s} s={s} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
       <button type="button" className="text-small text-muted hover:text-ink px-2 py-2" onClick={onAddPlanned}>+ Prévoir une dépense</button>
-      {drop && <p className="text-caption text-muted px-2 pb-2">Déposer ici : à planifier (sans date)</p>}
+      {drop && <p className="text-caption text-muted px-2 pb-2">À planifier</p>}
     </div>
   );
 }
@@ -254,7 +251,7 @@ const PanelSection = memo(function PanelSection({ s, items, sel, color, onSelect
   return (
     <details open className="planner-section">
       <summary><span>{SECTION_LABEL[s]} <span className="text-muted font-normal tabular-nums">{items.length}</span></span><span className="planner-sectiontotal"><Amount value={total} digits={0} subtle /></span></summary>
-      {items.length === 0 ? <p className="text-caption text-muted px-2 py-1">{s === "a_planifier" ? "Tout est planifié." : s === "planifiees" ? "Rien de prévu en plus des charges fixes." : "Aucun poste."}</p> : (
+      {items.length === 0 ? null : (
         <ul>
           {shown.map(row)}
           {zero.length > 0 && (

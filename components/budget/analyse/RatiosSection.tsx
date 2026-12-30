@@ -3,7 +3,6 @@
 import type { useRatioData } from "@/components/budget/analyse/useRatioData";
 import { RatioRow, ThresholdEditor } from "@/components/budget/AnalyseParts";
 import { RATIO_GROUPS } from "@/components/budget/RatioDefs";
-import { Note } from "@/components/help/Help";
 import { fieldBase } from "@/components/ui/Field";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
 import { formatPct } from "@/lib/format";
@@ -23,7 +22,6 @@ export default function RatiosSection({ isWholeYear, selYear, selMonth, compareM
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="h-ratios" className="text-h2 text-ink">Ratios — {isWholeYear ? selYear : `${MONTH_LABELS[(selMonth as number) - 1]} ${selYear}`}</h2>
-          <Note>{msg("budget.dashboardAnalyse.une_variation_est_verte")}</Note>
         </div>
         <label className="text-small text-muted flex flex-wrap items-center gap-2">{msg("budget.dashboardAnalyse.comparer_avec")}
           <select className={`${fieldBase} max-w-full px-2.5 py-1.5`} value={compareMode} onChange={(e) => setCompareMode(e.target.value as any)}>
@@ -35,7 +33,7 @@ export default function RatiosSection({ isWholeYear, selYear, selMonth, compareM
 
       {incomeAllocation.totalRevenus > 0 && (
         <div>
-          <p className="text-small text-muted mb-1.5">{msg("budget.dashboardAnalyse.ou_va_chaque_euro")}</p>
+          <p className="text-small text-muted mb-1.5">Revenus</p>
           <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-gray-100" aria-hidden="true">
             {allocationParts.filter((x) => x.pct > 0.3).map((x) => <div key={x.label} style={{ width: `${Math.min(x.pct, 100)}%`, backgroundColor: x.color }} />)}
           </div>
@@ -46,7 +44,6 @@ export default function RatiosSection({ isWholeYear, selYear, selMonth, compareM
           </ul>
         </div>
       )}
-      {incomeAllocation.totalRevenus <= 0 && <p className="text-small text-muted">{msg("budget.dashboardAnalyse.aucun_revenu_saisi_sur")}</p>}
 
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
         {RATIO_GROUPS.map((g) => (

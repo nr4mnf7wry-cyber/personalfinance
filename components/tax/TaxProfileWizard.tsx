@@ -31,7 +31,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
   const missingIn = (s: WizardStep) => comp.missing.filter((m) => m.step === s).length;
 
   async function deleteProfile() {
-    if (!(await confirm({ title: `Supprimer le profil fiscal ${year} ?`, message: "Le profil et l'historique des calculs de cette année seront effacés définitivement.", confirmLabel: "Supprimer", danger: true }))) return;
+    if (!(await confirm({ title: `Supprimer le profil fiscal ${year} ?`, message: "Le profil et ses calculs sont supprimés définitivement.", confirmLabel: "Supprimer", danger: true }))) return;
     await sendJson(`/api/tax/profile?annee=${year}`, "DELETE");
     window.location.reload();
   }
@@ -39,7 +39,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-small text-muted">{msg("tax.taxProfileWizard.profil_complet_a")}<strong className="text-ink">{comp.pct} %</strong>. Enregistrement automatique {t.save.state === "saving" ? "en cours…" : t.save.state === "saved" && t.save.at ? <><span key={t.save.at.getTime()} className="check-pop text-positive" aria-hidden="true">✓</span> {`à ${formatTime(t.save.at)}`}</> : t.save.state === "error" ? <span className="text-negative">impossible : {t.save.error}</span> : t.save.state === "nokey" ? <span className="text-warning">{msg("tax.taxProfileWizard.desactive_chiffrement_non_configure")}</span> : "dès la première modification"}.</p>
+        <p className="text-small text-muted"><strong className="text-ink">{comp.pct} %</strong> {t.save.state === "saving" ? "en cours…" : t.save.state === "saved" && t.save.at ? <><span key={t.save.at.getTime()} className="check-pop text-positive" aria-hidden="true">✓</span> {`à ${formatTime(t.save.at)}`}</> : t.save.state === "error" ? <span className="text-negative">impossible : {t.save.error}</span> : t.save.state === "nokey" ? <span className="text-warning">{msg("tax.taxProfileWizard.desactive_chiffrement_non_configure")}</span> : null}</p>
       </div>
       <nav aria-label={msg("tax.taxProfileWizard.etapes_du_profil_fiscal")} className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto">
         <ol className="flex gap-1 min-w-max">

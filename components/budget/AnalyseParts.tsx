@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 import { JUDGMENT_STYLE, type RatioDef, type RatioKey } from "@/components/budget/RatioDefs";
-import { Note } from "@/components/help/Help";
 import Amount from "@/components/ui/Amount";
-import InfoTip from "@/components/ui/InfoTip";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import { judgeRatio, benchmarkOf } from "@/lib/finance/ratios";
 import { formatPct, formatPt } from "@/lib/format";
@@ -36,13 +34,13 @@ export function SpendingBars({ rows }: { rows: { category: string; amount: numbe
   const others = rest.length ? { category: `Autres (${rest.length})`, amount: rest.reduce((a, r) => a + r.amount, 0), pct: rest.reduce((a, r) => a + r.pct, 0), avg3: null as number | null, others: true } : null;
   const list = [...top, ...(others ? [others] : []), ...(showZero ? zero : [])];
   const max = Math.max(...list.map((r) => r.amount), 1);
-  if (!active.length) return <section><h2 className="text-h2 text-ink">{msg("budget.analyseParts.repartition_des_depenses")}</h2><p className="text-small text-muted mt-2">{msg("budget.analyseParts.aucune_depense_saisie_pour")}</p></section>;
+  if (!active.length) return <section><h2 className="text-h2 text-ink">{msg("budget.analyseParts.repartition_des_depenses")}</h2><p className="text-small text-muted mt-2">—</p></section>;
   return (
     <section aria-labelledby="h-spend">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="h-spend" className="text-h2 text-ink">{msg("budget.analyseParts.repartition_des_depenses_2")}<span className="text-caption font-normal text-muted">{msg("budget.analyseParts.ecart_vs_moy_3")}</span></h2>
         <div className="flex gap-4 text-caption">
-          {zero.length > 0 && <label className="flex items-center gap-1.5 text-muted"><input type="checkbox" checked={showZero} onChange={(e) => setShowZero(e.target.checked)} /> Afficher les catégories à 0 ({zero.length})</label>}
+          {zero.length > 0 && <label className="flex items-center gap-1.5 text-muted"><input type="checkbox" checked={showZero} onChange={(e) => setShowZero(e.target.checked)} /> À 0 ({zero.length})</label>}
         </div>
       </div>
       <ul className="mt-3 divide-y divide-line border-y border-line">
@@ -79,18 +77,15 @@ export function RatioRow({ def, value, compare, compareLabel, housingApplicable,
   const delta = value != null && compare != null ? value - compare : null;
   const significant = delta != null && Math.abs(delta) >= (def.isPct ? 0.05 : 1);
   const favorable = delta != null ? (def.higherIsBetter ? delta > 0 : delta < 0) : null;
-  const tip = def.help + (b ? ` Seuils : sain si ${b.direction === "high" ? "≥" : "≤"} ${b.good} %, critique si ${b.direction === "high" ? "<" : ">"} ${b.warning} % (réglables ci-dessous).` : "");
-  const why = notApplicable ? "aucune dépense de logement saisie" : !hasIncome && def.isPct ? "aucun revenu sur la période" : def.key === "savingsRate" || def.key === "avgSavings" ? "soldes de compte manquants" : "non calculable";
   return (
     <div className="py-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-baseline">
-      <dt className="text-small text-gray-700 flex items-center gap-1.5 min-w-0">{def.label}<InfoTip text={tip} />
+      <dt className="text-small text-gray-700 flex items-center gap-1.5 min-w-0">{def.label}
         {judgment && <span className={`ml-1 text-caption px-1.5 py-0.5 rounded ${JUDGMENT_STYLE[judgment].className}`}>{JUDGMENT_STYLE[judgment].label}</span>}
       </dt>
       <dd className="text-right">
         <span className="text-body font-semibold tabular-nums text-ink">
           {notApplicable ? <span className="text-muted font-normal">{msg("budget.taxOpportunities.non_applicable")}</span> : value == null ? <span className="text-muted font-normal">—</span> : def.isPct ? formatPct(value, 1) : <Amount value={value} digits={0} />}
         </span>
-        {(value == null || notApplicable) && <span className="block text-caption text-muted">{why}</span>}
         {significant && !notApplicable && (
           <span className={`block text-caption tabular-nums ${favorable ? "text-positive" : "text-negative"}`}>
             <span aria-hidden="true">{delta! > 0 ? "↑" : "↓"} </span>{def.isPct ? formatPt(delta!) : <>{delta! > 0 ? "+" : "−"}<Amount value={Math.abs(delta!)} digits={0} /></>} <span className="text-muted">{compareLabel}</span>
@@ -116,14 +111,13 @@ export function ThresholdEditor({ prefs, update }: { prefs: Preferences; update:
   };
   return (
     <details className="text-small">
-      <summary className="cursor-pointer text-muted hover:text-ink">{msg("budget.analyseParts.seuils_des_statuts_sain")}</summary>
-      <Note>Repères généraux de finances personnelles, pas un conseil. Pour un ratio où « plus haut est mieux », sain au-dessus du premier seuil et critique sous le second ; l'inverse sinon.</Note>
+      <summary className="cursor-pointer text-muted hover:text-ink">Seuils</summary>
       <table className="mt-2 text-small">
         <thead><tr className="text-caption text-muted"><th className="text-left font-normal pr-4 py-1">{msg("budget.analyseParts.ratio")}</th><th className="font-normal px-2">{msg("budget.analyseParts.sain")}</th><th className="font-normal px-2">{msg("budget.analyseParts.critique")}</th></tr></thead>
         <tbody>
           {keys.map((k) => { const b = benchmarkOf(k.key, cur)!; return (
             <tr key={k.key}>
-              <td className="pr-4 py-1">{k.label} <span className="text-caption text-muted">({b.direction === "high" ? "plus haut = mieux" : "plus bas = mieux"})</span></td>
+              <td className="pr-4 py-1">{k.label}</td>
               <td className="px-2"><label className="sr-only" htmlFor={`g-${k.key}`}>Seuil sain {k.label}</label><input id={`g-${k.key}`} inputMode="decimal" defaultValue={String(b.good)} onBlur={(e) => set(k.key, "good", e.target.value)} className="w-16 text-right border border-gray-300 rounded px-1.5 py-0.5" /> %</td>
               <td className="px-2"><label className="sr-only" htmlFor={`w-${k.key}`}>Seuil critique {k.label}</label><input id={`w-${k.key}`} inputMode="decimal" defaultValue={String(b.warning)} onBlur={(e) => set(k.key, "warning", e.target.value)} className="w-16 text-right border border-gray-300 rounded px-1.5 py-0.5" /> %</td>
             </tr>

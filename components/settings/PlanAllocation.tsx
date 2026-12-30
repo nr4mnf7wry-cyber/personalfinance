@@ -4,7 +4,6 @@ import { OptNumber } from "@/components/settings/PlanInputs";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
-import InfoTip from "@/components/ui/InfoTip";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { formatDate } from "@/lib/format";
 import type { PensionDefault, PlanSettingsData } from "@/lib/fplan/settingsSchema";
@@ -22,7 +21,7 @@ export default function PlanAllocation({ a, pension, onChange }: { a: Alloc; pen
       <div className="form-section-head"><h2 className="text-sm font-semibold text-ink">Allocation</h2></div>
       <div className="space-y-5">
         <label className="flex flex-wrap items-center gap-3 text-small">
-          <span className="w-48 text-ink">Réserve de sécurité<InfoTip text="En mois de charges fixes." /></span>
+          <span className="w-48 text-ink">Réserve de sécurité</span>
           <OptNumber label="Réserve de sécurité (mois de charges fixes)" value={a.reserveMonths} min={0} max={60} unit="mois" placeholder="à compléter" onCommit={(v) => onChange({ reserveMonths: v })} />
           {a.reserveMonths == null && <StatusBadge status="missing" />}
         </label>

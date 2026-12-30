@@ -5,17 +5,16 @@ export type Section = { href: string; label: string; tabs?: Tab[]; base?: string
 
 // Architecture : 3 sections + la Saisie (une action, à part).
 //  Vue d'ensemble — où j'en suis ?
-//  Patrimoine — ce que je possède, mes dettes et ma fiscalité
+//  Patrimoine — actifs − dettes (une fiche par actif et par prêt), placements et impôts
 //  Plan — plan annuel (3 ans, avec les objectifs), ce mois (planificateur), projection : un modèle et un jeu d'hypothèses communs
 export const SECTIONS: Section[] = [
   { href: "/dashboard", label: msg("common.dashboardGeneral.vue_d_ensemble") },
   {
     href: "/patrimoine", label: msg("common.patrimoineEnsemble.patrimoine"),
     tabs: [
-      { href: "/patrimoine", label: msg("common.taxSheet.synthese") },
-      { href: "/patrimoine/investissements", label: msg("common.adminDashboard.investissements") },
-      { href: "/patrimoine/dettes", label: msg("common.debtsClient.dettes") },
-      { href: "/patrimoine/fiscalite", label: msg("common.taxYearView.fiscalite") },
+      { href: "/patrimoine", label: "Actifs et dettes" },
+      { href: "/patrimoine/investissements", label: "Placements" },
+      { href: "/patrimoine/fiscalite", label: "Impôts" },
     ],
   },
   {

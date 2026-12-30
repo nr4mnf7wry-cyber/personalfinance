@@ -19,7 +19,6 @@ import { yoyByCategory, spendingBreakdown, movingAverage, ytdCumulative, yearTot
 import { usePeriod } from "@/lib/hooks/usePeriod";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
-import { msg } from "@/lib/i18n/budget";
 
 export default function DashboardAnalyse() {
   // Données et calculs : source unique partagée avec les autres pages
@@ -112,7 +111,7 @@ export default function DashboardAnalyse() {
   if (loading) return <PageSkeleton />;
   if (error) return <ErrorState message={error} onRetry={refresh} />;
   if (entries.length === 0) {
-    return <p className="text-gray-500">{msg("budget.dashboardAnalyse.aucune_donnee_pour_le")}<Link href="/input" className="text-accent-strong">{msg("budget.dashboardAnalyse.saisie_mensuelle")}</Link>.</p>;
+    return <Link href="/input" className="text-accent-strong underline">Saisie à compléter</Link>;
   }
 
   return (

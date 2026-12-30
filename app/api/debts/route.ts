@@ -29,6 +29,7 @@ const schema = z.object({
   durationMonths: z.number().int().positive(),
   monthlyPayment: z.number(),
   notes: z.string().max(2000).optional(),
+  assetId: z.string().max(60).nullable().optional(), // actif financé
 });
 
 // POST /api/debts -> crée la dette + une catégorie "fixes" liée (active jusqu'à la
@@ -42,6 +43,7 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+  if (d.assetId && !(await prisma.privateInvestment.findFirst({ where: { id: d.assetId, userId }, select: { id: true } }))) return NextResponse.json({ error: "Actif introuvable" }, { status: 404 });
   const startDate = new Date(d.startDate);
   const endDate = computeLoanEndDate(startDate, d.durationMonths);
 
@@ -61,6 +63,7 @@ async function postHandler(req: Request) {
         durationMonths: d.durationMonths,
         monthlyPayment: d.monthlyPayment,
         notes: d.notes,
+        assetId: d.assetId ?? null,
         linkedCategoryId: category.id,
       },
     });

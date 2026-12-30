@@ -4,7 +4,7 @@
 //  2. une cascade du brut au résultat — chaque barre ouvre le détail dans un tiroir ;
 //  3. au plus 3 opportunités (économie + échéance), les autres dans un tiroir ;
 //  4. les informations manquantes, avec un lien direct ;
-//  5. pied : année, dernier calcul, « Estimation – pas un avis fiscal ».
+//  5. la mention « Estimation » est toujours à côté du chiffre principal.
 // Le moteur et les paramètres sont inchangés (lib/tax/engine.ts) ; le profil fiscal est dans Paramètres › Profil fiscal.
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -21,7 +21,6 @@ import PageHeader from "@/components/ui/PageHeader";
 import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { downloadCsv } from "@/lib/csv";
-import { formatDateTime } from "@/lib/format";
 import { completeness } from "@/lib/tax/profile";
 
 const TaxOpportunities = dynamic(() => import("@/components/tax/TaxOpportunities"), { loading: () => <PageSkeleton rows={3} /> });
@@ -65,8 +64,8 @@ export default function TaxSheet() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Fiscalité" subtitle={`Revenus ${year} · exercice d'imposition ${year + 1}`}
+    <div className="rise space-y-8">
+      <PageHeader title="Impôts"
         menu={[{ label: "Profil fiscal", href: `/parametres/profil-fiscal?annee=${year}` }, { label: "Exporter la fiche (CSV)", onClick: exportCsv }, { label: "Paramètres fiscaux et sources", href: "/parametres/fiscalite" }]}>
         <select aria-label="Année de revenus" className={`${fieldBase} px-3 py-2`} value={year} onChange={(e) => go({ annee: e.target.value })}>
           {years.map((y) => <option key={y} value={y}>Revenus {y}</option>)}
@@ -91,46 +90,41 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
   const opps = (t.opportunities as any[]).filter((o) => !o.userStatus && o.status !== "used");
   return (
     <div className="space-y-6">
-      {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré : le profil fiscal ne peut pas être enregistré.</p>}
+      {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré</p>}
       {/* 1. Trois chiffres : le résultat en chiffre principal, l'impôt estimé et le déjà payé en appui */}
       <Statement label={noIncome ? "Résultat de l'impôt" : refund ? "Remboursement attendu" : "Supplément à payer"} value={noIncome ? null : Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
         unknown="Profil à compléter"
-        status={noIncome ? [{ tone: "muted" as const, text: <>Indiquez vos revenus dans le <Link href={`/parametres/profil-fiscal?annee=${year}&etape=revenus`}>profil fiscal</Link> pour calculer l'impôt</> }] : undefined}
-        aside={[{ label: "Impôt estimé", value: r.ipp.total, sub: <>tous prélèvements : <Amount value={r.totalBurden} digits={0} /></> }, { label: "Déjà payé", value: r.ipp.credits, sub: "précomptes et versements anticipés" }]}
-        explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">estimation incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
+        status={noIncome ? [{ text: "Revenus à compléter", href: `/parametres/profil-fiscal?annee=${year}&etape=revenus` }] : r.toCheck > 0 ? [{ tone: "muted" as const, text: `${r.toCheck} paramètre${r.toCheck > 1 ? "s" : ""} à vérifier`, href: "/parametres/fiscalite" }] : undefined}
+        aside={noIncome ? undefined : [{ label: "Impôt estimé", value: r.ipp.total }, { label: "Déjà payé", value: r.ipp.credits }]}
+        explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
 
       <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start">
         {/* 2. Cascade */}
-        <Cascade r={r} open={open} />
+        {noIncome ? <span /> : <Cascade r={r} open={open} />}
         <div className="space-y-6">
           {/* 3. Opportunités (3 au plus) */}
-          <section aria-label="Opportunités" className="space-y-2">
-            <div className="flex items-baseline justify-between"><h2 className="text-h3">Opportunités</h2>
+          <section aria-label="À gagner" className="space-y-2">
+            <div className="flex items-baseline justify-between"><h2 className="text-h2 text-ink">À gagner</h2>
               {opps.length > 3 && <button type="button" className="text-small underline" onClick={() => open("opportunites")}>Voir les {opps.length}</button>}</div>
-            {opps.length === 0 ? <p className="text-small text-muted">Aucune opportunité détectée pour l'instant.</p> : (
+            {opps.length === 0 ? <p className="text-small text-muted">—</p> : (
               <div className="grid gap-2">{opps.slice(0, 3).map((o) => <OpportunityCard key={o.key} o={o} compact />)}</div>
             )}
           </section>
           {/* 4. Informations manquantes */}
-          <section aria-label="Informations manquantes" className="space-y-2">
-            <h2 className="text-h3">Informations manquantes {comp.missing.length + r.missingParams.length > 0 && <span className="text-muted font-normal">· {comp.missing.length + r.missingParams.length}</span>}</h2>
-            {comp.missing.length === 0 && r.missingParams.length === 0 ? <p className="text-small text-muted">Profil complet ({comp.pct} %).</p> : (
+          <section aria-label="À compléter" className="space-y-2">
+            <h2 className="text-h2 text-ink">À compléter {comp.missing.length + r.missingParams.length > 0 && <span className="text-muted font-normal">· {comp.missing.length + r.missingParams.length}</span>}</h2>
+            {comp.missing.length === 0 && r.missingParams.length === 0 ? <p className="text-small text-muted">—</p> : (
               <ul className="text-small divide-y divide-line border-y border-line">
                 {comp.missing.slice(0, 5).map((m) => <li key={m.key}><Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}&etape=${m.step}`}>
-                  <span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span><span className="text-ink">{m.label}</span> <span className="text-muted">— {m.impact}</span></span></Link></li>)}
-                {comp.missing.length > 5 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {comp.missing.length - 5} autres dans le profil fiscal</Link></li>}
+                  <span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span className="text-ink">{m.label}</span></Link></li>)}
+                {comp.missing.length > 5 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {comp.missing.length - 5} autres</Link></li>}
                 {r.missingParams.length > 0 && <li><Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href="/parametres/fiscalite"><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" />
-                  <span><span className="text-ink">{r.missingParams.length > 1 ? `${r.missingParams.length} paramètres fiscaux ${year} manquants` : `1 paramètre fiscal ${year} manquant`}</span> <span className="text-muted">— lignes concernées non calculées</span></span></Link></li>}
+                  <span><span className="text-ink">{r.missingParams.length > 1 ? `${r.missingParams.length} paramètres fiscaux ${year} manquants` : `1 paramètre fiscal ${year} manquant`}</span></span></Link></li>}
               </ul>
             )}
-            {r.warnings.slice(0, 2).map((w, i) => <p key={i} className="text-caption text-warning">{w.text}</p>)}
           </section>
         </div>
       </div>
-      {/* 5. Pied */}
-      <p className="text-caption text-muted border-t border-line pt-3">
-        Revenus {year} · exercice d'imposition {year + 1} · dernier calcul {t.lastRun.at ? formatDateTime(t.lastRun.at) : "à l'instant"}{r.toCheck > 0 ? ` · ${r.toCheck} paramètre(s) à vérifier` : ""} · <strong className="font-medium">Estimation – pas un avis fiscal</strong>
-      </p>
     </div>
   );
 }
@@ -151,7 +145,7 @@ function Cascade({ r, open }: { r: NonNullable<Sheet["result"]>; open: (d: Detai
   const color = (k: string, v: number) => (k === "minus" ? "bg-positive/70" : k === "plus" ? "bg-negative/70" : k === "end" ? (v < 0 ? "bg-positive" : "bg-ink") : "bg-gray-400");
   return (
     <section aria-label="Du revenu brut au résultat" className="space-y-1">
-      <h2 className="text-h3 mb-2">Du revenu brut au résultat</h2>
+      <h2 className="text-h2 text-ink mb-3">Du brut au résultat</h2>
       <ol className="space-y-1">
         {rows.map((s, i) => (
           <li key={i} className={s.label === "Impôt selon le barème" ? "pt-2 mt-1 border-t border-line" : ""}>
@@ -166,7 +160,6 @@ function Cascade({ r, open }: { r: NonNullable<Sheet["result"]>; open: (d: Detai
           </li>
         ))}
       </ol>
-      <p className="text-caption text-muted pt-1">Vert : diminue · rouge : augmente. Cliquez sur une barre pour le détail et les sources.</p>
     </section>
   );
 }
@@ -177,7 +170,6 @@ function DetailBody({ t, year, k }: { t: Sheet; year: number; k: DetailKey }) {
   // Retiré du revenu AVANT le calcul de l'impôt (≠ réductions d'impôt, retirées de l'impôt lui-même)
   if (k === "frais") return (
     <div className="space-y-3 text-small">
-      <p>Ce qui est retiré du revenu <strong>avant</strong> le calcul de l'impôt : vos frais professionnels (forfait légal, ou frais réels s'ils sont plus élevés) et, s'il y en a, les rentes alimentaires déductibles. À ne pas confondre avec les réductions d'impôt (épargne-pension, garde d'enfants…), retirées plus bas, de l'impôt lui-même.</p>
       <TaxLines lines={r.lines.filter((l) => /^(costs|maint)\d/.test(l.id))} title="Lignes" empty="Aucun frais déduit." />
     </div>
   );
@@ -190,9 +182,9 @@ function DetailBody({ t, year, k }: { t: Sheet; year: number; k: DetailKey }) {
   );
   if (k === "paye") return (
     <div className="space-y-3 text-small">
-      <p>Déjà payé : <strong className="tabular-nums"><Amount value={r.ipp.credits} digits={0} /></strong> (précomptes professionnels et versements anticipés).</p>
+      <p>Déjà payé : <strong className="tabular-nums"><Amount value={r.ipp.credits} digits={0} /></strong></p>
       <TaxLines lines={r.lines.filter((l) => /précompte|versement/i.test(l.label))} title="Lignes" empty="Aucun précompte saisi." />
-      <p className="text-muted">Les précomptes viennent de vos fiches de paie : <Link className="underline" href={`/parametres/profil-fiscal?annee=${year}#salaire`}>Salaire mois par mois</Link>.</p>
+      <Link className="underline" href={`/parametres/profil-fiscal?annee=${year}#salaire`}>Salaire mois par mois</Link>
     </div>
   );
   return <TaxOpportunities t={t} year={year} />;

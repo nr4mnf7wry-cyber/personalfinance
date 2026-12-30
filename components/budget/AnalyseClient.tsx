@@ -16,7 +16,7 @@ export default function AnalyseClient() {
   if (!loading && entries.length === 0) return (
     <div className="space-y-6">
       <PageHeader title={msg("budget.analyseClient.analyse")} />
-      <EmptyState title="Rien à analyser pour l'instant" hint="L'analyse apparaît dès que vous avez noté des dépenses ou des revenus pour au moins un mois."
+      <EmptyState title="Saisie à compléter"
         action={<Link href="/input" className={buttonClass("primary")}>Ouvrir la saisie</Link>} />
     </div>
   );

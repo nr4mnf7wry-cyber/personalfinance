@@ -16,6 +16,7 @@ export const SHARED_TX_SELECT = {
 export const TX_COST_SELECT = { fees: true, tob: true, otherTaxes: true } as const;
 export const SHARED_PRIVATE_SELECT = {
   id: true, name: true, amountInvested: true, currency: true, startDate: true, closedAt: true,
+  kind: true, evolutionPct: true, ownershipPct: true, // même valeur que chez son propriétaire (lib/finance/assets)
   valuations: { select: { date: true, estimatedValue: true } },
 } as const;
 export const SHARED_DEBT_SELECT = {

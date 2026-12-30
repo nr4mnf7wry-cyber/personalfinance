@@ -7,15 +7,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { FeasBadge, fmtYear, Progress } from "@/components/goals/GoalBits";
 import Amount from "@/components/ui/Amount";
-import Button from "@/components/ui/Button";
-import Equation from "@/components/ui/Equation";
-import InfoTip from "@/components/ui/InfoTip";
 import { ChangeLine } from "@/components/ui/Kpi";
 import PageHeader from "@/components/ui/PageHeader";
 import Statement from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
-import StatusBadge from "@/components/ui/StatusBadge";
-import ValuationSwitch from "@/components/wealth/ValuationSwitch";
 import { getJson } from "@/lib/api";
 import { MONTH_LABELS, MONTH_SHORT } from "@/lib/budget/categories";
 import { wealthChange, wealthStatus } from "@/lib/finance/wealthKpi";
@@ -73,31 +68,21 @@ export default function DashboardGeneral() {
     <>
       {planGoalsLoader(0, setPlan)}
       <div className="rise space-y-8">
-      <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
+      <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} />
 
-      <div className="hero on-navy">
-      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && s.wealth.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
-        tip="Liquidités (dernier solde saisi, mois en cours compris) + placements + non coté − dettes restantes, tous à la date de ce solde (fin du mois, ou aujourd'hui pour le mois en cours)."
-        explain={<>
-          <ChangeLine change={wealthChange(s)} />
-          {wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}
-          <Equation label="Composition du patrimoine net" terms={[
-            { label: "Liquidités", value: s.liquidBalance ?? null },
-            { label: "Placements", value: s.listedPortfolioValue + s.unvestedIncluded },
-            ...(s.privateInvestedValue ? [{ label: "Non coté", value: s.privateInvestedValue }] : []),
-            { label: "Dettes", value: s.totalDebtRemaining, sign: "−" as const },
-          ]} />
-        </>}
-        status={[...(active.error ? [{ tone: "warning" as const, text: <>Plan indisponible : suivi plan / réel masqué</> }] : []), ...(s.liquidBalance == null ? [{ tone: "warning" as const, text: <>Solde non saisi : liquidités non comptées · <Link href="/input">Saisie</Link></> }] : []), ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.title}{a.href && <> · <Link href={a.href}>{a.linkLabel ?? "Voir"}</Link></>} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]} />
-
-      <WealthTrend s={s} />
-      </div>
+      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
+        explain={<ChangeLine change={wealthChange(s)} />}
+        aside={[{ label: "Actifs", value: s.totalWealth + s.totalDebtRemaining }, { label: "Dettes", value: s.totalDebtRemaining }]}
+        status={[...(active.error ? [{ text: "Plan indisponible" }] : []), ...(s.liquidBalance == null ? [{ text: "Comptes à compléter", href: "/input" }] : []), ...(wealthStatus(s) ? [{ text: wealthStatus(s)!.status === "stale" ? "Cours à mettre à jour" : "Cours à compléter", href: "/patrimoine/investissements" }] : []),
+          ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.href ? <Link href={a.href}>{a.title}</Link> : a.title} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
+        <WealthTrend s={s} />
+      </Statement>
 
       {ytd && <PlanBand rows={ytd.rows} upto={ytd.upto} label={ytd.label} />}
 
       <div className="overview-band">
         <section className="space-y-2" aria-label="Épargne totale">
-          <h2 className="text-small text-muted">Épargne totale<InfoTip text="Liquidités + investissements + épargne-pension, à leur valeur. Sa variation se partage entre ce que vous avez épargné et l'effet des cours." /></h2>
+          <h2 className="text-small text-muted">Épargne totale</h2>
           <p className="overview-figure">{savings?.stockEnd == null ? "—" : <Amount value={savings.stockEnd} digits={0} />}</p>
           {savings ? (
             <>
@@ -113,19 +98,16 @@ export default function DashboardGeneral() {
                 <div className="flex justify-between"><dt>Effet marché</dt><dd className="tabular-nums">{savings.market == null ? "—" : <>{savings.market >= 0 ? "+" : "−"}<Amount value={Math.abs(savings.market)} digits={0} /></>}</dd></div>
                 {savings.employerReceived > 0 && <div className="flex justify-between"><dt>Actions reçues</dt><dd className="tabular-nums"><Amount value={savings.employerReceived} digits={0} /></dd></div>}
               </dl>
-              {savings.method === "historique" && <p className="text-caption text-muted">Historique (méthode ancienne)</p>}
-              {savings.gap != null && Math.abs(savings.gap) > 1 && <p className="text-caption text-warning">Écart de rapprochement : <Amount value={savings.gap} /></p>}
-              <button type="button" className="text-caption text-muted underline-offset-2 hover:underline" onClick={() => update({ excludeLockedSavings: !prefs.excludeLockedSavings })}>
-                {prefs.excludeLockedSavings ? "Inclure les avoirs bloqués" : "Exclure les avoirs bloqués"}</button>
+              {savings.gap != null && Math.abs(savings.gap) > 1 && <p className="text-caption text-warning">Écart <Amount value={savings.gap} /></p>}
+              {(s.employer.lockedValue > 0 || prefs.excludeLockedSavings) && <button type="button" className="text-caption text-muted underline-offset-2 hover:underline" onClick={() => update({ excludeLockedSavings: !prefs.excludeLockedSavings })}>{prefs.excludeLockedSavings ? "Inclure les avoirs bloqués" : "Exclure les avoirs bloqués"}</button>}
             </>
-          ) : <p className="text-small text-muted">Confirmez un solde de fin de mois dans la <Link href="/input" className="underline">Saisie</Link>.</p>}
+          ) : <Link href="/input" className="text-small text-accent-strong hover:underline">Comptes à compléter</Link>}
         </section>
 
         <section className="space-y-2" aria-label="Reste à dépenser ce mois">
-          <h2 className="text-small text-muted">Reste à dépenser ce mois</h2>
+          <h2 className="text-small text-muted"><Link href="/plan" className="hover:underline underline-offset-2">Reste à dépenser ce mois</Link></h2>
           <p className={`overview-figure ${t?.reste != null && t.reste < 0 ? "text-negative" : ""}`}>{t?.reste == null ? "—" : <Amount value={t.reste} digits={0} />}</p>
-          <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <>soit <Amount value={t.perDay} digits={0} /> par jour ({t.daysLeft} j)</> : t && t.income == null ? "Revenus du mois non confirmés" : ""}</p>
-          <Link href="/plan" className="text-caption text-accent-strong hover:underline">Ouvrir le calendrier</Link>
+          <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <><Amount value={t.perDay} digits={0} /> par jour · {t.daysLeft} j</> : t && t.income == null ? "Revenus à compléter" : ""}</p>
         </section>
 
         <section className="space-y-2" aria-label="Objectifs">
@@ -141,12 +123,9 @@ export default function DashboardGeneral() {
                   </Link>
                 </li>); })}
             </ul>
-          ) : <p className="text-small text-muted">Aucun objectif. <Link href="/plan/annuel?nouveau=1" className="underline">Créer un objectif</Link></p>}
+          ) : <Link href="/plan/annuel?nouveau=1" className="text-small text-accent-strong hover:underline">Ajouter un objectif</Link>}
         </section>
       </div>
-      {!s.balances.some((b: any) => b.endBalance != null) && !prefs.onboardingDismissed && (
-        <p className="text-small text-muted">Pour commencer : ajoutez vos dépenses dans la <Link href="/input" className="underline">Saisie</Link> et confirmez le solde de fin de mois. <Button variant="ghost" size="sm" onClick={() => update({ onboardingDismissed: true })}>Masquer</Button></p>
-      )}
       </div>
     </>
   );
@@ -174,12 +153,13 @@ const BAND: [PlanVsActualRow["key"], string][] = [["capacity", "Capacité d'épa
 function PlanBand({ rows, upto, label }: { rows: PlanVsActualRow[]; upto: number; label: string }) {
   const period = upto === 1 ? MONTH_SHORT[0] : `${MONTH_SHORT[0]}–${MONTH_SHORT[upto - 1]}`;
   return (
-    <section aria-label="Plan vs réel depuis janvier" className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-y border-line py-3 text-small">
-      <Link href="/plan" className="text-muted hover:text-ink">{label} · {period}<InfoTip text="Réel des mois complets face au plan actif (répartition mensuelle). Écart = réel − plan." /></Link>
-      {BAND.map(([k, l]) => { const r = rows.find((x) => x.key === k)!; return (
-        <span key={k} className="tabular-nums"><span className="text-muted">{l} </span>{r.actual == null ? "—" : <Amount value={r.actual} digits={0} />}
-          <span className="text-muted"> / {r.plan == null ? "—" : <Amount value={r.plan} digits={0} />}</span>
-          {r.delta != null && Math.abs(r.delta) >= 1 && <span className={r.adverse ? "text-warning" : "text-muted"}> ({r.delta > 0 ? "+" : ""}<Amount value={r.delta} digits={0} />)</span>}</span>); })}
+    <section aria-label={`${label}, ${period}`}>
+      <h2 className="text-small text-muted mb-3"><Link href="/plan" className="hover:underline underline-offset-2">{label} · {period}</Link></h2>
+      <dl className="movers">
+        {BAND.map(([k, l]) => { const r = rows.find((x) => x.key === k)!; const pct = r.actual != null && r.plan ? Math.min(100, Math.max(0, (r.actual / r.plan) * 100)) : 0; return (
+          <div key={k}><dt>{l}</dt><dd>{r.actual == null ? "—" : <Amount value={r.actual} digits={0} />}<small> / {r.plan == null ? "—" : <Amount value={r.plan} digits={0} />}</small></dd>
+            <span className="mover-bar" aria-hidden="true"><span className={r.adverse && r.delta != null && Math.abs(r.delta) >= 1 ? "is-over" : k === "capacity" ? "is-value" : "is-saved"} style={{ width: `${pct}%` }} /></span></div>); })}
+      </dl>
     </section>
   );
 }

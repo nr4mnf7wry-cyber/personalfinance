@@ -140,7 +140,6 @@ export default function CategoryRow({ c, g, ctx }: { c: Category; g: Group; ctx:
           <input id={`stop-${c.id}`} type="month" value={stopMonthValue} onChange={(e) => setStopMonthValue(e.target.value)} className={`${fieldBase} px-2 py-1`} />
           <Button variant="primary" onClick={() => { const [y, m] = stopMonthValue.split("-").map(Number); if (y && m) handleStopCategory(c, y, m); }}>{msg("budget.inputClient.confirmer")}</Button>
           <Button variant="ghost" onClick={() => setStoppingCategoryId(null)}>{msg("budget.debtsClient.annuler")}</Button>
-          <span className="text-muted text-xs w-full">{msg("budget.inputClient.l_historique_des_mois")}</span>
         </div>
       )}
     </div>

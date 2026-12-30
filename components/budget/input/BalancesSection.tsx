@@ -24,18 +24,18 @@ function BalanceInput({ label, value, set, hint }: { label: string; value: numbe
   );
 }
 
-export default function BalancesSection({ startBalance, setStartBalance, endBalance, setEndBalance, adjustmentCategory, adjustmentAmount, investError, investedThisMonth }: {
+export default function BalancesSection({ startBalance, setStartBalance, endBalance, setEndBalance, adjustmentCategory, adjustmentAmount, investError }: {
   startBalance: number | ""; setStartBalance: (v: number | "") => void; endBalance: number | ""; setEndBalance: (v: number | "") => void;
   adjustmentCategory: Category | null; adjustmentAmount: number | null; investError: string | null; investedThisMonth: number | null;
 }) {
   return (
     <section aria-label={msg("budget.inputClient.soldes_du_compte")} className="card p-5 grid grid-cols-2 gap-6">
-      <BalanceInput label="Solde en début de mois" value={startBalance} set={setStartBalance} hint="Repris du solde de fin du mois précédent" />
-      <BalanceInput label="Solde en fin de mois" value={endBalance} set={setEndBalance} hint="Nécessaire pour calculer l'épargne" />
+      <BalanceInput label="Solde en début de mois" value={startBalance} set={setStartBalance} />
+      <BalanceInput label="Solde en fin de mois" value={endBalance} set={setEndBalance} />
       {adjustmentCategory && (
         <p className="col-span-2 text-xs text-muted">
-          « {adjustmentCategory.name} » est calculé automatiquement : <span className="tabular-nums text-ink">{adjustmentAmount == null ? "—" : <Amount value={adjustmentAmount} />}</span>
-          {adjustmentAmount == null && (investError ?? (investedThisMonth === null ? " (montant investi du mois en cours de lecture)" : " (renseignez les deux soldes)"))}
+          « {adjustmentCategory.name} » : <span className="tabular-nums text-ink">{adjustmentAmount == null ? "—" : <Amount value={adjustmentAmount} />}</span>
+          {adjustmentAmount == null && investError}
         </p>
       )}
     </section>

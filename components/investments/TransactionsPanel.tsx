@@ -1,18 +1,16 @@
 "use client";
 
 import clsx from "clsx";
-import { cloneElement, useId, useState } from "react";
-import { Note } from "@/components/help/Help";
+import { cloneElement, useEffect, useId, useState } from "react";
 import { AcqBadge } from "@/components/investments/LotBadges";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { inputClass } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { localToday } from "@/lib/dates";
-import { ACQUISITION_TYPES, ACQ_LABEL, ACQ_HELP, EMPLOYER_ACQ, RECEIVED_ACQ, asAcq, type AcquisitionType } from "@/lib/finance/lots";
+import { ACQUISITION_TYPES, ACQ_LABEL, EMPLOYER_ACQ, RECEIVED_ACQ, asAcq, type AcquisitionType } from "@/lib/finance/lots";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Instrument } from "@/lib/hooks/useInvestmentData";
 import type { EmployerPlan } from "@/lib/hooks/usePreferences";
@@ -30,21 +28,22 @@ const empty = {
 type Form = typeof empty;
 
 // Champ libellé : l'infobulle reste HORS du <label> (sinon le libellé viserait le bouton d'aide, pas le champ)
-function F({ t, children, className = "", tip }: { t: string; children: React.ReactElement; className?: string; tip?: string }) {
+function F({ t, children, className = "" }: { t: string; children: React.ReactElement; className?: string }) {
   const id = useId();
   return (
     <div className={`min-w-0 ${className}`}>
-      <span className="text-xs text-muted inline-flex items-center"><label htmlFor={id}>{t}</label>{tip && <InfoTip text={tip} />}</span>
+      <span className="text-xs text-muted inline-flex items-center"><label htmlFor={id}>{t}</label></span>
       <div className="mt-1">{cloneElement(children, { id })}</div>
     </div>
   );
 }
 const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
-export default function TransactionsPanel({ instruments, transactions, onChanged, plans = [] }: { instruments: Instrument[]; transactions: any[]; onChanged: () => void; plans?: EmployerPlan[] }) {
+export default function TransactionsPanel({ instruments, transactions, onChanged, plans = [], startOpen = false }: { instruments: Instrument[]; transactions: any[]; onChanged: () => void; plans?: EmployerPlan[]; startOpen?: boolean }) {
   const confirmDialog = useConfirm();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  useEffect(() => { if (startOpen) setOpen(true); }, [startOpen]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [f, setF] = useState<Form>(empty);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +66,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
     setOpen(true);
   }
 
-  // Étape 1 : « Comment avez-vous obtenu ces actions ? » — prix payé prérempli à 0 pour les actions reçues (modifiable)
+  // Étape 1 : « Origine » — prix payé prérempli à 0 pour les actions reçues (modifiable)
   function chooseAcq(a: AcquisitionType) {
     const plan = plans[0];
     setF((x) => ({ ...x, acquisitionType: a,
@@ -131,7 +130,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "+ Ajouter une transaction"}</Button>
+        <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "Ajouter une opération"}</Button>
       </div>
       {open && (
         <form onSubmit={submit} className="card p-5 space-y-4" aria-label={msg("investments.transactionsPanel.transaction")}>
@@ -151,13 +150,12 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
           {isBuy && !isInsurance && (
             <fieldset>
-              <legend className="text-h3 text-ink">Comment avez-vous obtenu ces actions ?</legend>
-              <Note>{msg("investments.transactionsPanel.les_actions_recues_de")}</Note>
+              <legend className="text-h3 text-ink">Origine</legend>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" role="radiogroup">
                 {ACQUISITION_TYPES.map((a) => (
                   <label key={a} className={clsx("flex gap-2 rounded-lg border p-3 cursor-pointer text-sm", f.acquisitionType === a ? "border-ink bg-gray-50" : "border-line hover:bg-gray-50")}>
                     <input type="radio" name="acq" className="mt-0.5" checked={f.acquisitionType === a} onChange={() => chooseAcq(a)} />
-                    <span><span className="font-medium text-ink">{ACQ_LABEL[a]}</span><span className="block text-caption text-muted">{ACQ_HELP[a]}</span></span>
+                    <span className="font-medium text-ink">{ACQ_LABEL[a]}</span>
                   </label>
                 ))}
               </div>
@@ -166,23 +164,23 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
           {!askOrigin && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <F t={acq === "rsu_vest" && isBuy ? "Date d'acquisition (vesting)" : "Date"} tip={acq === "rsu_vest" && isBuy ? "Date à laquelle les actions vous appartiennent définitivement. Une date future = lot pas encore acquis, exclu de votre patrimoine." : undefined}>
+              <F t={acq === "rsu_vest" && isBuy ? "Date d'acquisition (vesting)" : "Date"}>
                 <input type="date" className={inputClass} value={f.date} max={isBuy && acq === "rsu_vest" ? undefined : today()} onChange={(e) => setF({ ...f, date: e.target.value })} />
               </F>
               {!isInsurance && <F t="Quantité"><input inputMode="decimal" className={`${inputClass} text-right`} value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></F>}
-              <F t={isInsurance ? "Montant versé" : employerLot ? "Prix payé par vous (par action)" : "Prix unitaire"} tip={RECEIVED_ACQ.has(acq) && isBuy ? "0 si vous n'avez rien payé. Modifiable si une contribution a été retenue." : undefined}>
+              <F t={isInsurance ? "Montant versé" : employerLot ? "Prix payé par vous (par action)" : "Prix unitaire"}>
                 <input inputMode="decimal" className={`${inputClass} text-right`} value={f.unitPrice} onChange={(e) => setF({ ...f, unitPrice: e.target.value })} />
               </F>
               {!f.instrumentId && <F t="Devise"><select className={inputClass} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></F>}
 
               {employerLot && <>
-                <F t={`Valeur de marché à l'acquisition (par action)${future ? " — facultatif" : ""}`} tip={msg("investments.transactionsPanel.cours_de_l_action")}>
+                <F t={`Valeur de marché à l'acquisition (par action)${future ? " — facultatif" : ""}`}>
                   <input inputMode="decimal" className={`${inputClass} text-right`} value={f.fmv} onChange={(e) => setF({ ...f, fmv: e.target.value })} />
                 </F>
                 <F t="Plan"><input className={inputClass} value={f.planName} list="plans" onChange={(e) => setF({ ...f, planName: e.target.value })} /></F>
                 <F t="Employeur"><input className={inputClass} value={f.employer} onChange={(e) => setF({ ...f, employer: e.target.value })} /></F>
                 {acq === "rsu_vest" && <F t="Date d'attribution (grant)"><input type="date" className={inputClass} value={f.grantDate} onChange={(e) => setF({ ...f, grantDate: e.target.value })} /></F>}
-                <F t="Fin de la période de blocage" tip={msg("investments.transactionsPanel.periode_d_indisponibilite_les")}><input type="date" className={inputClass} value={f.lockUntil} onChange={(e) => setF({ ...f, lockUntil: e.target.value })} /></F>
+                <F t="Fin de la période de blocage"><input type="date" className={inputClass} value={f.lockUntil} onChange={(e) => setF({ ...f, lockUntil: e.target.value })} /></F>
               </>}
 
               <F t="Frais de courtage"><input inputMode="decimal" className={`${inputClass} text-right`} value={f.fees} onChange={(e) => setF({ ...f, fees: e.target.value })} /></F>
@@ -200,15 +198,15 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
             <div className="space-y-3">
               {discount != null && Number.isFinite(discount) && (
                 <p className="text-small text-employer bg-employer-soft rounded-md px-3 py-2">
-                  Apport de votre employeur sur ce lot : <span className="money tabular-nums">{formatNumber(discount, 2)} {inst?.currency ?? f.currency}</span>{msg("investments.transactionsPanel.valeur_a_l_acquisition")}
+                  Apport de votre employeur sur ce lot : <span className="money tabular-nums">{formatNumber(discount, 2)} {inst?.currency ?? f.currency}</span>
                 </p>
               )}
               <details className="text-sm">
                 <summary className="cursor-pointer text-muted">{msg("investments.transactionsPanel.fiscalite_de_cet_avantage")}</summary>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                  <F t="Avantage imposable reconnu (€)" tip={msg("investments.transactionsPanel.montant_repris_sur_votre")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
+                  <F t="Avantage imposable reconnu (€)"><input inputMode="decimal" className={`${inputClass} text-right`} value={f.taxableBenefit} onChange={(e) => setF({ ...f, taxableBenefit: e.target.value })} /></F>
                   <F t="Année de revenus"><input inputMode="numeric" className={inputClass} placeholder={f.date.slice(0, 4)} value={f.benefitTaxYear} onChange={(e) => setF({ ...f, benefitTaxYear: e.target.value })} /></F>
-                  <F t="Retenu via la paie (€)" tip={msg("investments.transactionsPanel.precompte_et_cotisations_deja")}><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
+                  <F t="Retenu via la paie (€)"><input inputMode="decimal" className={`${inputClass} text-right`} value={f.payrollTaxWithheld} onChange={(e) => setF({ ...f, payrollTaxWithheld: e.target.value })} /></F>
                   <label className="flex items-center gap-2 text-sm mt-5"><input type="checkbox" checked={f.forfeited} onChange={(e) => setF({ ...f, forfeited: e.target.checked })} />{msg("investments.transactionsPanel.lot_perdu_depart_conditions")}</label>
                 </div>
               </details>
@@ -217,7 +215,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" variant="primary" disabled={busy || askOrigin}>{busy ? "Enregistrement…" : editingId ? "Enregistrer" : "Ajouter"}</Button>
-            {askOrigin ? <span className="text-xs text-muted">{msg("investments.transactionsPanel.choisissez_d_abord_l")}</span> : <span className="text-xs text-muted">{msg("investments.transactionsPanel.frais_et_taxes_dans")}</span>}
+            
             {error && <span role="alert" className="text-sm text-negative">{error}</span>}
           </div>
         </form>
@@ -240,7 +238,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
                 </span>
                 <span className="tabular-nums text-muted">{formatNumber(t.quantity, 4)} × {formatNumber(t.unitPrice, 4)} {t.currency}</span>
                 <span className="tabular-nums w-28 text-right font-medium money">{formatNumber(t.amount, 2, 2)} {t.currency}</span>
-                <span className="tabular-nums w-28 text-right text-xs text-muted">{costs > 0 ? `frais ${formatNumber(costs, 2)}${t.tob ? ` (TOB ${formatNumber(t.tob)})` : ""}` : "sans frais saisis"}</span>
+                <span className="tabular-nums w-28 text-right text-xs text-muted">{costs > 0 ? `frais ${formatNumber(costs, 2)}${t.tob ? ` (TOB ${formatNumber(t.tob)})` : ""}` : ""}</span>
                 <span className="flex gap-1 ml-auto">
                   <Button variant="ghost" onClick={() => edit(t)} aria-label={msg("investments.transactionsPanel.modifier_la_transaction")}>{msg("investments.debtsClient.modifier")}</Button>
                   <Button variant="ghost" onClick={() => remove(t.id)} aria-label={msg("investments.transactionsPanel.supprimer_la_transaction")}>{msg("investments.debtsClient.supprimer")}</Button>

@@ -6,10 +6,8 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { fieldBase } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import Segmented from "@/components/ui/Segmented";
 import StatusBadge from "@/components/ui/StatusBadge";
-import { MONTH_SHORT } from "@/lib/budget/categories";
 import { ASSET_LABEL, type AssetKey } from "@/lib/finance/montecarlo";
 import type { AssumptionsCtx } from "@/lib/hooks/useAssumptions";
 
@@ -28,23 +26,18 @@ export default function AssumptionsPanel({ a, compact = false }: { a: Assumption
     <section aria-label="Hypothèses" className={compact ? "space-y-5" : "space-y-5 border-y border-line py-5"}>
       {!compact && <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-h3">Hypothèses <StatusBadge status="simulation" /></h2>
         {a.updatedAt && <span className="text-caption text-muted">Modifiées le {new Date(a.updatedAt).toLocaleDateString("fr-BE")}</span>}</div>}
-      <p className="text-caption text-muted">Un seul jeu d'hypothèses pour vos objectifs, la projection et la vue d'ensemble. Ce sont des hypothèses, pas des prévisions.</p>
 
       <div className="space-y-2">
-        <h3 className="text-sm font-medium">Capacité d'épargne mensuelle<InfoTip text="Par défaut : votre épargne réelle moyenne des 6 derniers mois complets (variation des soldes + argent investi net)." /></h3>
+        <h3 className="text-sm font-medium">Capacité d'épargne mensuelle</h3>
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-48"><CurrencyInput label="Montant par mois" value={a.stored.savingsCapacity ?? a.savingsCapacity} onChange={(v) => a.save({ savingsCapacity: v })} /></div>
           {a.capacitySource === "saisie" && <Button size="sm" variant="ghost" onClick={() => a.reset(["savingsCapacity"])}>Revenir à la moyenne</Button>}
         </div>
-        <p className="text-caption text-muted">
-          {a.capacitySource === "saisie" ? "Montant choisi par vous. " : a.capacitySource === "moyenne" ? "Moyenne calculée. " : "Inconnue : "}
-          {auto.value != null ? <>Épargne réelle moyenne : <Amount value={auto.value} digits={0} />/mois sur {auto.months} mois{auto.from && auto.to ? ` (${MONTH_SHORT[auto.from.month - 1]} ${auto.from.year} – ${MONTH_SHORT[auto.to.month - 1]} ${auto.to.year})` : ""}.</>
-            : `${auto.months} mois complets avec soldes (3 requis) — confirmez vos soldes de fin de mois dans Saisie, ou indiquez un montant.`}
-        </p>
+        {auto.value != null && <p className="text-caption text-muted">Moyenne réelle : <Amount value={auto.value} digits={0} /> par mois</p>}
       </div>
 
       <div className="space-y-2">
-        <h3 className="text-sm font-medium">Rendement et volatilité par classe d'actifs{a.isDefault.assets && <span className="ml-2 text-caption font-normal text-muted">valeurs par défaut (illustratives)</span>}</h3>
+        <h3 className="text-sm font-medium">Rendement et volatilité{a.isDefault.assets && <span className="ml-2 text-caption font-normal text-muted">par défaut</span>}</h3>
         <div className="overflow-x-auto"><table className="text-small">
           <thead><tr className="text-caption text-muted"><th scope="col" className="text-left font-normal pr-4">Classe</th><th scope="col" className="text-left font-normal pr-4">Rendement annuel</th><th scope="col" className="text-left font-normal">Volatilité</th></tr></thead>
           <tbody>{KEYS.map((k) => (
@@ -62,7 +55,7 @@ export default function AssumptionsPanel({ a, compact = false }: { a: Assumption
       </div>
 
       <div className="space-y-1">
-        <h3 className="text-sm font-medium">Sources partagées entre objectifs<InfoTip text="Quand un compte ou un placement finance plusieurs objectifs : par priorité (le plus prioritaire se remplit d'abord) ou en parts fixes (%) choisies pour chaque objectif." /></h3>
+        <h3 className="text-sm font-medium">Sources partagées entre objectifs</h3>
         <Segmented label="Répartition des sources" value={a.allocationMode} onChange={(v) => a.save({ allocationMode: v })} items={[{ id: "priority", label: "Par priorité" }, { id: "fixed", label: "Parts fixes (%)" }] as const} />
       </div>
     </section>

@@ -28,7 +28,6 @@ export default function DataExport() {
     <section className="card p-5 space-y-3" aria-label={msg("settings.commandPalette.exporter_mes_donnees")}>
       <div>
         <h2 className="font-semibold">{msg("settings.commandPalette.exporter_mes_donnees")}</h2>
-        <p className="text-sm text-gray-500">{msg("settings.dataExport.fichiers_csv_compatibles_excel")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button className={btn} disabled={busy} onClick={() => run("saisies")}>{msg("settings.dataExport.saisies_mensuelles")}</button>

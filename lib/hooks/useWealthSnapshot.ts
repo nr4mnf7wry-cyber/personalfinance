@@ -7,13 +7,12 @@ import { employerEquitySummary } from "@/lib/finance/employerEquity";
 import { lotMethods } from "@/lib/finance/lots";
 import { holdings, investedCapital } from "@/lib/finance/metrics";
 import { portfolioAt } from "@/lib/finance/valuation";
-import { employerShareOfNetWorth, headlineWealth, netWorthOfMonth, netWorthOn, type WealthData } from "@/lib/finance/wealth";
+import { employerShareOfNetWorth, headlineWealth, netWorthOfMonth, type WealthData } from "@/lib/finance/wealth";
 import { currenciesOf } from "@/lib/fx/rates";
 import { useInvestmentData } from "@/lib/hooks/useInvestmentData";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useRates } from "@/lib/hooks/useRates";
 import { useSharedMemo } from "@/lib/hooks/useSharedMemo";
-import { useValuationBasis } from "@/lib/hooks/useValuationBasis";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const CURRENT_MONTH = new Date().getMonth() + 1;
@@ -117,7 +116,6 @@ export function useWealthSnapshot() {
   const portfolio = useSharedMemo("ws.portfolio", () => portfolioAt(transactions, inv.instruments, inv.histories, rates, new Date()), [transactions, inv.instruments, inv.histories, rates]);
   const nameOf = useCallback((key: string) => inv.instruments.find((i) => i.id === key)?.name ?? positions.find((p) => p.key === key)?.ticker ?? key, [inv.instruments, positions]);
 
-  const valuationBasis = useValuationBasis();
   const { prefs } = usePreferences();
   const includeUnvested = !!prefs.includeUnvested;
   // Actions de l'employeur (lots) : acquis au cours du jour, non acquis à part (valeur indicative)
@@ -142,17 +140,17 @@ export function useWealthSnapshot() {
     complete: wp.complete && wealth.unlistedExcluded.length === 0,
   }), [wealth, wp, nameOf]);
   const unvestedIncluded = includeUnvested ? wealth.unvested : 0;
-  const listedPortfolioValue = valuationBasis === "market" ? wealth.listedMarket : wealth.listedCost;
+  const listedPortfolioValue = wealth.listedMarket;
   const privateInvestedValue = wealth.unlisted;
   const portfolioValue = listedPortfolioValue + privateInvestedValue;
   const totalDebtRemaining = wealth.debts;
 
-  // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements (sur la base choisie)
+  // Patrimoine net = liquidités (dernier solde de fin de mois connu) + investissements (valeur actuelle)
   // + non coté − dettes, tout à la fin du mois de ce solde (`wealthAsOf`).
   // Sans aucun solde saisi : composantes valorisées à aujourd'hui, liquidités comptées 0 et signalées
   // (`liquidBalance` null → « solde non saisi »).
   // Lots non acquis : exclus par défaut ; inclus seulement si l'utilisateur l'a choisi (libellé dans l'interface)
-  const totalWealth = netWorthOn(wealth, valuationBasis) + unvestedIncluded;
+  const totalWealth = wealth.netWorthMarket + unvestedIncluded;
   const netWorthCost = wealth.netWorthCost;
   const netWorthMarket = wealth.netWorthMarket;
   // Actifs (hors dettes) à la même date `wealthAsOf` — utilisés par les objectifs et le simulateur
@@ -161,9 +159,9 @@ export function useWealthSnapshot() {
   // Patrimoine net en fin d'un mois donné — MÊME fonction que totalWealth (lib/finance/wealth.netWorthOfMonth).
   // null si le solde de ce mois n'est pas saisi (jamais de repli silencieux sur un autre mois).
   const netWorthAt = useCallback((year: number, month: number) => {
-    const { value, complete, reason } = netWorthOfMonth(wealthData, valuationBasis, year, month);
+    const { value, complete, reason } = netWorthOfMonth(wealthData, "market", year, month);
     return { value, complete, reason };
-  }, [wealthData, valuationBasis]);
+  }, [wealthData]);
 
   // Épargne moyenne : définition unique (mois avec soldes uniquement)
   const savings = useSharedMemo("ws.savings", () => savingsSummary(monthTotals), [monthTotals]);
@@ -179,7 +177,7 @@ export function useWealthSnapshot() {
     liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
     priceErrors: inv.priceErrors, taxParams: inv.taxParams, taxParamsError: inv.taxParamsError, refreshPrices: inv.refresh,
-    valuationBasis, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
+    wealthData, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
     listedPortfolioValue, privateInvestedValue, portfolioValue, totalDebtRemaining,
     totalWealth, netWorthAt, employer, includeUnvested, netWorthCost, netWorthMarket, grossAssets, avgMonthlySavings, savings, referenceDate,
   };

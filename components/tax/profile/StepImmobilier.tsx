@@ -29,19 +29,18 @@ export function Immobilier({ p, up, t }: StepProps & { t: TaxSheet }) {
                   <option value="">{msg("tax.currencyInput.non_renseigne")}</option>{Object.entries(REGIONS).map(([r, l]) => <option key={r} value={r}>{l}</option>)}
                 </select>
               )}</Field>
-              <Eur label={msg("tax.taxScenarios.revenu_cadastral_non_indexe")} value={prop.cadastralIncome} onChange={(v) => up((d) => { d.properties[k].cadastralIncome = v; })} tip={msg("tax.stepImmobilier.sur_votre_avertissement_extrait")} />
+              <Eur label={msg("tax.taxScenarios.revenu_cadastral_non_indexe")} value={prop.cadastralIncome} onChange={(v) => up((d) => { d.properties[k].cadastralIncome = v; })} />
               <Num label={msg("tax.stepImmobilier.quote_part")} value={prop.sharePct} min={0} max={100} onChange={(v) => up((d) => { d.properties[k].sharePct = v; })} />
               {prop.use === "rented_professional" && <Eur label={msg("tax.stepImmobilier.loyer_annuel_percu")} value={prop.rentReceived} onChange={(v) => up((d) => { d.properties[k].rentReceived = v; })} />}
-              <Eur label={msg("tax.stepImmobilier.precompte_immobilier_paye_montant")} value={prop.propertyTaxReal} onChange={(v) => up((d) => { d.properties[k].propertyTaxReal = v; })} tip={msg("tax.stepImmobilier.le_montant_reel_prime")} />
-              {prop.propertyTaxReal == null && <Num label={msg("tax.stepImmobilier.additionnels_provinciaux_centimes")} value={prop.provincialOpc} min={0} onChange={(v) => up((d) => { d.properties[k].provincialOpc = v; })} tip={msg("tax.stepImmobilier.exemple_350_indiques_sur")} />}
-              {prop.propertyTaxReal == null && <Num label={msg("tax.stepImmobilier.additionnels_communaux_centimes")} value={prop.municipalOpc} min={0} onChange={(v) => up((d) => { d.properties[k].municipalOpc = v; })} tip={msg("tax.stepImmobilier.exemple_1_300")} />}
+              <Eur label={msg("tax.stepImmobilier.precompte_immobilier_paye_montant")} value={prop.propertyTaxReal} onChange={(v) => up((d) => { d.properties[k].propertyTaxReal = v; })} />
+              {prop.propertyTaxReal == null && <Num label={msg("tax.stepImmobilier.additionnels_provinciaux_centimes")} value={prop.provincialOpc} min={0} onChange={(v) => up((d) => { d.properties[k].provincialOpc = v; })} />}
+              {prop.propertyTaxReal == null && <Num label={msg("tax.stepImmobilier.additionnels_communaux_centimes")} value={prop.municipalOpc} min={0} onChange={(v) => up((d) => { d.properties[k].municipalOpc = v; })} />}
             </Grid>
             <button className="text-caption text-muted hover:text-negative mt-2" onClick={() => up((d) => { d.properties.splice(k, 1); d.mortgages.forEach((m) => { if (m.propertyIndex === k) m.propertyIndex = null; else if (m.propertyIndex != null && m.propertyIndex > k) m.propertyIndex--; }); })}>{msg("tax.estateClient.retirer")}</button>
           </div>
         ))}
       </Block>
       <Block title={msg("tax.stepImmobilier.prets_hypothecaires")} action={<Button size="sm" variant="ghost" onClick={() => up((d) => { d.mortgages.push({ label: "", debtId: null, propertyIndex: null, contractYear: null, interestPaid: null, capitalPaid: null, insurancePaid: null, regionalBenefitClaimed: null }); })}>{msg("tax.stepImmobilier.ajouter_un_pret")}</Button>}>
-        {p.mortgages.length === 0 && <p className="text-small text-muted">{msg("tax.stepImmobilier.aucun_pret_les_prets")}</p>}
         {p.mortgages.map((m, k) => {
           const loan = m.debtId ? loans.find((l) => l.debtId === m.debtId) : null;
           return (
@@ -59,11 +58,11 @@ export function Immobilier({ p, up, t }: StepProps & { t: TaxSheet }) {
                     <option value="">{msg("tax.currencyInput.non_renseigne")}</option>{p.properties.map((pp, j) => <option key={j} value={j}>{pp.label || `Bien ${j + 1}`}</option>)}
                   </select>
                 )}</Field>
-                <Num label={msg("tax.stepImmobilier.annee_de_conclusion_du")} value={m.contractYear} min={1950} max={2100} onChange={(v) => up((d) => { d.mortgages[k].contractYear = v; })} tip={msg("tax.stepImmobilier.le_regime_fiscal_depend")} />
-                <Eur label={msg("tax.stepImmobilier.interets_payes_sur_l")} value={m.interestPaid} onChange={(v) => up((d) => { d.mortgages[k].interestPaid = v; })} from={m.interestPaid == null && loan ? `Calculé depuis Dettes : ${Math.round(loan.interest)} € (échéancier théorique)` : undefined} />
-                <Eur label={msg("tax.stepImmobilier.capital_rembourse_sur_l")} value={m.capitalPaid} onChange={(v) => up((d) => { d.mortgages[k].capitalPaid = v; })} from={m.capitalPaid == null && loan ? `Calculé depuis Dettes : ${Math.round(loan.capital)} €` : undefined} />
+                <Num label={msg("tax.stepImmobilier.annee_de_conclusion_du")} value={m.contractYear} min={1950} max={2100} onChange={(v) => up((d) => { d.mortgages[k].contractYear = v; })} />
+                <Eur label={msg("tax.stepImmobilier.interets_payes_sur_l")} value={m.interestPaid} onChange={(v) => up((d) => { d.mortgages[k].interestPaid = v; })} from={m.interestPaid == null && loan ? `Échéancier : ${Math.round(loan.interest)} €` : undefined} />
+                <Eur label={msg("tax.stepImmobilier.capital_rembourse_sur_l")} value={m.capitalPaid} onChange={(v) => up((d) => { d.mortgages[k].capitalPaid = v; })} from={m.capitalPaid == null && loan ? `Échéancier : ${Math.round(loan.capital)} €` : undefined} />
                 <Eur label={msg("tax.stepImmobilier.prime_d_assurance_solde")} value={m.insurancePaid} onChange={(v) => up((d) => { d.mortgages[k].insurancePaid = v; })} />
-                <Eur label={msg("tax.stepImmobilier.avantage_regional_declaration_precedente")} value={m.regionalBenefitClaimed} onChange={(v) => up((d) => { d.mortgages[k].regionalBenefitClaimed = v; })} tip={msg("tax.stepImmobilier.pour_un_pret_ancien")} />
+                <Eur label={msg("tax.stepImmobilier.avantage_regional_declaration_precedente")} value={m.regionalBenefitClaimed} onChange={(v) => up((d) => { d.mortgages[k].regionalBenefitClaimed = v; })} />
               </Grid>
               <button className="text-caption text-muted hover:text-negative mt-2" onClick={() => up((d) => { d.mortgages.splice(k, 1); })}>{msg("tax.estateClient.retirer")}</button>
             </div>

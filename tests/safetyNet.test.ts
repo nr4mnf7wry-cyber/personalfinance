@@ -61,7 +61,7 @@ describe("indicateur patrimoine", () => {
     expect(wealthChange(base).abs).toBeNull();
     const c = wealthChange({ ...base, liquidBalance: 100 });
     expect(c.abs).toBe(100); expect(c.pct).toBeCloseTo(11.11, 1);
-    expect(wealthStatus({ valuationBasis: "cost" })).toBeUndefined();
-    expect(wealthStatus({ valuationBasis: "market", marketValueInfo: { excluded: [], unpriced: ["x"], stale: [] } })).toEqual({ status: "check" });
+    expect(wealthStatus({ marketValueInfo: { excluded: [], unpriced: [], stale: [] } })).toBeUndefined();
+    expect(wealthStatus({ marketValueInfo: { excluded: [], unpriced: ["x"], stale: [] } })).toEqual({ status: "check" });
   });
 });

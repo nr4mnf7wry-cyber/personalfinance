@@ -3,35 +3,33 @@
 import { useId } from "react";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { inputClass } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import Masked from "@/components/ui/Masked";
 import { msg } from "@/lib/i18n/tax";
 import type { TaxProfile } from "@/lib/tax/profile";
 
-export function Field({ label, tip, children, from }: { label: string; tip?: string; children: (id: string) => React.ReactNode; from?: string }) {
+export function Field({ label, children, from }: { label: string; children: (id: string) => React.ReactNode; from?: string }) {
   const id = useId();
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1"><label htmlFor={id} className="text-small text-muted">{label}</label>{tip && <InfoTip text={tip} />}</div>
+      <div className="flex items-center gap-1"><label htmlFor={id} className="text-small text-muted">{label}</label></div>
       {children(id)}
       {from && <p className="text-caption text-info mt-0.5"><Masked text={from} /></p>}
     </div>
   );
 }
-export function Num({ label, value, onChange, tip, min, max, step = 1 }: { label: string; value: number | null; onChange: (v: number | null) => void; tip?: string; min?: number; max?: number; step?: number }) {
-  return <Field label={label} tip={tip}>{(id) => <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} className={`mt-1 ${inputClass}`} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />}</Field>;
+export function Num({ label, value, onChange, min, max, step = 1 }: { label: string; value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; step?: number }) {
+  return <Field label={label}>{(id) => <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} className={`mt-1 ${inputClass}`} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />}</Field>;
 }
-export function Eur({ label, value, onChange, tip, from, allowNegative }: { label: string; value: number | null; onChange: (v: number | null) => void; tip?: string; from?: string; allowNegative?: boolean }) {
+export function Eur({ label, value, onChange, from, allowNegative }: { label: string; value: number | null; onChange: (v: number | null) => void; from?: string; allowNegative?: boolean }) {
   return (
     <div className="min-w-0">
       <CurrencyInput label={label} value={value} onChange={onChange} allowNegative={allowNegative} hint={from} />
-      {tip && <p className="text-caption text-muted mt-0.5"><Masked text={tip} /></p>}
     </div>
   );
 }
-export function YesNo({ label, value, onChange, tip }: { label: string; value: boolean | null; onChange: (v: boolean | null) => void; tip?: string }) {
+export function YesNo({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean | null) => void }) {
   return (
-    <Field label={label} tip={tip}>{(id) => (
+    <Field label={label}>{(id) => (
       <select id={id} className={`mt-1 ${inputClass}`} value={value == null ? "" : value ? "1" : "0"} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value === "1")}>
         <option value="">{msg("tax.currencyInput.non_renseigne")}</option><option value="1">{msg("tax.fields.oui")}</option><option value="0">{msg("tax.fields.non")}</option>
       </select>

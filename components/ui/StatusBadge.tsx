@@ -22,16 +22,6 @@ const LABEL: Record<DataStatus, string> = {
   live: "En direct", nav: "VNI", stale: "Périmé", manual: "Manuel", estimate: "Estimation",
   simulation: "Simulation", check: "À vérifier", missing: "Manquant",
 };
-const HELP: Record<DataStatus, string> = {
-  live: "Cours récent fourni automatiquement.",
-  nav: "Valeur liquidative publiée par le gestionnaire, à la date indiquée.",
-  stale: "Le dernier prix connu est trop ancien : la valeur peut être fausse.",
-  manual: "Valeur saisie à la main.",
-  estimate: "Estimation, pas une valeur de marché.",
-  simulation: "Résultat de simulation, pas un chiffre réel.",
-  check: "Paramètre à confirmer auprès de la source officielle.",
-  missing: "Donnée absente : exclue des totaux.",
-};
 
 /** Badge de statut. `date` complète le libellé (« VNI 18/12 », « Périmé 02/11 »). */
 export default function StatusBadge({ status, date, className }: { status: DataStatus; date?: string | Date | null; className?: string }) {
@@ -39,9 +29,8 @@ export default function StatusBadge({ status, date, className }: { status: DataS
   const short = d && !isNaN(d.getTime()) ? formatDayMonth(d) : null;
   const text = `${LABEL[status]}${short ? ` ${short}` : ""}`;
   return (
-    <span title={HELP[status]} className={clsx("inline-flex items-center rounded px-1.5 py-0.5 text-caption font-medium whitespace-nowrap", STYLE[status], className)}>
+    <span className={clsx("inline-flex items-center rounded px-1.5 py-0.5 text-caption font-medium whitespace-nowrap", STYLE[status], className)}>
       {text}
-      <span className="sr-only"> — {HELP[status]}</span>
     </span>
   );
 }

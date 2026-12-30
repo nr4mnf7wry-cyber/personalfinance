@@ -4,7 +4,6 @@
 import dynamic from "next/dynamic";
 import { Delta } from "@/components/fplan/parts";
 import type { WaterfallStep, YearPoint } from "@/components/fplan/PlanCharts";
-import InfoTip from "@/components/ui/InfoTip";
 import Statement, { type StatementStatus } from "@/components/ui/Statement";
 import { formatPct } from "@/lib/format";
 import type { PlanResult } from "@/lib/fplan/computePlan";
@@ -40,17 +39,16 @@ export default function PlanSummary({ result, events, status, busy }: { result: 
   const marks = events.map((e) => ({ year: Number(e.date.slice(0, 4)), label: e.label })).filter((e) => result.years.includes(e.year));
   return (
     <div className="space-y-6">
-      <Statement label={`Capacité d'épargne · Plan ${N1}`} value={k.value} tone={k.value != null && k.value < 0 ? "negative" : undefined}
-        tip="Revenus nets − charges fixes − charges variables − projets." status={status}
+      <Statement label={`Capacité d'épargne · Plan ${N1}`} value={k.value} tone={k.value != null && k.value < 0 ? "negative" : undefined} status={status}
         explain={<span className="inline-flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          {k.pct != null && <span>{formatPct(k.pct, 1)} des revenus nets</span>}
-          <span className="inline-flex items-baseline gap-1.5">vs atterrissage {result.baseYear} <Delta value={k.value} base={k.landing} />{k.incomplete && <span className="text-warning">· incomplet</span>}</span>
+          {k.pct != null && <span>{formatPct(k.pct, 1)} des revenus</span>}
+          <span className="inline-flex items-baseline gap-1.5"><Delta value={k.value} base={k.landing} /> face à {result.baseYear}{k.incomplete && <span className="text-warning">· incomplet</span>}</span>
           {busy && <span className="text-caption" aria-live="polite">Calcul…</span>}
         </span>}
         aside={[{ label: "Revenus nets", value: t?.revenus ?? null }, { label: "Charges et projets", value: t && t.fixes != null && t.variables != null && t.projets != null ? t.fixes + t.variables + t.projets : null }]} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section aria-label={`Cascade ${N1}`}>
-          <h2 className="text-small font-semibold text-ink mb-2">{N1}<InfoTip text="De vos revenus nets à l'allocation de la capacité d'épargne (ordre des Paramètres)." /></h2>
+          <h2 className="text-small font-semibold text-ink mb-2">{N1}</h2>
           <div className="h-56"><Waterfall steps={steps} /></div>
         </section>
         <section aria-label="Années du plan">

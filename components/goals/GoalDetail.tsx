@@ -11,7 +11,6 @@ import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
-import InfoTip from "@/components/ui/InfoTip";
 import RowMenu from "@/components/ui/RowMenu";
 import { PageSkeleton, ErrorState, EmptyState } from "@/components/ui/States";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -47,7 +46,7 @@ export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptio
     toast(ok, "success"); await d.reload(); return true;
   }
   async function remove() {
-    if (!(await confirmDialog({ title: `Supprimer « ${g.name} » ?`, message: "Les dépenses saisies restent dans votre historique ; seul le lien au projet est retiré.", confirmLabel: "Supprimer", danger: true }))) return;
+    if (!(await confirmDialog({ title: `Supprimer « ${g.name} » ?`, message: "Les dépenses saisies sont conservées.", confirmLabel: "Supprimer", danger: true }))) return;
     const r = await sendJson(`/api/goals/${g.id}`, "DELETE").catch(() => null);
     if (r?.ok) { await d.reload(); onClose(); } else toast(await errorOf(r, "Suppression impossible"), "error");
   }
@@ -60,7 +59,7 @@ export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptio
         <RowMenu label="Actions sur l'objectif" actions={[
         { label: editing ? "Fermer la modification" : "Modifier", onClick: () => setEditing((e) => !e) },
         ...(g.type === "project" && g.status !== "closed" ? [{ label: "Clôturer le projet", onClick: async () => {
-          if (await confirmDialog({ title: "Clôturer ce projet ?", message: "Le prévu et le réel sont figés, puis le projet est archivé. Les dépenses restent dans l'historique.", confirmLabel: "Clôturer" })) patch({ status: "closed" }, "Projet clôturé");
+          if (await confirmDialog({ title: "Clôturer ce projet ?", message: "Les dépenses saisies sont conservées.", confirmLabel: "Clôturer" })) patch({ status: "closed" }, "Projet clôturé");
         } }] : []),
         { label: "Supprimer", onClick: remove },
       ]} />
@@ -97,7 +96,7 @@ export default function GoalDetail({ id, d, plan: pg, view, onClose, onAssumptio
           </dl>
           <Lines g={g} track={track} onSave={(lines) => patch({ lines })} />
           <details className="text-sm"><summary className="cursor-pointer text-muted">Dépenses liées ({spending.length})</summary>
-            {spending.length === 0 ? <p className="mt-2 text-muted">Aucune. Dans « + Saisie », choisissez ce projet dans le champ « Projet » d'une ligne{g.linkedCategory ? `, ou saisissez dans la catégorie « ${g.linkedCategory} »` : ""}.</p> : (
+            {spending.length === 0 ? null : (
               <ul className="mt-2 divide-y divide-line">{spending.map((s, i) => <li key={i} className="py-2 flex justify-between gap-3"><span>{MONTH_SHORT[s.month - 1]} {s.year} · {s.category}{s.auto && <span className="text-caption text-muted"> (catégorie liée)</span>}</span><Amount value={s.amount} /></li>)}</ul>)}
           </details>
         </section>
@@ -129,7 +128,7 @@ function Funding({ v, planYear, active, onAssumptions }: { v: GoalView; planYear
     <section aria-label="Financé par le plan" className="space-y-2">
       <div className="flex items-center justify-between gap-2"><h2 className="text-h3">Financé par le plan</h2>
         <span className="text-caption text-muted"><Link href="/plan/annuel" className="underline">Plan {planYear}{active ? "" : " · référence"}</Link> · <button type="button" className="underline" onClick={onAssumptions}>Hypothèses</button></span></div>
-      {years.length === 0 ? <p className="text-small text-muted">{v.inPlan ? "Aucun montant alloué par le plan." : "Objectif hors du plan (cible ou date à compléter)."}</p> : (
+      {years.length === 0 ? <p className="text-small text-muted">{v.inPlan ? "—" : "Montant ou date à compléter"}</p> : (
         <dl className="grid grid-cols-3 sm:grid-cols-5 gap-3 text-sm">
           {years.map((y) => <div key={y}><dt className="text-caption text-muted">{y}</dt><dd className="tabular-nums"><Amount value={v.fundedByYear[y]} digits={0} /></dd></div>)}
         </dl>
@@ -177,7 +176,7 @@ function Probability({ v }: { v: GoalView }) {
   return (
     <section aria-label="Probabilité d'atteinte" className="space-y-2">
       <h2 className="text-h3">Probabilité d&apos;atteinte <StatusBadge status="simulation" /></h2>
-      {v.probability == null ? <p className="text-caption text-muted">{v.inPlan ? "Non calculée (allocation des placements, cible ou montant actuel inconnus)" : "Objectif hors du plan"}</p> :
+      {v.probability == null ? <p className="text-caption text-muted">{v.inPlan ? "À compléter" : "À compléter"}</p> :
         <p className="text-sm"><strong>{Math.round(v.probability * 100)} %</strong> des scénarios atteignent la cible à l&apos;échéance (versements du plan, hypothèses partagées).</p>}
     </section>
   );
@@ -191,10 +190,10 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
       <div className="flex items-center justify-between gap-2"><h2 className="text-h3">D&apos;où vient le montant</h2><button type="button" className="text-small text-accent-strong" onClick={onEdit}>Modifier</button></div>
       {al && al.parts.length === 1 && al.contributionsAfter === 0 ? (
         <p className="text-sm flex justify-between gap-3"><span>{al.parts[0].label}{al.parts[0].asOf && <span className="text-caption text-muted"> · au {new Date(al.parts[0].asOf).toLocaleDateString("fr-BE")}</span>}
-          {d.assumptions.allocationMode === "priority" && <InfoTip text="Source partagée : l'objectif le plus prioritaire se remplit d'abord jusqu'à sa cible, le suivant reçoit le reste." />}</span>
+          </span>
           <span className="tabular-nums">{al.parts[0].amount == null ? "—" : <Amount value={al.parts[0].amount} digits={0} />}</span></p>
       ) : !al ? (
-        <p className="text-sm text-muted">{p.currentSource}. {p.goal.currentMode === "manual" ? "" : "Reliez un compte, un placement ou votre épargne totale pour un suivi automatique."}</p>
+        <p className="text-sm text-muted">{p.currentSource}</p>
       ) : (
         <table className="w-full text-sm">
           <thead><tr className="text-caption text-muted"><th scope="col" className="text-left font-normal py-1">Source</th><th scope="col" className="text-right font-normal">Valeur</th><th scope="col" className="text-right font-normal">{d.assumptions.allocationMode === "fixed" ? "Part" : "Rang"}</th><th scope="col" className="text-right font-normal">Pour cet objectif</th></tr></thead>
@@ -204,12 +203,11 @@ function SourcesSection({ p, d, onEdit }: { p: any; d: GoalsData; onEdit: () => 
                 <td className="text-right tabular-nums">{x.sourceValue == null ? "—" : <Amount value={x.sourceValue} digits={0} />}</td>
                 <td className="text-right tabular-nums text-muted">{x.pct != null ? `${x.pct} %` : x.rank != null ? `${x.rank}${x.rank === 1 ? "er" : "e"}` : "—"}</td>
                 <td className="text-right tabular-nums">{x.amount == null ? "—" : <Amount value={x.amount} digits={0} />}</td></tr>))}
-            {al.contributionsAfter > 0 && <tr><td className="py-1.5">Versements payés depuis (Plan › Ce mois)</td><td /><td /><td className="text-right tabular-nums"><Amount value={al.contributionsAfter} digits={0} /></td></tr>}
+            {al.contributionsAfter > 0 && <tr><td className="py-1.5">Versements payés depuis</td><td /><td /><td className="text-right tabular-nums"><Amount value={al.contributionsAfter} digits={0} /></td></tr>}
             <tr className="font-medium"><td className="py-1.5">Montant actuel</td><td /><td /><td className="text-right tabular-nums">{al.current == null ? "—" : <Amount value={al.current} digits={0} />}</td></tr>
           </tbody>
         </table>
       )}
-      {d.assumptions.allocationMode === "priority" && al && (al.parts.length > 1 || al.contributionsAfter > 0) && <p className="text-caption text-muted">Source partagée : le plus prioritaire se remplit d&apos;abord.</p>}
     </section>
   );
 }
@@ -232,7 +230,7 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
       <label className="text-small"><span className="text-muted">Période</span><input className={field} value={v.period} onChange={(e) => set({ period: e.target.value })} /></label>
       <label className="text-small"><span className="text-muted">Priorité</span><select className={field} value={v.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Financé par</span><select className={field} value={v.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}><option value="">—</option>{Object.entries(FUNDING_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label className="text-small"><span className="text-muted">Jour du versement (Plan › Ce mois)</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+      <label className="text-small"><span className="text-muted">Jour du versement</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       <div className="sm:col-span-2"><SourcesEditor value={v.sources} onChange={(x) => set({ sources: x })} d={d} /></div>
       {g.type === "project" && <>
         <label className="text-small"><span className="text-muted">Statut</span><select className={field} value={v.status} onChange={(e) => set({ status: e.target.value })}>{["preparation", "funding", "spending"].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>
@@ -255,8 +253,8 @@ function Lines({ g, track, onSave }: { g: any; track: NonNullable<ReturnType<typ
             <tr key={l.id}><td className="py-2">{l.name}</td><td className="text-right tabular-nums">{l.budget == null ? "—" : <Amount value={l.budget} digits={0} />}</td><td className="text-right tabular-nums"><Amount value={l.spent} digits={0} /></td>
               <td className={`text-right tabular-nums ${l.left != null && l.left < 0 ? "text-negative" : ""}`}>{l.left == null ? "—" : <Amount value={l.left} digits={0} />}</td></tr>))}
             {track.unassigned > 0 && <tr><td className="py-2 text-muted">Non affecté</td><td /><td className="text-right tabular-nums"><Amount value={track.unassigned} digits={0} /></td><td /></tr>}
-          </tbody></table>) : <p className="text-sm text-muted">Pas de sous-budget.</p>}
-      {track.overBudget && <p className="text-sm text-negative">Le total dépensé dépasse la somme des sous-budgets.</p>}
+          </tbody></table>) : null}
+      {track.overBudget && <p className="text-sm text-negative">Budget dépassé</p>}
       <Button onClick={() => setEdit(true)}>Modifier les postes</Button>
     </div>
   );
@@ -277,7 +275,7 @@ function Lines({ g, track, onSave }: { g: any; track: NonNullable<ReturnType<typ
 function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
   const toast = useToast(); const [amount, setAmount] = useState<number | null>(null);
   if (p.goal.type !== "project" && !p.allocation && p.goal.currentMode !== "manual") return (
-    <section aria-label="Versements" className="text-sm text-muted"><h2 className="text-h3 text-ink mb-1">Versements</h2>Montant actuel lu automatiquement : {p.currentSource}.</section>);
+    <section aria-label="Versements" className="text-sm text-muted"><h2 className="text-h3 text-ink mb-1">Versements</h2>{p.currentSource}</section>);
   async function add() {
     const r = await sendJson(`/api/goals/${p.goal.id}/contributions`, "POST", { year: now.getFullYear(), month: now.getMonth() + 1, amount, source: "manual" }).catch(() => null);
     if (!r?.ok) { toast(await errorOf(r, "Ajout impossible"), "error"); return; } setAmount(null); onChange();
@@ -291,7 +289,7 @@ function Contributions({ p, onChange }: { p: any; onChange: () => void }) {
   return (
     <section aria-label="Versements" className="space-y-3"><h2 className="text-h3">Montants mis de côté</h2>
       {p.goal.type === "project" && <div className="flex items-start gap-2 max-w-sm"><div className="flex-1"><CurrencyInput label="Mettre de côté ce mois-ci" value={amount} onChange={setAmount} /></div><Button variant="primary" className="mt-6" disabled={!amount} onClick={add}>Ajouter</Button></div>}
-      {list.length === 0 ? <p className="text-sm text-muted">Aucun montant pour l'instant.</p> : (
+      {list.length === 0 ? null : (
         <ul className="card divide-y divide-line text-sm">{list.map((c: any) => (
           <li key={c.id} className="px-4 py-2 flex items-center justify-between gap-3"><span>{MONTH_SHORT[c.month - 1]} {c.year} · <span className="text-muted">{SRC[c.source] ?? c.source}</span></span>
             <span className="flex items-center gap-2"><Amount value={c.amount} /><Button variant="ghost" aria-label="Retirer ce montant" onClick={() => del(c.id)}>×</Button></span></li>))}</ul>)}
@@ -312,11 +310,11 @@ function ClosingSummary({ s }: { s: any }) {
 function VerdictLine({ v }: { v: ReturnType<typeof goalVerdict> }) {
   const eta = (y: number | null, m: number | null, beyond = false) => y != null ? <>Selon le plan{m != null && <> (<Amount value={m} digits={0} />/mois)</>}, cible atteinte en {fmtYear(y, beyond)}.</> : <>Cible non atteinte dans l&apos;horizon du plan.</>;
   if (v.kind === "done") return <p className="text-small text-positive">Objectif atteint.</p>;
-  if (v.kind === "no_target") return <p className="text-small text-muted">Cible à définir.</p>;
-  if (v.kind === "no_current") return <p className="text-small text-muted">Montant actuel inconnu : reliez une source.</p>;
-  if (v.kind === "no_plan") return <p className="text-small text-muted">Hors du plan : indiquez une date cible.</p>;
+  if (v.kind === "no_target") return <p className="text-small text-muted">Montant à compléter</p>;
+  if (v.kind === "no_current") return <p className="text-small text-muted">Montant actuel à compléter</p>;
+  if (v.kind === "no_plan") return <p className="text-small text-muted">Date à compléter</p>;
   if (v.kind === "on_track") return <p className="text-small">{eta(v.year, v.perMonth, v.beyond)}</p>;
-  if (v.kind === "incomplete") return <p className="text-small text-muted">Plan incomplet pour cet objectif.</p>;
+  if (v.kind === "incomplete") return <p className="text-small text-muted">Plan à compléter</p>;
   return (
     <div className="space-y-1.5">
       <p className="text-small">{v.deadlineYear != null && <>{v.passed ? "Échéance dépassée" : "En retard sur l'échéance"} ({v.deadlineYear}). </>}{eta(v.year, v.perMonth, v.beyond)}</p>

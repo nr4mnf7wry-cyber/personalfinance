@@ -14,14 +14,12 @@ export function wealthChange(s: any): KpiChange {
   // comparaison à périmètre égal : les lots non acquis (option) ne sont pas dans l'historique
   const current = s.totalWealth - (s.unvestedIncluded ?? (s.includeUnvested ? s.employer.unvestedValue : 0));
   const abs = current - prev.value;
-  return { abs, pct: Math.abs(prev.value) > 1 ? (abs / Math.abs(prev.value)) * 100 : null, label: prev.complete ? label : `${label} (${prev.reason})` };
+  return { abs, pct: Math.abs(prev.value) > 1 ? (abs / Math.abs(prev.value)) * 100 : null, label };
 }
 
 export function wealthStatus(s: any): { status: DataStatus } | undefined {
   const m = s.marketValueInfo;
-  // devises sans taux (coté ou non coté) : composante exclue des totaux, quelle que soit la base
-  if (m?.excluded?.length && s.valuationBasis !== "market") return { status: "check" };
-  if (s.valuationBasis !== "market") return undefined;
+  if (!m) return undefined;
   if (m.excluded.length || m.unpriced.length) return { status: "check" };
   if (m.stale.length) return { status: "stale" };
   return undefined;

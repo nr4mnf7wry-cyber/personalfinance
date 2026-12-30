@@ -35,7 +35,6 @@ export default function TrackView({ track }: { track: Track }) {
   return (
     <div className="space-y-6">
       <Statement label={`Capacité d'épargne ${Y} · réel à ${upTo}`} value={c.actualToDate} tone={c.actualToDate != null && c.actualToDate < 0 ? "negative" : undefined}
-        tip="Revenus saisis − charges saisies des mois complets, comparés aux objectifs mensuels du plan enregistré."
         aside={[{ label: "Plan à date", value: c.planToDate }, { label: `Plan ${Y}`, value: c.plan }]}
         explain={c.gap == null ? undefined : <>Écart à date <Gap value={c.gap} group="capacity" /></>} />
       <div className="overflow-auto border-y border-line">
@@ -61,7 +60,6 @@ export default function TrackView({ track }: { track: Track }) {
           </tbody>
         </table>
       </div>
-      {track.rows.some((r) => r.prorated) && <p className="text-caption text-muted">≈ plan à date au prorata (12ᵉ du montant annuel) : objectifs mensuels absents de la version.</p>}
     </div>
   );
 }

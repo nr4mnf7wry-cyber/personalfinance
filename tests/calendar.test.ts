@@ -85,7 +85,7 @@ describe("Saisie et Flux : mêmes chiffres que les analyses", () => {
 });
 
 describe("aucun lien vers les pages retirées", () => {
-  const removed = ["/dashboard/signaux", "/dashboard/revues", "/budget/recurrents", "/patrimoine/succession", "/patrimoine/actions-employeur", "/patrimoine/epargne-pension", "/parametres/signaux"];
+  const removed = ["/dashboard/signaux", "/dashboard/revues", "/budget/recurrents", "/patrimoine/succession", "/parametres/signaux"];
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(tsx?|js)$/.test(f)) files.push(p); } };
   ["app", "components", "lib"].forEach(walk);

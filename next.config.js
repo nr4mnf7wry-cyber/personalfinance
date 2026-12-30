@@ -26,7 +26,7 @@ const nextConfig = {
   async redirects() {
     return [
       { source: "/explorer", destination: "/plan/analyse", permanent: false },
-      { source: "/patrimoine/comptes", destination: "/plan#repartition", permanent: false },
+      { source: "/patrimoine/dettes", destination: "/patrimoine", permanent: false },
       // Section « Plan » (Ce mois, Objectifs, Projection) et Fiscalité sous Patrimoine
       { source: "/budget", destination: "/plan", permanent: false },
       { source: "/budget/analyse", destination: "/plan/analyse", permanent: false },
@@ -46,8 +46,6 @@ const nextConfig = {
       { source: "/budget/recurrents", destination: "/parametres/charges-fixes", permanent: false },
       { source: "/patrimoine/succession/:path*", destination: "/patrimoine", permanent: false },
       { source: "/patrimoine/succession", destination: "/patrimoine", permanent: false },
-      { source: "/patrimoine/actions-employeur", destination: "/patrimoine/investissements?vue=positions&origine=employeur", permanent: false },
-      { source: "/patrimoine/epargne-pension", destination: "/patrimoine/investissements?vue=pension", permanent: false },
       { source: "/parametres/signaux", destination: "/parametres", permanent: false },
     ];
   },
