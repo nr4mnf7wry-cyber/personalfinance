@@ -76,7 +76,7 @@ export default function DashboardGeneral() {
       <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} subtitle={`${MONTH_LABELS[CM - 1]} ${CY}`}><ValuationSwitch basis={s.valuationBasis} size="sm" /></PageHeader>
 
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}${s.includeUnvested && s.wealth.unvested > 0 ? " · lots non acquis inclus" : ""}`} value={s.totalWealth}
-        tip="Liquidités (dernier solde de fin de mois) + placements + non coté − dettes restantes, tout à la fin du mois de ce solde."
+        tip="Liquidités (dernier solde saisi, mois en cours compris) + placements + non coté − dettes restantes, tous à la date de ce solde (fin du mois, ou aujourd'hui pour le mois en cours)."
         explain={<>
           <ChangeLine change={wealthChange(s)} />
           {wealthStatus(s) && <span className="ml-2"><StatusBadge status={wealthStatus(s)!.status} /></span>}

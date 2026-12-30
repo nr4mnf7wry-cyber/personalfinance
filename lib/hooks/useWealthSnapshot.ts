@@ -18,12 +18,10 @@ import { useValuationBasis } from "@/lib/hooks/useValuationBasis";
 const CURRENT_YEAR = new Date().getFullYear();
 const CURRENT_MONTH = new Date().getMonth() + 1;
 
-// Dernier jour du mois précédent (calculé au chargement du module) : on cherche le dernier solde de fin de mois
-// connu jusqu'à ce mois clos. Le patrimoine net est ensuite valorisé ENTIÈREMENT à la fin du mois de ce solde
-// (`wealthAsOf` : placements, non coté, dettes — lib/finance/wealth.headlineWealth), jamais un mélange avec les
-// positions ou les dettes du jour.
-const now = new Date();
-const referenceDate = new Date(now.getFullYear(), now.getMonth(), 0);
+// Référence = aujourd'hui : le dernier solde de fin de mois saisi compte tout de suite, y compris celui du mois en
+// cours (saisi avant la fin du mois). Le patrimoine net est valorisé ENTIÈREMENT à la date de ce solde (`wealthAsOf` :
+// fin de ce mois, ou aujourd'hui pour le mois en cours — lib/finance/wealth.headlineWealth), jamais un mélange de dates.
+const referenceDate = new Date();
 
 let fxBackfillDone = false; // une fois par session (voir l'effet de rattrapage des taux)
 
