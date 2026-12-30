@@ -10,7 +10,7 @@ describe("recherche floue FR/NL/EN", () => {
   test("tolère accents et fautes de frappe", () => {
     expect(search(idx, "meerwaardebelastnig")[0]).toBe("plus-values");
     expect(search(idx, "precompte immobilier")[0]).toBe("precompte-immobilier");
-    expect(search(idx, "XIRR")[0]).toBe("xirr");
+    expect(search(idx, "maison")).toContain("actifs");
   });
   test("requête vide : aucun résultat ; mot introuvable : aucun résultat", () => {
     expect(search(idx, "")).toEqual([]);

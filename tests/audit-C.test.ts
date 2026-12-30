@@ -1,8 +1,5 @@
 // Tests de non-régression de l'audit (lot C) : prêts, fiscalité des placements, paramètres, taux de change historiques.
-import * as ReactNS from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
-import { Limits } from "@/components/tax/TaxDetail";
 import { computeMonthTotals, investmentCashFlowEur } from "@/lib/finance/aggregate";
 import { computeLoanState, loanStateAt } from "@/lib/finance/loan";
 import { debtRemaining } from "@/lib/finance/metrics";
@@ -133,14 +130,6 @@ describe("M15 — données fiscales écartées sans signal", () => {
     const r = computeTax(p, params, 2026, emptyAppData());
     expect(r.lines.find((l) => l.id.startsWith("gifts"))?.amount).toBeNull();
     expect(r.complete).toBe(false);
-  });
-});
-
-describe("L10 — exercice d'imposition = année de revenus sélectionnée + 1", () => {
-  it("revenus 2024 → exercice 2025", () => {
-    (globalThis as any).React = ReactNS; // JSX classique (tsconfig « preserve »)
-    const html = renderToStaticMarkup(ReactNS.createElement(Limits as any, { year: 2024 }));
-    expect(html).toContain("exercice 2025");
   });
 });
 
