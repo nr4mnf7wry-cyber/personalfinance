@@ -63,6 +63,7 @@ prisma/schema.prisma
 
 ## 4. Notes d'implémentation
 
+- **Compte à deux** : règles, données et limites dans `docs/compte-a-deux.md`.
 - **Catégories** : centralisées dans `lib/categories.ts`. Pour ajouter/renommer un poste, modifie uniquement ce fichier — formulaire, dashboard et import Excel suivent automatiquement.
 - **Lien Saisie → Investissements** : quand tu remplis la catégorie "Investissement" en vue détaillée, un encart apparaît pour préciser ticker/quantité/prix. À l'enregistrement, une `Transaction` est créée et liée à la ligne (`MonthEntry.transactionId`), donc traçable jusqu'à `/investments`.
 - **Fusion visuelle du tableau historique** : `HistoryTable.tsx` calcule des "runs" de valeurs consécutives identiques par catégorie et les affiche avec `colSpan`.

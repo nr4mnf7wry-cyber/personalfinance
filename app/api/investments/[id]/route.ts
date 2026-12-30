@@ -54,7 +54,8 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
   // Données fiscales de paie : valeurs actuelles (déchiffrées) fusionnées avec celles fournies, puis
   // rechiffrées ensemble ; jamais écrites en clair (refus sans clé, comme le profil fiscal)
   // Lot de l'autre membre : ses données de paie ne sont ni lues ni modifiées
-  const provided = auth.couple && existing.ownerId && existing.ownerId !== auth.actorId ? null : providedLotTax(d);
+  const hidden = !!auth.couple && existing.ownerId !== auth.actorId;
+  const provided = hidden ? null : providedLotTax(d);
   let tax: LotTax;
   try {
     tax = provided && Object.keys(provided).length === 3 ? (provided as LotTax) : { ...readLotTax(existing), ...provided };
@@ -63,6 +64,8 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
     throw err;
   }
   if (provided && lotTaxNeedsKey(tax) && !encryptionAvailable()) return NO_KEY();
+  // Changer le propriétaire d'un lot en montrerait les données de paie : réservé à la personne concernée
+  if (hidden && existing.ownerId && owner !== undefined && owner !== existing.ownerId && lotTaxNeedsKey(tax)) return NextResponse.json({ error: "Lot avec des données de paie : seul son propriétaire peut le changer de main." }, { status: 403 });
 
   const quantity = d.quantity ?? existing.quantity;
   const unitPrice = d.unitPrice ?? existing.unitPrice;
@@ -95,7 +98,7 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
   });
   if (d.acquisitionType && EMPLOYER_ACQ.has(d.acquisitionType) && updated.instrumentId) await prisma.instrument.update({ where: { id: updated.instrumentId }, data: { isEmployer: true } });
 
-  return NextResponse.json(openLotTax(updated, auth.couple && existing.ownerId && existing.ownerId !== auth.actorId ? { taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null } : tax));
+  return NextResponse.json(openLotTax(updated, hidden ? { taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null } : tax));
 }
 
 // DELETE /api/investments/:id -> supprimer une transaction

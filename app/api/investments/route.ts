@@ -38,7 +38,7 @@ async function getHandler() {
       throw err;
     }
     // Données de paie d'un lot : visibles par son propriétaire seulement (compte à deux)
-    out.push(openLotTax(r, auth.couple && r.ownerId && r.ownerId !== auth.actorId ? { taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null } : tax));
+    out.push(openLotTax(r, auth.couple && r.ownerId !== auth.actorId ? { taxableBenefit: null, benefitTaxYear: null, payrollTaxWithheld: null } : tax));
     // Migration paresseuse : chiffrer puis vider les colonnes en clair (une seule fois par ligne)
     if (canSeal && !auth.couple && needsLotTaxMigration(r)) {
       await table().updateMany({ where: { id: r.id, userId: auth.userId, lotTaxEnc: null }, data: sealLotTax(auth.userId, tax) })
