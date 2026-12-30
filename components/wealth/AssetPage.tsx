@@ -101,7 +101,7 @@ export default function AssetPage({ id }: { id: string }) {
       )}
 
       {form === "edit" && <AssetForm asset={a} loans={s.debts as Loan[]} onClose={() => setForm(null)} onSaved={() => { setForm(null); s.refresh(); }} />}
-      {form === "estimate" && <ValueDrawer title="Nouvelle estimation" label="Valeur" onClose={() => setForm(null)} onSave={(date, v) => act(sendJson(`/api/private-investments/${id}/valuations`, "POST", { date, estimatedValue: v }), "Estimation enregistrée")} />}
+      {form === "estimate" && <ValueDrawer title="Nouvelle estimation" label={a.ownershipPct < 100 ? "Valeur totale" : "Valeur"} onClose={() => setForm(null)} onSave={(date, v) => act(sendJson(`/api/private-investments/${id}/valuations`, "POST", { date, estimatedValue: v }), "Estimation enregistrée")} />}
       {form === "close" && <ValueDrawer title="Vendu" label="Montant reçu" onClose={() => setForm(null)} onSave={(date, v) => act(sendJson(`/api/private-investments/${id}`, "PATCH", { closedAt: date, closedAmount: v }), "Vente enregistrée")} />}
     </div>
   );

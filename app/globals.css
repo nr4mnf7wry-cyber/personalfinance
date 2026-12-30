@@ -488,7 +488,9 @@ thead .plan-grid-first { z-index: 3; }
 @media (prefers-reduced-motion: reduce) { .hero::before, .hero::after, .brand-mark path, .brand-mark circle { animation: none; } ::view-transition-new(root) { animation: none; } }
 
 /* Blocs de la Vue d'ensemble : arrivée en cascade, une fois */
-.rise > * { animation: page-in 520ms var(--ease-standard) both; }
+/* backwards : une fois arrivé, un bloc ne garde aucun calque (sinon le menu du titre passerait sous le panneau) */
+.rise > * { animation: page-in 520ms var(--ease-standard) backwards; }
+.rise > *:first-child { position: relative; z-index: 3; }
 .rise > *:nth-child(2) { animation-delay: 70ms; } .rise > *:nth-child(3) { animation-delay: 140ms; } .rise > *:nth-child(n+4) { animation-delay: 210ms; }
 
 /* ---------- Objectifs dans le plan ---------- */
