@@ -62,7 +62,7 @@ export default function InputClient() {
   const { me } = useCouple(); const owners = useRevenueOwners(categories);
   // Ce que la base contient déjà pour ce mois : seules les lignes modifiées ici partent à l'enregistrement, pour ne pas
   // écraser ce que l'autre membre (ou un autre appareil) vient de changer.
-  const known = useRef<{ lines: Map<string, string>; balances: string }>({ lines: new Map(), balances: "" });
+  const known = useRef<{ lines: Map<string, string>; balances: string; /** charges fixes reportées du mois précédent */ carried: Map<string, string> }>({ lines: new Map(), balances: "", carried: new Map() });
   function refetchCategories() {
     getJson("/api/categories").then((c) => { setCategories(c); setLoadError(null); setCatsLoaded(true); })
       .catch((e: Error) => setLoadError(`Lecture des catégories impossible : ${e.message}`));
@@ -109,7 +109,8 @@ export default function InputClient() {
       // Revenus du mois précédent, pour le contrôle mensuel plus bas
       setPrevMonthRevenus(revenusOf(prevData));
 
-      known.current = { lines: new Map((currentData as any[]).filter((e) => !e.subCategory).map((e) => [`${e.group}|${e.category}`, lineState(e)])), balances: balanceState(balanceData[0]?.startBalance ?? prevBalanceData[0]?.endBalance, balanceData[0]?.endBalance) };
+      known.current = { carried: new Map(cats.filter((c) => c.group === "fixes" && map[c.id] != null && !currentData.some((e) => e.category === c.name && e.group === c.group && !e.subCategory)).map((c) => [`${c.group}|${c.name}`, lineState({ amount: map[c.id] })])),
+        lines: new Map((currentData as any[]).filter((e) => !e.subCategory).map((e) => [`${e.group}|${e.category}`, lineState(e)])), balances: balanceState(balanceData[0]?.startBalance ?? prevBalanceData[0]?.endBalance, balanceData[0]?.endBalance) };
       const b = balanceData[0];
       const prevB = prevBalanceData[0];
       // le solde de fin du mois précédent devient le solde de début de ce mois-ci,
@@ -167,7 +168,7 @@ export default function InputClient() {
     const changed = lines.filter((l) => (base.lines.get(keyOf(l)) ?? EMPTY_LINE) !== lineState(l)); const balances = balanceState(start, end);
     const same = () => Promise.resolve(new Response(null, { status: 204 })); // rien à enregistrer
     const [entriesRes, balancesRes] = await Promise.all([
-      changed.length ? sendJson("/api/entries", "POST", { year, month, lines: changed }).catch(() => null) : same(),
+      changed.length ? sendJson("/api/entries", "POST", { year, month, lines: changed.map((l) => (base.carried.get(keyOf(l)) === lineState(l) ? { ...l, carried: true } : l)) }).catch(() => null) : same(),
       balances !== base.balances ? sendJson("/api/balances", "POST", { year, month, startBalance: start, endBalance: end }).catch(() => null) : same(),
     ]);
     if (known.current === base) { if (entriesRes?.ok) for (const l of changed) base.lines.set(keyOf(l), lineState(l)); if (balancesRes?.ok) base.balances = balances; }

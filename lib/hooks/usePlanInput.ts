@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { useCouple } from "@/lib/couple/client";
+import { planLineOwner } from "@/lib/couple/viewRows";
 import { debtRemaining } from "@/lib/finance/metrics";
 import type { DayRow } from "@/lib/fplan/adapters";
 import { planSettingsOf } from "@/lib/fplan/settings";
@@ -93,6 +94,13 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
     inputs, fixedCosts, ledN1.loadError, ledN.loadError, ledN1.ledger, ledN.ledger, g.error, g.plans, s.dividends, s.rates, version, g.assumptions.assets,
     g.assumptions.inflationPct, portfolio, s.liquidBalance, s.debts]);
 
-  return { built, goals: g, input: built?.input ?? null, alias: built?.alias ?? {}, flags: built?.flags ?? [], readOnly: built?.readOnly ?? [], ready, error: data.error ?? s.error ?? null, planYear, baseYear: N };
+  // Compte à deux : à qui est chaque revenu du plan (repère devant la ligne)
+  const owners = useMemo(() => {
+    if (!couple || !built) return undefined;
+    const revenue = new Map((s.categories as { group: string; name: string; ownerId?: string | null }[]).filter((c) => c.group === "revenus").map((c) => [c.name, c.ownerId ?? null]));
+    return new Map(built.input.lines.filter((l) => l.group === "revenus").map((l) => [l.key, planLineOwner(l, { revenue })]));
+  }, [couple, built, s.categories]);
+
+  return { owners, built, goals: g, input: built?.input ?? null, alias: built?.alias ?? {}, flags: built?.flags ?? [], readOnly: built?.readOnly ?? [], ready, error: data.error ?? s.error ?? null, planYear, baseYear: N };
 }
 export type PlanInputState = ReturnType<typeof usePlanInput>;

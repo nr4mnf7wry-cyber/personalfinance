@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { MoneyTooltip, MONEY_AXIS } from "@/components/charts/kit";
 import LazyChart from "@/components/charts/LazyChart";
+import OwnerPicker, { useOwnerField } from "@/components/couple/OwnerPicker";
 import { FeasBadge, FUNDING_LABEL, GoalOptions, Progress, STATUS_LABEL, TypeIcon, TYPE_LABEL, fmtMonth, fmtYear } from "@/components/goals/GoalBits";
 import SourcesEditor from "@/components/goals/SourcesEditor";
 import Amount from "@/components/ui/Amount";
@@ -17,6 +18,7 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, sendJson } from "@/lib/api";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import type { Owner } from "@/lib/couple/names";
 import { axisEuro, num } from "@/lib/format";
 import { projectSpending } from "@/lib/goals/current";
 import { projectTracking } from "@/lib/goals/plan";
@@ -219,8 +221,9 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
     reserveMonths: g.reserveMonths, linkedCategory: g.linkedCategory ?? "", debtId: g.debtId ?? "",
     contributionDay: g.contributionDay ?? null, sources: (g.sources ?? []) as GoalSource[] });
   const set = (x: Partial<typeof v>) => setV((o) => ({ ...o, ...x }));
+  const own = useOwnerField(g.ownerId ?? null); const [owner, setOwner] = useState<Owner>(g.ownerId ?? null);
   return (
-    <form className="card p-5 grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); onSave({ ...v, targetDate: v.targetDate ? `${v.targetDate}-01` : null, period: v.period || null, fundingSource: v.fundingSource || null,
+    <form className="card p-5 grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); onSave({ ...v, ...own.body(owner), targetDate: v.targetDate ? `${v.targetDate}-01` : null, period: v.period || null, fundingSource: v.fundingSource || null,
       linkedCategory: v.linkedCategory || null, debtId: v.debtId || null, ...(g.targetMode === "fixed" ? { targetAmount: v.targetAmount } : { targetAmount: undefined }) }); }}>
       <label className="text-small"><span className="text-muted">Nom</span><input className={field} value={v.name} onChange={(e) => set({ name: e.target.value })} /></label>
       {g.targetMode === "fixed" ? <CurrencyInput label="Montant cible" value={v.targetAmount} onChange={(x) => set({ targetAmount: x })} required />
@@ -231,6 +234,7 @@ function EditForm({ p, d, onSave, sources, cats }: { p: any; d: GoalsData; onSav
       <label className="text-small"><span className="text-muted">Priorité</span><select className={field} value={v.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Financé par</span><select className={field} value={v.fundingSource} onChange={(e) => set({ fundingSource: e.target.value })}><option value="">—</option>{Object.entries(FUNDING_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="text-small"><span className="text-muted">Jour du versement</span><input type="number" min={1} max={31} className={field} value={v.contributionDay ?? ""} placeholder="à planifier" onChange={(e) => set({ contributionDay: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+      <OwnerPicker value={owner} onChange={setOwner} />
       <div className="sm:col-span-2"><SourcesEditor value={v.sources} onChange={(x) => set({ sources: x })} d={d} /></div>
       {g.type === "project" && <>
         <label className="text-small"><span className="text-muted">Statut</span><select className={field} value={v.status} onChange={(e) => set({ status: e.target.value })}>{["preparation", "funding", "spending"].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>

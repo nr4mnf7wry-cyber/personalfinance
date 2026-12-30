@@ -11,8 +11,8 @@ import { useCouple } from "@/lib/couple/client";
 import { formatEur, formatNumber } from "@/lib/format";
 
 type Change = { f: string; from: unknown; to: unknown; t: string };
-type Row = { id: string; at: string; actorId: string; model: string; action: "create" | "update" | "delete"; label: string; changes: Change[] };
-const ACTION = { create: "Ajout", update: "Modification", delete: "Suppression" } as const;
+type Row = { id: string; at: string; actorId: string; model: string; action: "create" | "update" | "delete" | "auto"; label: string; changes: Change[] };
+const ACTION = { create: "ajout", update: "modification", delete: "suppression", auto: "report automatique" } as const;
 const WORDS: Record<string, string> = { revenus: "Revenus", fixes: "Charges fixes", variables: "Variables", epargne: "Épargne", active: "Actif", draft: "Brouillon", archived: "Archivé", monthly: "Mensuelle", quarterly: "Trimestrielle", yearly: "Annuelle", essentiel: "Essentiel", plaisir: "Plaisir", culture: "Culture", imprevu: "Imprévu" };
 
 export default function HistoryPage() {
@@ -43,8 +43,8 @@ export default function HistoryPage() {
             <section key={day} aria-label={day}><h2 className="text-small text-muted pb-1 first-letter:uppercase">{day}</h2>
               <ul className="divide-y divide-line border-y border-line">{list.map((r) => (
                 <li key={r.id} className="log-row">
-                  <span className="log-who"><Rings kind={ring(r.actorId)} size={16} />{nameOf(r.actorId) ?? "—"}</span>
-                  <span className="min-w-0"><span className="font-medium text-ink break-words">{r.label}</span> <span className="text-muted">{ACTION[r.action].toLowerCase()}</span>
+                  <span className="log-who">{r.action === "auto" ? <span className="text-muted">Automatique</span> : <><Rings kind={ring(r.actorId)} size={16} />{nameOf(r.actorId) ?? "—"}</>}</span>
+                  <span className="min-w-0"><span className="font-medium text-ink break-words">{r.label}</span> <span className="text-muted">{ACTION[r.action]}</span>
                     {r.changes.length > 0 && <span className="log-changes">{r.changes.map((c, i) => <span key={i}>{c.f} {r.action === "update" ? <><s>{show(c.from, c.t)}</s> <span aria-label="devient">→</span> <b>{show(c.to, c.t)}</b></> : <b>{show(r.action === "delete" ? c.from : c.to, c.t)}</b>}</span>)}</span>}</span>
                   <time dateTime={r.at} className="text-small text-muted tabular-nums">{new Date(r.at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</time>
                 </li>))}</ul>

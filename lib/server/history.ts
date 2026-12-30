@@ -56,7 +56,9 @@ export async function tracked(raw: any, model: string, operation: string, args: 
   const note = (action: LogEntry["action"], row: Row, changes: Change[]) => {
     if (action === "update" && !changes.length) return;
     if (spec.quiet) { if (!st.log.some((l) => l.model === model)) st.log.push({ model, recordId: null, action: "update", label: spec.label(row), changes: [] }); return; }
-    st.log.push({ model, recordId: row.id ?? null, action, label: String(spec.label(row) ?? "").slice(0, 200), changes });
+    // Personne n'a rien saisi : écriture faite en ouvrant une page (paiement automatique) ou montant fixe reporté
+    const auto = action === "create" && (st.req?.method === "GET" || (model === "MonthEntry" && !!st.carried?.has(`${row.group}|${row.category}`)));
+    st.log.push({ model, recordId: row.id ?? null, action: auto ? "auto" : action, label: String(spec.label(row) ?? "").slice(0, 200), changes });
   };
   if (spec.quiet) { const r = await run(); note("update", {}, []); return r; }
   if (operation === "create") { const r = await run(); note("create", { ...args.data, ...r }, diff(model, null, { ...args.data, ...r })); return r; }

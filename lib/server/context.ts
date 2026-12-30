@@ -4,12 +4,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { ViewContext } from "@/lib/couple/viewRows";
 
 export type Change = { f: string; from: unknown; to: unknown; t: string };
-export type LogEntry = { model: string; recordId: string | null; action: "create" | "update" | "delete"; label: string; changes: Change[] };
+export type LogEntry = { model: string; recordId: string | null; action: "create" | "update" | "delete" | "auto"; label: string; changes: Change[] };
 export type RequestState = {
   req: Request | null; actorId: string | null; spaceId: string | null;
   /** membre dont on regarde les chiffres séparément (null = les deux ensemble) */
   view: { id: string; name: string } | null; viewContext: Promise<ViewContext> | null;
   log: LogEntry[];
+  /** lignes reportées du mois précédent sans que personne ne les ait saisies (« groupe|catégorie ») */
+  carried?: Set<string>;
 };
 // Une seule instance par serveur : chaque route est empaquetée à part, mais le client Prisma est partagé entre elles
 const shared = globalThis as unknown as { __requestState?: AsyncLocalStorage<RequestState> };

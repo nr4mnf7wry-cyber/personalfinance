@@ -3,13 +3,15 @@
 // Toucher une ligne ouvre le tiroir en bas d'écran (référence au-dessus du champ).
 import clsx from "clsx";
 import { useMemo, useRef, useState } from "react";
+import { OwnerMark } from "@/components/couple/Rings";
 import { Badge, GoldDot, Money } from "@/components/fplan/parts";
 import Segmented from "@/components/ui/Segmented";
+import type { Owner } from "@/lib/couple/names";
 import type { PlanResult } from "@/lib/fplan/computePlan";
 import type { Group, Override } from "@/lib/fplan/types";
 import { GROUP_LABEL, gridCols, gridRows, groupValue, type Col } from "@/lib/plan/grid";
 
-export default function PlanMobileList({ result, overrides, onOpen }: { result: PlanResult; overrides: Override[]; onOpen: (key: string, col: Col) => void }) {
+export default function PlanMobileList({ result, overrides, onOpen, owners }: { result: PlanResult; overrides: Override[]; onOpen: (key: string, col: Col) => void; owners?: Map<string, Owner> }) {
   const cols = useMemo(() => gridCols(result).filter((c) => c.editable), [result]);
   const [yi, setYi] = useState(0);
   const col = cols[Math.min(yi, cols.length - 1)];
@@ -45,7 +47,7 @@ export default function PlanMobileList({ result, overrides, onOpen }: { result: 
           return (
             <div key={row.id} className={clsx("flex items-center gap-2 border-b border-line min-h-[48px]", row.memo && "text-muted")} style={{ paddingLeft: row.depth * 14 }}>
               {row.hasChildren ? <button type="button" onClick={() => toggle(row.key)} aria-expanded={expanded.has(row.key)} aria-label={`${expanded.has(row.key) ? "Replier" : "Déplier"} ${r.line.label}`}
-                className={clsx("plan-caret w-8 h-10", expanded.has(row.key) && "is-open")}>›</button> : <span className="w-2" aria-hidden="true" />}
+                className={clsx("plan-caret w-8 h-10", expanded.has(row.key) && "is-open")}>›</button> : owners?.has(row.key) ? <OwnerMark owner={owners.get(row.key)} size={14} /> : <span className="w-2" aria-hidden="true" />}
               <button type="button" onClick={() => onOpen(row.key, col)} className="flex-1 min-w-0 flex items-center justify-between gap-3 py-2 text-left">
                 <span className="min-w-0">
                   <span className="block truncate text-small text-ink">{r.line.label}</span>

@@ -86,7 +86,7 @@ model ChangeLog {
   at        DateTime @default(now())
   model     String   // table modifiée
   recordId  String?
-  action    String   // create | update | delete
+  action    String   // create | update | delete | auto (report ou paiement automatique)
   label     String   // nom de la ligne au moment de la modification
   changes   Json     // [{ f, from, to, t }]
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
+import { currentRequest } from "@/lib/server/context";
 import { ownerData } from "@/lib/server/owner";
 import { readFailed, safeGet, safeRoute } from "@/lib/server/readError";
 
@@ -60,6 +61,8 @@ const lineSchema = z.object({
   // Projet lié (tag « Projet ») : undefined = inchangé, null = détaché
   projectId: z.string().max(64).nullable().optional(),
   projectLineId: z.string().max(64).nullable().optional(),
+  // charge fixe reportée du mois précédent, sans saisie (historique du compte à deux)
+  carried: z.boolean().optional(),
   // si présent, alimente/complète une transaction d'investissement
   investment: z
     .object({
@@ -89,6 +92,7 @@ async function postHandler(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
   const { year, month, lines } = parsed.data;
+  const ctx = currentRequest(); if (ctx) ctx.carried = new Set(lines.filter((l) => l.carried).map((l) => `${l.group}|${l.category}`));
 
   // Récupère les flags des catégories de l'utilisateur (isInvestment, isAdjustment)
   const categories = await prisma.category.findMany({ where: { userId } });

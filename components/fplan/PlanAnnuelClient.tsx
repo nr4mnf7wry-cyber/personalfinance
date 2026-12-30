@@ -138,9 +138,9 @@ export default function PlanAnnuelClient() {
       {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={!!view}
         onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
       {wide === false
-        ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} />
+        ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} owners={pin.owners} />
         : wide && <PlanGrid result={result} overrides={overrides} readOnly={!!view} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
-            cols={cols} flat previous={previous} onRemove={draft.removeLine} />}
+            cols={cols} flat previous={previous} onRemove={draft.removeLine} owners={pin.owners} />}
       {!view && <AddLine lines={draft.input.lines} onAdd={draft.addLine} />}
       <CellDrawer result={result} target={drawer} readOnly={!!view || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />

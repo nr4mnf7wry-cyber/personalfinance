@@ -33,7 +33,7 @@ export default function AccountMenu({ isAdmin, up = false }: { isAdmin: boolean;
           <Link role="menuitem" href="/parametres/categories" className={item} onClick={close}>{msg("layout.nav.categories")}</Link>
           <Link role="menuitem" href="/parametres/charges-fixes" className={item} onClick={close}>Charges fixes</Link>
           <Link role="menuitem" href="/parametres/planification" className={item} onClick={close}>Planification</Link>
-          <Link role="menuitem" href="/parametres/foyer" className={item} onClick={close}>{members ? "Compte à deux" : "Ménage"}</Link>
+          <Link role="menuitem" href="/parametres/foyer" className={item} onClick={close}>Compte à deux</Link>
           {members && <Link role="menuitem" href="/parametres/historique" className={item} onClick={close}>Historique</Link>}
           <Link role="menuitem" href="/parametres/fiscalite" className={item} onClick={close}>{msg("layout.nav.parametres_fiscaux")}</Link>
           <Link role="menuitem" href="/parametres/export" className={item} onClick={close}>{msg("layout.nav.export")}</Link>

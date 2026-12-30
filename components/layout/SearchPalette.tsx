@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlur } from "@/components/layout/BlurToggle";
 import { getJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
+import { activeView, spaceId } from "@/lib/couple/client";
 import { formatDate } from "@/lib/format";
 import { CONCEPTS } from "@/lib/help/concepts";
 import { msg } from "@/lib/i18n/layout";
@@ -25,14 +26,18 @@ const TAX_VIEWS: [string, string, string][] = [
   ["scenarios", "Scénarios fiscaux", "et si what if simulation"], ["profil", "Profil fiscal", "situation etat civil enfants profile"],
 ];
 
-let dataCache: { categories: any[]; accounts: any[]; instruments: any[]; transactions: any[]; goals: any[] } | null = null;
-async function loadData() {
-  if (dataCache) return dataCache;
+type SearchData = { categories: any[]; accounts: any[]; instruments: any[]; transactions: any[]; goals: any[] };
+// Gardé par vue (compte à deux : les deux ensemble, ou un prénom)
+let dataCache: { key: string; data: SearchData } | null = null;
+const cacheKey = () => `${spaceId() ?? ""}|${activeView() ?? ""}`;
+const cached = () => (dataCache?.key === cacheKey() ? dataCache.data : null);
+async function loadData(): Promise<SearchData> {
+  const key = cacheKey(), hit = cached(); if (hit) return hit;
   const [categories, accounts, instruments, inv, goals] = await Promise.all([
     getJson("/api/categories", []), getJson("/api/accounts", []), getJson("/api/instruments", []), getJson("/api/investments", { transactions: [] }), getJson("/api/goals", []),
   ]);
-  dataCache = { categories, accounts, instruments, transactions: Array.isArray(inv) ? inv : inv.transactions ?? [], goals };
-  return dataCache;
+  const data = { categories, accounts, instruments, transactions: Array.isArray(inv) ? inv : inv.transactions ?? [], goals };
+  dataCache = { key, data }; return data;
 }
 const readRecent = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); } catch { return []; } };
 
@@ -41,7 +46,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
   const { blurred, toggle } = useBlur();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
-  const [data, setData] = useState(dataCache);
+  const [data, setData] = useState<SearchData | null>(cached);
   const [recent, setRecent] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const restore = useRef<Element | null>(null);
@@ -58,7 +63,8 @@ export default function Palette({ onClose }: { onClose: () => void }) {
     for (const [h, l, k] of [["/patrimoine/comptes", "Comptes", "banque solde rekening"], ["/patrimoine/epargne-pension", "Épargne-pension", "pensioensparen"], ["/patrimoine/actions-employeur", "Actions de l'employeur", "rsu espp matching"]]) add({ id: h, group: "Pages", label: `Patrimoine › ${l}`, action: "Ouvrir", href: h }, [k]);
     add({ id: "a-export", group: "Actions", label: msg("layout.commandPalette.exporter_mes_donnees"), action: "Ouvrir", href: "/parametres/export" }, ["csv excel sauvegarde export"]);
     for (const s of [...SECTIONS, SAISIE, SETTINGS]) for (const t of s.tabs ?? [{ href: s.href, label: s.label }])
-      add({ id: t.href, group: "Pages", label: t.label === s.label ? s.label : `${s.label} › ${t.label}`, action: "Ouvrir", href: t.href }, [], 1);
+      add({ id: t.href, group: "Pages", label: t.label === s.label ? s.label : `${s.label} › ${t.label}`, action: "Ouvrir", href: t.href }, [t.href === "/parametres/foyer" ? "menage foyer couple fusion partenaire conjoint gezin" : undefined], 1);
+    if (spaceId()) add({ id: "p-historique", group: "Pages", label: "Historique du compte à deux", action: "Ouvrir", href: "/parametres/historique" }, ["modifications qui a change geschiedenis"]);
     add({ id: "p-aide", group: "Pages", label: msg("layout.commandPalette.aide_definitions"), action: "Ouvrir", href: "/aide" }, ["help hulp lexique glossaire"]);
     for (const [v, l, k] of TAX_VIEWS) add({ id: `t-${v}`, group: "Fiscalité", label: l, action: "Ouvrir", href: `/patrimoine/fiscalite${v === "synthese" ? "" : `?vue=${v}`}` }, [k, "fiscalite impot"]);
     for (const c of CONCEPTS) add({ id: `h-${c.id}`, group: c.topic === "fiscalite" ? "Fiscalité" : "Aide", label: c.title, hint: "Définition", action: "Voir l'explication", href: `/aide#${c.id}` }, [c.short, ...(c.synonyms ?? [])]);
