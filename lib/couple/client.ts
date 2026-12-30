@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import type { Member, Owner } from "@/lib/couple/names";
 
-export type CoupleInfo = { me: string; members: Member[]; spaceId: string };
+export type CoupleInfo = { me: string; members: Member[]; spaceId: string; /** premier mois commun (AAAA-MM) */ from: string | null };
 type State = { couple: CoupleInfo | null; view: string | null };
 const KEY = "compte-a-deux", VIEW = "compte-a-deux-vue";
 const read = <T,>(s: () => Storage, k: string): T | null => { try { return JSON.parse(s().getItem(k) ?? "null") as T | null; } catch { return null; } };
@@ -34,8 +34,8 @@ export const viewIndex = (v: string | null) => (v == null ? 0 : 1 + (state.coupl
 export const spaceId = () => state.couple?.spaceId ?? null;
 
 /** Réponse de /api/couple : retenue sur cet appareil pour que la bonne vue parte dès la première requête. */
-export function applyCouple(info: { me: string; members: Member[] | null; spaceId: string | null }): boolean {
-  const next = info.members && info.spaceId ? { me: info.me, members: info.members, spaceId: info.spaceId } : null;
+export function applyCouple(info: { me: string; members: Member[] | null; spaceId: string | null; from?: string | null }): boolean {
+  const next = info.members && info.spaceId ? { me: info.me, members: info.members, spaceId: info.spaceId, from: info.from ?? null } : null;
   if (JSON.stringify(next) === JSON.stringify(state.couple)) return false;
   write(() => localStorage, KEY, next); if (!next) write(() => sessionStorage, VIEW, null);
   set({ couple: next, view: next?.members.some((m) => m.id === state.view) ? state.view : null });
@@ -49,5 +49,5 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 export function useCouple() {
   const s = useSyncExternalStore(subscribe, () => state, () => SERVER);
   const members = s.couple?.members ?? null;
-  return { couple: s.couple, members, me: s.couple?.me ?? null, view: s.view, nameOf: (id: Owner | undefined) => (id == null ? "À deux" : members?.find((m) => m.id === id)?.name ?? null) };
+  return { couple: s.couple, members, me: s.couple?.me ?? null, view: s.view, from: s.couple?.from ?? null, nameOf: (id: Owner | undefined) => (id == null ? "À deux" : members?.find((m) => m.id === id)?.name ?? null) };
 }

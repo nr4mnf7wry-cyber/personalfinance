@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { viewContext } from "@/lib/couple/dataset";
-import { hasView, viewResult } from "@/lib/couple/viewRows";
+import { datedBefore, hasView, viewResult } from "@/lib/couple/viewRows";
 import { currentRequest, type RequestState } from "@/lib/server/context";
 import { serverlessUrl } from "@/lib/server/dbUrl";
 import { TRACKED, tracked, WRITES } from "@/lib/server/history";
@@ -20,19 +20,35 @@ function createBase() {
 type Base = ReturnType<typeof createBase>;
 
 /** Propriétaires des revenus, comptes et objectifs : lus une fois par requête, seulement pour une vue séparée. */
-function viewOf(st: RequestState, base: Base) {
+function viewOf(st: RequestState, base: Base, model: string) {
   const where = { userId: st.spaceId! };
-  st.viewContext ??= Promise.all([base.category.findMany({ where, select: { group: true, name: true, ownerId: true } }), base.bankAccount.findMany({ where, select: { id: true, ownerId: true } }), base.goal.findMany({ where, select: { id: true, ownerId: true } })])
-    .then(([categories, accounts, goals]) => viewContext(st.view!, { categories, accounts, goals }));
+  st.viewContext ??= Promise.all([base.category.findMany({ where, select: { group: true, name: true, ownerId: true } }), base.bankAccount.findMany({ where, select: { id: true, ownerId: true, pastOwnerId: true } }), base.goal.findMany({ where, select: { id: true, ownerId: true } })])
+    .then(([categories, accounts, goals]) => ({ ...viewContext(st.view!, { categories, accounts, goals }, st.from), withCommon: true }));
+  // Total d'un mois d'avant la mise en commun : la part de chacun dépend de ses lignes datées
+  if (model === "MonthEntry" && st.from) {
+    const [y, m] = st.from.split("-").map(Number);
+    st.viewDated ??= Promise.all([st.viewContext, base.dayEntry.findMany({ where: { ...where, group: { not: "revenus" }, OR: [{ year: { lt: y } }, { year: y, month: { lt: m } }] }, select: { year: true, month: true, group: true, category: true, subCategory: true, amount: true, pastOwnerId: true } })])
+      .then(([c, days]) => { c.dated = datedBefore(days, c.owner, st.from); });
+    return st.viewDated.then(() => st.viewContext!);
+  }
   return st.viewContext;
 }
+// Nouvelle ligne : à qui elle compte si son mois est d'avant la mise en commun (la personne qui la saisit)
+const PAST: Record<string, string> = { DayEntry: "pastOwnerId", PlannedItem: "pastOwnerId", MonthEntry: "pastShare" };
+function withPast(model: string, operation: string, args: any, actorId: string) {
+  const field = PAST[model]; if (!field) return args;
+  const add = (d: any) => (d.group === "revenus" || d[field] !== undefined ? d : { ...d, [field]: field === "pastShare" ? { [actorId]: 1 } : actorId });
+  if (operation === "create") return { ...args, data: add(args.data) };
+  if (operation.startsWith("createMany")) return { ...args, data: Array.isArray(args.data) ? args.data.map(add) : add(args.data) };
+  return operation === "upsert" ? { ...args, create: add(args.create) } : args;
+}
 function extend(base: Base) {
-  return base.$extends({ query: { $allModels: { async $allOperations({ model, operation, args, query }) {
+  return base.$extends({ query: { $allModels: { async $allOperations({ model, operation, args: given, query }) {
+    const st = currentRequest(); const args = st?.spaceId && st.actorId ? withPast(model, operation, given, st.actorId) : given;
     const run = () => withReadRetry(operation, () => query(args));
-    const st = currentRequest();
     if (!st?.spaceId) return run(); // compte seul : rien ne change
     if (WRITES.has(operation) && model in TRACKED) return tracked(base, model, operation, args, run);
-    if (st.view && READS.has(operation) && hasView(model)) return viewResult(model, await run(), await viewOf(st, base)) as any;
+    if (st.view && READS.has(operation) && hasView(model)) return viewResult(model, await run(), await viewOf(st, base, model)) as any;
     return run();
   } } } });
 }

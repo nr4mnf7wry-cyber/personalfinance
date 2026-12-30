@@ -4,9 +4,11 @@
 //  • Les charges de même nom deviennent une seule ligne (montants additionnés, sauf si les deux disent que c'est la même
 //    charge, saisie des deux côtés). Les revenus restent séparés par personne.
 //  • Un bien, un prêt, un compte ou un objectif déclaré par les deux n'est compté qu'une fois, seulement s'ils l'ont confirmé.
+//  • Chaque ligne garde à qui elle était avant (pastOwnerId, pastShare, past) : avant le premier mois commun, chacun retrouve
+//    ses propres dépenses, biens, prêts et comptes (lib/couple/viewRows).
 //  • Solde de fin de mois commun connu seulement si les deux soldes le sont (jamais 0 à la place d'un solde manquant).
 import { shortRevenue, withName, type Member, type Owner } from "@/lib/couple/names";
-import { viewRow, type ViewContext } from "@/lib/couple/viewRows";
+import { datedBefore, viewRow, type ViewContext } from "@/lib/couple/viewRows";
 
 export type Row = Record<string, any>;
 export type Dataset = {
@@ -56,6 +58,8 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
   const pairUp = (k: PairKind, bs: Row[]) => { for (const p of same(k)) { const y = bs.find((r) => r.id === p.b); if (!y) continue; id.set(p.b, nid(p.a)); twin.add(p.b); twinOf.set(p.a, y); } };
   pairUp("asset", B.assets); pairUp("loan", B.debts); pairUp("account", B.accounts); pairUp("goal", B.goals);
   const ownerOf = (r: Row, m: Member): Owner => (r.id in choices.owners ? choices.owners[r.id] : twinOf.has(r.id) ? null : m.id);
+  /** À qui c'était avant, si la fusion en change ; une ligne déclarée par les deux était déjà commune. */
+  const wasOf = (r: Row, m: Member): string | null => (twinOf.has(r.id) || ownerOf(r, m) === m.id ? null : m.id);
   const sameCost = new Set(same("cost").map((p) => norm(p.a)));
 
   // Catégories : revenus par personne, le reste réuni par nom
@@ -99,7 +103,7 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
   sides.forEach((s, i) => {
     for (const a of s.d.accounts) {
       if (twin.has(a.id)) continue;
-      accounts.push({ ...a, id: nid(a.id), name: unique(a.name, s.m, accNames), ownerId: ownerOf(a, s.m), order: accounts.length,
+      accounts.push({ ...a, id: nid(a.id), name: unique(a.name, s.m, accNames), ownerId: ownerOf(a, s.m), pastOwnerId: wasOf(a, s.m), order: accounts.length,
         categoryIds: (a.categoryIds ?? []).map((n: string) => { const c = s.d.categories.find((q) => q.name === n); return c ? mapCategory(i, c.group, n) : n; }) });
     }
     if (!s.d.accounts.length) { const n = newId(); id.set(LEGACY + s.m.id, n); accounts.push({ id: n, name: unique(`Comptes de ${s.m.name}`, s.m, accNames), categoryIds: [], balance: 0, order: accounts.length, ownerId: s.m.id }); }
@@ -143,13 +147,13 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
   const assets: Row[] = [];
   for (const s of sides) for (const a of s.d.assets) {
     if (twin.has(a.id)) continue; const y = twinOf.get(a.id); const pa = a.ownershipPct ?? 100, pb = y?.ownershipPct ?? 100;
-    assets.push({ ...a, id: nid(a.id), ownerId: ownerOf(a, s.m), ...(y ? { ownershipPct: pa === 100 || pb === 100 ? 100 : Math.min(100, pa + pb) } : {}), valuations: union(a.valuations ?? [], y?.valuations ?? [], (v) => dayOf(v.date)) });
+    assets.push({ ...a, id: nid(a.id), ownerId: ownerOf(a, s.m), pastOwnerId: wasOf(a, s.m), ...(y ? { ownershipPct: pa === 100 || pb === 100 ? 100 : Math.min(100, pa + pb) } : {}), valuations: union(a.valuations ?? [], y?.valuations ?? [], (v) => dayOf(v.date)) });
   }
   const debts: Row[] = []; const linked = new Set<string>();
   for (const s of sides) for (const d of s.d.debts) {
     if (twin.has(d.id)) continue; const y = twinOf.get(d.id); let cat = ref(d.linkedCategoryId) ?? ref(y?.linkedCategoryId);
     if (cat && linked.has(cat)) cat = null; if (cat) linked.add(cat);
-    debts.push({ ...d, id: nid(d.id), ownerId: ownerOf(d, s.m), assetId: ref(d.assetId) ?? ref(y?.assetId), linkedCategoryId: cat, prepayments: union(d.prepayments ?? [], y?.prepayments ?? [], (p) => `${dayOf(p.date)}|${p.amount}`) });
+    debts.push({ ...d, id: nid(d.id), ownerId: ownerOf(d, s.m), pastOwnerId: wasOf(d, s.m), assetId: ref(d.assetId) ?? ref(y?.assetId), linkedCategoryId: cat, prepayments: union(d.prepayments ?? [], y?.prepayments ?? [], (p) => `${dayOf(p.date)}|${p.amount}`) });
   }
 
   // Objectifs
@@ -170,47 +174,52 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
     for (const f of s.d.fixedCosts) {
       const category = mapCategory(i, "fixes", f.category);
       const x = i === 1 && sameCost.has(norm(f.category)) ? fixedCosts.find((q) => q.category === category && (norm(q.name) === norm(f.name) || q.frequency === f.frequency)) : undefined;
-      if (x) { id.set(f.id, x.id); continue; }
-      fixedCosts.push({ ...f, id: nid(f.id), category, debtId: ref(f.debtId) });
+      if (x) { id.set(f.id, x.id); x.pastOwnerId = null; continue; }
+      fixedCosts.push({ ...f, id: nid(f.id), category, debtId: ref(f.debtId), pastOwnerId: s.m.id });
     }
   });
 
   // Saisie : montants du mois, lignes datées, dépenses prévues
   const key = (e: Row, category: string) => `${ymOf(e)}|${e.group}|${category}|${e.subCategory ?? ""}`;
   const entries = new Map<string, Row>(); const days: Row[] = []; const dropped = new Set<string>();
+  const parts = new Map<string, Record<string, number>>(); // charge d'un mois → montant sans date de chacun (avant : chacun le sien)
   sides.forEach((s, i) => {
     for (const e of s.d.entries) {
       const category = mapCategory(i, e.group, e.category), k = key(e, category), x = entries.get(k);
       const projectId = ref(e.projectId), projectLineId = ref(e.projectLineId);
-      if (!x) { entries.set(k, { ...e, id: newId(), category, projectId, projectLineId, transactionId: ref(e.transactionId) }); continue; }
-      if (i === 1 && e.group === "fixes" && sameCost.has(norm(e.category))) { dropped.add(k); continue; } // même charge saisie des deux côtés
+      if (!x) { if (e.group !== "revenus") parts.set(k, { [s.m.id]: e.undated ?? e.amount }); entries.set(k, { ...e, id: newId(), category, projectId, projectLineId, transactionId: ref(e.transactionId) }); continue; }
+      if (i === 1 && e.group === "fixes" && sameCost.has(norm(e.category))) { dropped.add(k); parts.delete(k); continue; } // même charge saisie des deux côtés : déjà commune
       // Deux projets différents (ou un seul lié) : la part liée devient une ligne datée du dernier jour du mois, pour ne pas
       // attribuer au projet la dépense de l'autre
       const apart = (x.projectId ?? null) !== projectId || (x.projectLineId ?? null) !== projectLineId;
       const own = (r: Row) => r.undated ?? r.amount; let xu = own(x), eu = own(e);
       if (apart && e.group !== "epargne") {
         const last = `${e.year}-${String(e.month).padStart(2, "0")}-${new Date(e.year, e.month, 0).getDate()}`;
-        const pin = (r: Row, p: string | null, l: string | null, v: number) => { if (!p || v <= 0) return v; days.push({ id: newId(), date: last, year: e.year, month: e.month, group: r.group, category, subCategory: e.subCategory ?? "", amount: r2(v), note: null, projectId: p, projectLineId: l }); return 0; };
-        xu = pin(x, x.projectId, x.projectLineId, xu); eu = pin(e, projectId, projectLineId, eu);
+        const pin = (r: Row, m: Member, p: string | null, l: string | null, v: number) => { if (!p || v <= 0) return v; days.push({ id: newId(), pastOwnerId: r.group === "revenus" ? null : m.id, date: last, year: e.year, month: e.month, group: r.group, category, subCategory: e.subCategory ?? "", amount: r2(v), note: null, projectId: p, projectLineId: l }); return 0; };
+        xu = pin(x, sides[0].m, x.projectId, x.projectLineId, xu); eu = pin(e, s.m, projectId, projectLineId, eu);
       }
       const amount = r2(x.amount + e.amount), undated = r2(xu + eu);
+      if (e.group !== "revenus") parts.set(k, { [sides[0].m.id]: xu, [s.m.id]: eu });
       Object.assign(x, { amount, undated: Math.abs(undated - amount) < 0.005 ? null : undated, tags: Array.from(new Set([...(x.tags ?? []), ...(e.tags ?? [])])), ...(apart ? { projectId: null, projectLineId: null } : {}), transactionId: x.transactionId ?? ref(e.transactionId) });
     }
   });
+  parts.forEach((p, k) => { const t = Object.values(p).reduce((a, v) => a + v, 0), n = Object.keys(p).length; entries.get(k)!.pastShare = t ? Object.fromEntries(Object.entries(p).map(([m, v]) => [m, v / t])) : n === 1 ? Object.fromEntries(Object.keys(p).map((m) => [m, 1])) : null; });
   const gone = new Set<string>();
   sides.forEach((s, i) => {
     for (const d of s.d.days) {
       const category = mapCategory(i, d.group, d.category);
       if (i === 1 && dropped.has(key(d, category))) { gone.add(d.id); continue; }
-      days.push({ ...d, id: nid(d.id), category, projectId: ref(d.projectId), projectLineId: ref(d.projectLineId), accountId: ref(d.accountId), fixedCostId: ref(d.fixedCostId) });
+      days.push({ ...d, id: nid(d.id), category, pastOwnerId: d.group === "revenus" || dropped.has(key(d, category)) ? null : s.m.id, projectId: ref(d.projectId), projectLineId: ref(d.projectLineId), accountId: ref(d.accountId), fixedCostId: ref(d.fixedCostId) });
     }
   });
-  const planned = sides.flatMap((s, i) => s.d.planned.filter((p) => !(p.paidEntryId && gone.has(p.paidEntryId))).map((p) => ({ ...p, id: newId(), category: mapCategory(i, p.group, p.category), projectId: ref(p.projectId), paidEntryId: ref(p.paidEntryId) })));
+  const planned = sides.flatMap((s, i) => s.d.planned.filter((p) => !(p.paidEntryId && gone.has(p.paidEntryId))).map((p) => ({ ...p, id: newId(), category: mapCategory(i, p.group, p.category), pastOwnerId: p.group === "revenus" ? null : s.m.id, projectId: ref(p.projectId), paidEntryId: ref(p.paidEntryId) })));
 
   // Débuts de mois : additionnés s'ils sont connus des deux côtés
   const both = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null ? null : r2(a + b));
-  const monthFlows = A.monthFlows.flatMap((f) => { const g = B.monthFlows.find((q) => ymOf(q) === ymOf(f)); if (!g) return [];
-    return [{ year: f.year, month: f.month, fixedConfirmed: both(f.fixedConfirmed, g.fixedConfirmed), expectedIncome: both(f.expectedIncome, g.expectedIncome), savingsGoal: both(f.savingsGoal, g.savingsGoal), startConfirmedAt: f.startConfirmedAt && g.startConfirmedAt ? g.startConfirmedAt : null }]; });
+  const flowOf = (f: Row | undefined) => (f ? { fixedConfirmed: f.fixedConfirmed ?? null, expectedIncome: f.expectedIncome ?? null, savingsGoal: f.savingsGoal ?? null, startConfirmedAt: f.startConfirmedAt ? new Date(f.startConfirmedAt).toISOString() : null } : null);
+  const monthFlows = Array.from(new Set([...A.monthFlows, ...B.monthFlows].map(ymOf))).sort((a, b) => a - b).map((ym) => { const [f, g] = sides.map((s) => s.d.monthFlows.find((q) => ymOf(q) === ym)); const [pf, pg] = [flowOf(f), flowOf(g)];
+    return { year: Math.floor((ym - 1) / 12), month: ((ym - 1) % 12) + 1, fixedConfirmed: both(f?.fixedConfirmed, g?.fixedConfirmed), expectedIncome: both(f?.expectedIncome, g?.expectedIncome), savingsGoal: both(f?.savingsGoal, g?.savingsGoal),
+      startConfirmedAt: f?.startConfirmedAt && g?.startConfirmedAt ? g.startConfirmedAt : null, past: { ...(pf ? { [members[0].id]: pf } : {}), ...(pg ? { [members[1].id]: pg } : {}) } }; });
 
   // Plan : la version active de chacun, réunies ligne par ligne
   const lineKey = (i: number, k: string): string => {
@@ -255,16 +264,18 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
 }
 
 // ---------- Vue par personne : contexte, et séparation ----------
-export function viewContext(owner: Member, d: Pick<Dataset, "categories" | "accounts" | "goals">): ViewContext {
+export function viewContext(owner: Member, d: Pick<Dataset, "categories" | "accounts" | "goals"> & { days?: Row[] }, from: string | null = null): ViewContext {
   const own = (r: Row) => (r.ownerId ?? null) as Owner;
-  return { owner: owner.id, name: owner.name, revenue: new Map(d.categories.filter((c) => c.group === "revenus").map((c) => [c.name, own(c)])), accounts: new Map(d.accounts.map((a) => [a.id, own(a)])), goals: new Map(d.goals.map((g) => [g.id, own(g)])) };
+  return { owner: owner.id, name: owner.name, revenue: new Map(d.categories.filter((c) => c.group === "revenus").map((c) => [c.name, own(c)])), accounts: new Map(d.accounts.map((a) => [a.id, own(a)])), goals: new Map(d.goals.map((g) => [g.id, own(g)])),
+    from, pastAccounts: new Map(d.accounts.flatMap((a) => (a.pastOwnerId ? [[a.id, a.pastOwnerId as string]] : []))), dated: d.days ? datedBefore(d.days, owner.id, from) : undefined };
 }
-/** Séparation : chacun repart avec exactement ce que montrait sa vue (à lui en entier, moitié du commun). */
-export function splitDataset(S: Dataset, owner: Member, newId: () => string): Dataset {
-  const c = viewContext(owner, S); const id = new Map<string, string>();
+/** Séparation : chacun repart avec ce que montrait sa vue (à lui en entier, moitié du commun, et ses dépenses d'avant). Biens,
+ *  prêts et comptes gardent leur part actuelle à toutes les dates : son patrimoine passé ne contient pas de marche. */
+export function splitDataset(S: Dataset, owner: Member, newId: () => string, from: string | null = null): Dataset {
+  const c: ViewContext = { ...viewContext(owner, S, from), constantStock: true }; const id = new Map<string, string>();
   const nid = (old: string) => { let n = id.get(old); if (!n) { n = newId(); id.set(old, n); } return n; };
   const ref = (old: string | null | undefined) => (old ? id.get(old) ?? null : null);
-  const take = (model: string, rows: Row[]): Row[] => rows.map((r) => viewRow(model, r, c)).filter((r): r is Row => r != null).map((r) => ("ownerId" in r ? { ...r, ownerId: null } : { ...r }));
+  const take = (model: string, rows: Row[]): Row[] => rows.map((r) => viewRow(model, r, c)).filter((r): r is Row => r != null).map(({ pastOwnerId: _o, pastShare: _s, past: _p, ...r }) => ("ownerId" in r ? { ...r, ownerId: null } : r));
   const fresh = (rows: Row[] | undefined): Row[] => (rows ?? []).map((r) => ({ ...r, id: nid(r.id) }));
   const categories = fresh(take("Category", S.categories)), accounts = fresh(take("BankAccount", S.accounts)).map((a) => ({ ...a, categoryIds: (a.categoryIds ?? []).flatMap((n: string) => (!c.revenue.has(n) || c.revenue.get(n) == null ? [n] : c.revenue.get(n) === owner.id ? [shortRevenue(n, owner.name)] : [])) }) as Row), instruments = fresh(S.instruments), assets = fresh(take("PrivateInvestment", S.assets)).map((a) => ({ ...a, valuations: fresh(a.valuations) }));
   const debts = fresh(take("Debt", S.debts)).map((d) => ({ ...d, assetId: ref(d.assetId), linkedCategoryId: ref(d.linkedCategoryId), prepayments: fresh(d.prepayments) }));

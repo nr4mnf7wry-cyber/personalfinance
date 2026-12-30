@@ -2,6 +2,7 @@
 // Comptes : dernier solde connu par compte et total de fin de mois. Les soldes se saisissent dans la Saisie.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useCommonMark } from "@/components/couple/CommonMark";
 import { OwnerMark } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
@@ -17,6 +18,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
 type Row = { year: number; month: number; endBalance: number | null; accountBalances?: Record<string, number> | null };
 export default function CashPage() {
+  const mark = useCommonMark("stock");
   const s = useWealthSnapshot(); const [accounts, setAccounts] = useState<{ id: string; name: string; ownerId?: string | null }[] | null>(null);
   useEffect(() => { let live = true; getJson<{ id: string; name: string; ownerId?: string | null }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, []);
   if (s.loading || !accounts) return <PageSkeleton />;
@@ -30,7 +32,7 @@ export default function CashPage() {
         <Link data-edit href="/plan#repartition" className={buttonClass("secondary")}>Gérer les comptes</Link><Link href="/input" className={buttonClass("primary")}>Mettre à jour</Link>
       </PageHeader>
       <Statement label={s.liquidBalance != null ? `Solde au ${formatDate(s.wealthAsOf)}` : "Solde"} value={s.liquidBalance} unknown="À compléter">
-        {pts.filter((p) => p.assets != null).length > 1 && <div className="mt-6"><AssetsDebtsChart title="Solde, fin de mois" names={["Solde", "—"]} points={pts} height={200} /></div>}
+        {pts.filter((p) => p.assets != null).length > 1 && <div className="mt-6"><AssetsDebtsChart title="Solde, fin de mois" mark={mark} names={["Solde", "—"]} points={pts} height={200} /></div>}
       </Statement>
       {list.length > 0 && <ul className="own-list">{list.map((a) => <li key={a.id} className="own-row is-plain"><span className="own-name"><span className="flex items-center gap-2"><OwnerMark owner={a.ownerId ?? null} />{a.name}</span>{a.at && <small>{a.at}</small>}</span><span className="own-value">{a.value == null ? <span className="text-small font-normal text-muted">à compléter</span> : <Amount value={a.value} />}</span></li>)}</ul>}
     </div>

@@ -17,6 +17,9 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
 import { pillarBreakdown, type CalendarMonth, type MonthLine, type Pillar } from "@/lib/calendar/month";
+import { useCouple } from "@/lib/couple/client";
+import { ymKey } from "@/lib/couple/period";
+import { flowEnd } from "@/lib/finance/metrics";
 import { softLimitStatus, suggestedProjects } from "@/lib/flux/flow";
 import { num } from "@/lib/format";
 import { usePeriod } from "@/lib/hooks/usePeriod";
@@ -37,7 +40,7 @@ export default function FluxClient() {
   const ctx = c.ctx;
   const s = useWealthSnapshot();
   const { prefs, update } = usePreferences();
-  const now = new Date();
+  const now = new Date(); const { view, from } = useCouple();
   const complete = year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1;
   const cats = ctx.cats;
   const pillarOf = (name: string) => (cats.find((x) => x.name === name && x.group === "variables")?.pillar as Pillar) ?? null;
@@ -52,17 +55,18 @@ export default function FluxClient() {
   const savings = useMemo(() => {
     if (s.loading) return null;
     const t = (s.monthTotals as any[]).find((x) => x.year === year && x.month === month);
-    const end = (s.balancesCapped as any[]).find((b) => b.year === year && b.month === month)?.endBalance ?? null;
+    const end = flowEnd((s.balancesCapped as any[]).find((b) => b.year === year && b.month === month));
     const prev = (s.balancesCapped as any[]).find((b) => b.year * 12 + b.month === year * 12 + month - 1)?.endBalance ?? null;
     return monthSavings(t, legacySavings(s.entriesAll as any[], year, month), prev, end, { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, year, month);
   }, [s, year, month]);
   // Plan vs réel du mois : plan = répartition mensuelle de la version active ; réel = mêmes règles que le réel du plan
   const planRows = useMemo(() => {
     const v = c.plan.version; if (!v || !c.data || s.loading) return null;
+    if (view && from && ymKey({ year, month }) < from) return null; // mois d'avant la mise en commun : le plan à deux ne s'y compare pas
     const pm = planMonth(v, year, month);
     const days = (c.data.days as any[]).map((d) => ({ year, month, group: d.group, category: d.category, amount: d.amount, fixedCostId: d.fixedCostId ?? null, projectId: d.projectId ?? null }));
     return { rows: planVsActual(pm, entriesActualGroups((s.entriesAll as any[]).filter((e) => e.year === year && e.month === month), days, year, [month])), incomplete: pm.missing.length > 0, label: v.label };
-  }, [c.plan.version, c.data, s.loading, s.entriesAll, year, month]);
+  }, [c.plan.version, c.data, s.loading, s.entriesAll, year, month, view, from]);
   const prepare = usePreparePrompt(c.plan.versions);
   const avgIncome = useMemo(() => {
     const xs = [1, 2, 3].map((k) => (s.monthTotals as any[]).find((t) => t.year * 12 + t.month === year * 12 + month - k)?.revenus).filter((v): v is number => v != null && v > 0);

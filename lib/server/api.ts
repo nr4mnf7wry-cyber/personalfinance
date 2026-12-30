@@ -14,6 +14,8 @@ export type Auth = {
   couple: Member[] | null;
   /** membre dont on regarde les chiffres séparément */
   view: Member | null;
+  /** compte à deux : premier mois commun (AAAA-MM) */
+  from: string | null;
 };
 export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space";
 const READ_ONLY = (name: string) => NextResponse.json({ error: `Vue de ${name} : passez sur « À deux » pour modifier.` }, { status: 409 });
@@ -29,17 +31,17 @@ export async function requireUser(opts: { personal?: boolean; anyView?: boolean 
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   const actorId = (session.user as { id: string }).id, email = session.user.email ?? null;
-  if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null };
+  if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null, from: null };
   const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
   const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
   // Fusion ou séparation faite entre-temps par l'autre membre : la page est prévenue (en-tête x-space-changed, lib/api.ts) ;
   // une écriture partie d'une page qui montrait d'autres données est refusée.
   const now = space?.members ? space.id : null, before = st?.req?.headers.get(SPACE_HEADER) || null;
   if (st && now !== before) { st.spaceChanged = now ?? "-"; if (write && !opts.anyView) return CHANGED(); }
-  if (!space) return { userId: actorId, email, actorId, couple: null, view: null };
+  if (!space) return { userId: actorId, email, actorId, couple: null, view: null, from: null };
   const wanted = st?.req?.headers.get(VIEW_HEADER) || null;
   const view = (wanted && space.members?.find((m) => m.id === wanted)) || null;
   if (view && write && !opts.anyView) return READ_ONLY(view.name);
-  if (st && space.members) { st.actorId = actorId; st.spaceId = space.id; st.view = write ? null : view; }
-  return { userId: space.id, email, actorId, couple: space.members, view };
+  if (st && space.members) { st.actorId = actorId; st.spaceId = space.id; st.from = space.from; st.view = write ? null : view; }
+  return { userId: space.id, email, actorId, couple: space.members, view, from: space.from };
 }

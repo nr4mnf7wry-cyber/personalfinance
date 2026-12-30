@@ -75,6 +75,10 @@ model Household {
   mergeRequestedAt DateTime?
   spaceUserId      String?
   mergedAt         DateTime?
+  mergeFrom        String?   // AAAA-MM : premier mois commun (proposé, prévu ou en cours) ; avant, chacun garde ses chiffres
+  mergeChoices     Json?     // fusion confirmée pour une date future : réponses gardées jusque-là
+  mergeConfirmedBy String?
+  mergeToCheck     Json?     // doublons possibles apparus entre la confirmation et la fusion
 }
 
 // Historique d'un compte à deux : qui a changé quoi, quand (écrit automatiquement par lib/server/history.ts).
@@ -224,6 +228,7 @@ model MonthEntry {
 
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  pastShare   Json?    // compte à deux : part de chacun ({ membre: 0-1 }) dans le montant sans date, avant le premier mois commun
 
   @@unique([userId, year, month, group, category, subCategory])
   @@index([userId, year, month])
@@ -309,6 +314,7 @@ model PrivateInvestment {
   valuations        PrivateInvestmentValuation[]
   loans             Debt[]    // prêts qui financent cet actif
   createdAt         DateTime  @default(now())
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
 }
@@ -355,6 +361,7 @@ model Debt {
   createdAt       DateTime @default(now())
 
   prepayments     DebtPrepayment[]
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
   @@index([assetId])
@@ -395,6 +402,7 @@ model BankAccount {
 
   updatedAt     DateTime @updatedAt
   createdAt     DateTime @default(now())
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@unique([userId, name])
   @@index([userId])
@@ -485,6 +493,7 @@ model MonthFlow {
   savingsGoal    Float?
   startConfirmedAt DateTime?
   reflection     Json?     // { wanted, saved, improve }
+  past        Json?    // compte à deux : valeurs de chacun ({ membre: {…} }) avant le premier mois commun
 
   @@unique([userId, year, month])
 }
@@ -775,6 +784,7 @@ model DayEntry {
   fixedCostId String?  // charge fixe payée (une occurrence)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId, year, month])
   @@index([userId, projectId])
@@ -798,6 +808,7 @@ model PlannedItem {
   paidEntryId String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId, year, month])
 }
@@ -822,6 +833,7 @@ model FixedCost {
   archived    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pastOwnerId String?  // compte à deux : à qui c'était avant le premier mois commun (null = même règle qu'après)
 
   @@index([userId])
 }

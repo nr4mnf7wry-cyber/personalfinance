@@ -1,7 +1,8 @@
 // Compte à deux : lecture et écriture d'un jeu de données complet (fusion, séparation). Les règles sont dans
 // lib/couple/dataset.ts (pures, testées) ; ici, seulement la base. Les comptes d'origine ne sont jamais modifiés.
 import { randomUUID } from "node:crypto";
-import { mergeDatasets, splitDataset, type Choices, type Dataset, type Row } from "@/lib/couple/dataset";
+import { Prisma } from "@prisma/client";
+import { mergeDatasets, splitDataset, suggestPairs, type Choices, type Dataset, type Row } from "@/lib/couple/dataset";
 import type { Member } from "@/lib/couple/names";
 import { prismaBase } from "@/lib/prisma";
 import { openLotTax, readLotTax, sealLotTax } from "@/lib/server/lotTaxStore";
@@ -28,7 +29,7 @@ export async function readDataset(db: Db, userId: string): Promise<Dataset> {
 
 const JSON_NULL = undefined; // colonne JSON absente : laissée à NULL
 const drop = (r: Row, ...keys: string[]) => { const out = { ...r }; for (const k of [...keys, "updatedAt"]) delete out[k]; for (const k of Object.keys(out)) if (out[k] === null && JSON_COLUMNS.has(k)) out[k] = JSON_NULL; return out; };
-const JSON_COLUMNS = new Set(["accountBalances", "overrides", "contributionOverrides", "sources", "closingSummary", "distribution", "reflection", "checks", "months"]);
+const JSON_COLUMNS = new Set(["accountBalances", "overrides", "contributionOverrides", "sources", "closingSummary", "distribution", "reflection", "checks", "months", "pastShare", "past"]);
 
 export async function writeDataset(db: Db, userId: string, d: Dataset): Promise<void> {
   const put = async (table: any, rows: Row[]) => { for (let i = 0; i < rows.length; i += 500) await table.createMany({ data: rows.slice(i, i + 500) }); };
@@ -65,15 +66,22 @@ export async function writeDataset(db: Db, userId: string, d: Dataset): Promise<
 
 const newSpace = (db: Db, name: string): Promise<{ id: string }> => db.user.create({ data: { email: spaceEmail(), passwordHash: "!", name, isSpace: true }, select: { id: true } });
 
+export const pairKey = (p: { kind: string; a: string; b: string }) => `${p.kind}|${p.a}|${p.b}`;
 /** Fusion : `members[0]` a proposé, `members[1]` confirme. Tout est écrit d'un bloc ou pas du tout. */
-export async function mergeAccounts(householdId: string, members: [Member, Member], choices: Choices): Promise<string> {
+export async function mergeAccounts(householdId: string, members: [Member, Member], choices: Choices, from: string, /** fusion programmée : doublons déjà proposés quand elle a été confirmée */ seen?: string[]): Promise<string> {
   return prismaBase.$transaction(async (tx) => {
+    // Une seule fusion à la fois (deux personnes qui ouvrent le site le jour prévu)
+    await tx.$queryRaw`SELECT id FROM "Household" WHERE id = ${householdId} FOR UPDATE`;
+    const done = await tx.household.findUnique({ where: { id: householdId }, select: { spaceUserId: true } }); if (done?.spaceUserId) return done.spaceUserId;
     const us = await tx.user.findMany({ where: { id: { in: members.map((m) => m.id) }, householdId }, select: { id: true, spaceId: true } });
     const source = (m: Member) => { const u = us.find((x) => x.id === m.id); if (!u) throw new Error("Membre absent du foyer"); return u.spaceId ?? u.id; };
     const A = await readDataset(tx, source(members[0])), B = await readDataset(tx, source(members[1]));
     const space = await newSpace(tx, members.map((m) => m.name).join(" et "));
     await writeDataset(tx, space.id, mergeDatasets(A, B, choices, members, randomUUID));
-    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: space.id, mergedAt: new Date(), mergeRequestedBy: null, mergeRequestedAt: null } });
+    // Doublons possibles apparus depuis les réponses (fusion programmée) : signalés, jamais réunis d'office
+    const known = new Set(seen); const name = (d: Dataset, kind: string, id: string) => (kind === "cost" ? id : [...d.assets, ...d.debts, ...d.accounts, ...d.goals].find((r) => r.id === id)?.name ?? id);
+    const toCheck = !seen ? [] : suggestPairs(A, B).filter((p) => !known.has(pairKey(p))).map((p) => ({ kind: p.kind, a: name(A, p.kind, p.a), b: name(B, p.kind, p.b) }));
+    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: space.id, mergedAt: new Date(), mergeFrom: from, mergeChoices: Prisma.DbNull, mergeConfirmedBy: null, mergeToCheck: toCheck.length ? toCheck : Prisma.DbNull, mergeRequestedBy: null, mergeRequestedAt: null } });
     await tx.user.updateMany({ where: { id: { in: members.map((m) => m.id) } }, data: { spaceId: space.id } });
     return space.id;
   }, TX);
@@ -82,12 +90,12 @@ export async function mergeAccounts(householdId: string, members: [Member, Membe
 /** Séparation : chacun reçoit un compte personnel avec les chiffres de sa vue. L'espace commun est gardé tel quel. */
 export async function separateAccounts(householdId: string, spaceId: string, members: Member[]): Promise<void> {
   await prismaBase.$transaction(async (tx) => {
-    const S = await readDataset(tx, spaceId);
+    const S = await readDataset(tx, spaceId); const h = await tx.household.findUnique({ where: { id: householdId }, select: { mergeFrom: true } });
     for (const m of members) {
       const own = await newSpace(tx, m.name);
-      await writeDataset(tx, own.id, splitDataset(S, m, randomUUID));
+      await writeDataset(tx, own.id, splitDataset(S, m, randomUUID, h?.mergeFrom ?? null));
       await tx.user.update({ where: { id: m.id }, data: { spaceId: own.id } });
     }
-    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: null, mergedAt: null } });
+    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: null, mergedAt: null, mergeFrom: null, mergeToCheck: Prisma.DbNull } });
   }, TX);
 }

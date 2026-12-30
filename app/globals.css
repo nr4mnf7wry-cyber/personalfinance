@@ -589,3 +589,16 @@ html.is-consulting [data-edit] { display: none !important; }
 .log-who { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; color: rgb(var(--c-muted)); }
 .log-changes { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 2px; font-size: 0.8125rem; color: rgb(var(--c-muted)); font-variant-numeric: tabular-nums; } .log-changes b { font-weight: 500; color: rgb(var(--c-ink)); }
 @media (min-width: 640px) { .log-row { grid-template-columns: 8rem minmax(0, 1fr) auto; } .log-who { grid-column: auto; align-self: start; padding-top: 2px; } }
+
+/* Compte à deux : repère de la mise en commun sur les courbes, tableau avant / après */
+.common-mark text { font-size: 11px; font-weight: 600; fill: rgb(var(--c-ink)); }
+.common-mark circle { fill: none; }
+.is-pooled { background: linear-gradient(90deg, rgb(var(--own-a)), rgb(var(--own-b))); }
+.compare { width: 100%; max-width: 48rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.compare th, .compare td { padding: 11px 0 11px 20px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.compare tbody th { padding-left: 0; text-align: left; font-weight: 400; color: rgb(var(--c-ink)); white-space: normal; }
+.compare thead th { vertical-align: bottom; font-size: 0.875rem; font-weight: 600; color: rgb(var(--c-ink)); }
+.compare thead small { display: block; font-size: 0.75rem; font-weight: 400; color: rgb(var(--c-muted)); }
+.compare th.is-sub { padding-left: 14px; font-size: 0.875rem; color: rgb(var(--c-muted)); }
+.compare .is-total th, .compare .is-total td { font-weight: 600; }
+.compare .is-dates td { padding-top: 28px; padding-bottom: 6px; font-size: 0.75rem; color: rgb(var(--c-muted)); } .compare .is-dates th { padding: 0; }

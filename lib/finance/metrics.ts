@@ -6,6 +6,7 @@
 //                       capital propre (prix payé + frais) + apport employeur + revenus réinvestis (lib/lots)
 //  • Valeur de marché = quantité restante × dernier cours connu
 //  • Patrimoine net   = actifs (liquidités + investissements + actifs saisis à la main) − dettes restantes
+import { dayText } from "@/lib/couple/period";
 import { assetValueAt, ownedAt } from "@/lib/finance/assets";
 import { loanStateAt } from "@/lib/finance/loan";
 import { buildLots, heldLots, type LotTx } from "@/lib/finance/lots";
@@ -79,7 +80,9 @@ export function marketValue(positions: Position[], prices: Record<string, number
 }
 
 export type PrivateInv = { name?: string | null; amountInvested: number; currency?: string | null; startDate?: string | null; closedAt?: string | null; valuations?: { date: string; estimatedValue: number }[];
-  kind?: string | null; evolutionPct?: number | null; ownershipPct?: number | null };
+  kind?: string | null; evolutionPct?: number | null; ownershipPct?: number | null;
+  /** vue d'un prénom d'un compte à deux : part détenue avant la mise en commun, et premier jour (AAAA-MM-JJ) de la part actuelle */
+  pastPct?: number | null; sharedFrom?: string | null };
 
 /** Actifs saisis à la main (immobilier, véhicule, prêt accordé…) aujourd'hui, actifs clôturés exclus.
  *  Devise sans taux de change : actif exclu du total et listé dans `excluded` (jamais compté pour 0 en silence). */
@@ -87,7 +90,9 @@ export function privateValue(list: PrivateInv[], rates: Rates, now: Date = new D
   return sumPrivate(list.filter((i) => !i.closedAt), rates, now);
 }
 
-export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number; date?: string | null }[] };
+export type DebtLike = { amount: number; interestRatePct: number; durationMonths: number; monthlyPayment: number; startDate: string; prepayments?: { amount: number; date?: string | null }[];
+  /** vue d'un prénom d'un compte à deux : multiplicateurs avant et après la mise en commun (sharedFrom, AAAA-MM-JJ) */
+  sharedFrom?: string | null; pastFactor?: number; nowFactor?: number };
 
 /** Actifs saisis à la main à une date : ceux détenus à cette date, valeur de lib/finance/assets.assetValueAt. */
 export function privateValueAt(list: PrivateInv[], rates: Rates, at: Date) {
@@ -113,13 +118,15 @@ export function liquidBalanceOfMonth(balances: BalanceLike[], year: number, mont
 
 /** Capital restant dû à `asOf` : prêts déjà commencés à cette date ; remboursements anticipés datés au plus tard à `asOf` déduits. */
 export function debtRemaining(debts: DebtLike[], asOf: Date = new Date()) {
-  return debts.reduce((s, d) => s + (startedBy(d, asOf) ? loanStateAt(d, asOf).remainingBalance : 0), 0);
+  return debts.reduce((s, d) => s + (startedBy(d, asOf) ? loanStateAt(d, asOf).remainingBalance * debtShare(d, asOf) : 0), 0);
 }
+const debtShare = (d: DebtLike, at: Date) => (d.sharedFrom ? (dayText(at) < d.sharedFrom ? d.pastFactor ?? 1 : d.nowFactor ?? 1) : 1);
+/** Solde de fin de mois à comparer au début du même mois : le mois de la mise en commun se mesure avec les comptes d'avant. */
+export const flowEnd = (b: { endBalance: number | null; ownEnd?: number | null } | null | undefined): number | null => (!b ? null : b.ownEnd !== undefined ? b.ownEnd : b.endBalance);
 /** Prêt commencé au plus tard ce jour-là (un prêt futur n'est pas encore dû). */
-export const startedBy = (d: Pick<DebtLike, "startDate">, at: Date) => String(d.startDate).slice(0, 10) <= localDay(at);
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const startedBy = (d: Pick<DebtLike, "startDate">, at: Date) => String(d.startDate).slice(0, 10) <= dayText(at);
 
-export type BalanceLike = { year: number; month: number; endBalance: number | null };
+export type BalanceLike = { year: number; month: number; endBalance: number | null; ownEnd?: number | null };
 
 /** Dernier solde de fin de mois connu, au plus tard au mois de `ref`. */
 export function liquidBalanceAt(balances: BalanceLike[], ref: Date) {

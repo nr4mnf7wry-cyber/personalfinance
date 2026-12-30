@@ -16,7 +16,7 @@ async function getHandler() {
     });
     // Dépenses datées (calendrier) liées à un projet
     const days = goals.length ? await prisma.dayEntry.findMany({ where: { userId: auth.userId, projectId: { in: goals.map((g) => g.id) } },
-      select: { projectId: true, projectLineId: true, year: true, month: true, group: true, category: true, amount: true } }) : [];
+      select: { projectId: true, projectLineId: true, year: true, month: true, group: true, category: true, amount: true, pastOwnerId: true } }) : [];
     return NextResponse.json(goals.map((g) => ({ ...g, daySpending: days.filter((d) => d.projectId === g.id) })));
   } catch (err) {
     console.error("Erreur DB /api/goals GET");

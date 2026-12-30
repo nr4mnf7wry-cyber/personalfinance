@@ -2,6 +2,7 @@
 // Fusion de deux comptes, confirmée par la seconde personne : d'abord ce qui existe des deux côtés (rien n'est réuni sans
 // réponse), puis à qui appartient chaque ligne. Rien n'est écrit avant « Fusionner ».
 import { useEffect, useMemo, useState } from "react";
+import { thisMonth } from "@/components/couple/MonthSelect";
 import OwnerPicker from "@/components/couple/OwnerPicker";
 import { Rings } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
@@ -9,15 +10,16 @@ import Button from "@/components/ui/Button";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import type { Member, Owner } from "@/lib/couple/names";
+import { ymLabel } from "@/lib/couple/period";
 
 type Kind = "asset" | "loan" | "account" | "goal" | "cost";
 type Item = { id: string; kind: Exclude<Kind, "cost">; name: string; value: number | null; currency: string; owner: string; pct: number | null };
 type PairRow = { kind: Kind; a: string; b: string; va?: number | null; vb?: number | null };
-type Preview = { people: Member[]; members: [Member, Member]; items: Item[]; pairs: PairRow[] };
+type Preview = { people: Member[]; members: [Member, Member]; items: Item[]; pairs: PairRow[]; /** premier mois commun (AAAA-MM) */ from: string };
 const TITLE: Record<Item["kind"], string> = { asset: "Biens", loan: "Prêts", account: "Comptes", goal: "Objectifs" };
 const val = (v: number | null | undefined, currency = "EUR") => (v == null ? "—" : <Amount value={v} digits={0} currency={currency} />);
 
-export default function MergeWizard({ onDone }: { onDone: () => void }) {
+export default function MergeWizard({ onDone }: { onDone: (scheduled: boolean) => void }) {
   const [d, setD] = useState<Preview | null>(null); const [err, setErr] = useState<string | null>(null);
   const [same, setSame] = useState<Record<number, boolean>>({}); const [owners, setOwners] = useState<Record<string, Owner>>({});
   const [step, setStep] = useState<"pairs" | "owners">("pairs"); const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export default function MergeWizard({ onDone }: { onDone: () => void }) {
     const r = await sendJson("/api/couple/merge", "POST", { pairs: d!.pairs.map((p, i) => ({ kind: p.kind, a: p.a, b: p.b, same: !!same[i] })), owners: Object.fromEntries(shown.map((i) => [i.id, ownerOf(i)])) }).catch(() => null);
     setBusy(false);
     if (!r?.ok) return setErr(await errorOf(r, "Fusion impossible, rien n'a été modifié"));
-    onDone();
+    onDone(!!(await r.json().catch(() => null))?.scheduled);
   }
   const foot = (label: string, disabled: boolean, go: () => void, back?: () => void) => (
     <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -67,7 +69,7 @@ export default function MergeWizard({ onDone }: { onDone: () => void }) {
   );
   return (
     <section aria-labelledby="h-who" className="space-y-6 max-w-2xl">
-      <h2 id="h-who" className="text-h2 text-ink">À qui ?</h2>
+      <h2 id="h-who" className="text-h2 text-ink">À qui, à partir de {ymLabel(d.from)} ?</h2>
       {(["asset", "loan", "account", "goal"] as const).map((k) => {
         const rows = d.items.filter((i) => i.kind === k && !hidden.has(i.id)); if (!rows.length) return null;
         return (
@@ -80,7 +82,7 @@ export default function MergeWizard({ onDone }: { onDone: () => void }) {
           </div>
         );
       })}
-      {foot(busy ? "Fusion en cours…" : "Fusionner", busy, merge, d.pairs.length ? () => setStep("pairs") : undefined)}
+      {foot(busy ? "Un instant…" : d.from > thisMonth() ? `Fusionner le 1er ${ymLabel(d.from)}` : "Fusionner", busy, merge, d.pairs.length ? () => setStep("pairs") : undefined)}
     </section>
   );
 }

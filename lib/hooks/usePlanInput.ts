@@ -73,7 +73,7 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
     const pension = data.settings?.pension;
     const raw: PlanInputRaw = {
       planYear, today, settings, drivers: data.drivers?.drivers ?? [], events: data.events ?? [],
-      entries: s.error ? null : (s.entriesAll as PlanInputRaw["entries"]), balances: s.error ? null : (s.balancesCapped as PlanInputRaw["balances"]),
+      entries: s.error ? null : (s.entriesCommon as PlanInputRaw["entries"]), balances: s.error ? null : (s.balancesCapped as PlanInputRaw["balances"]),
       categories: s.error ? null : (s.categories as PlanInputRaw["categories"]),
       days: valueOf(inputs)?.days ?? null, planned: valueOf(inputs)?.planned ?? null, fixedCosts: valueOf(fixedCosts),
       ledgers: couple ? { n1: null, n: null } : ledN1.loadError || ledN.loadError ? null : { n1: ledN1.ledger, n: ledN.ledger },
@@ -90,7 +90,7 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
     const out = buildPlanInput(raw);
     if (out && couple) out.flags.push({ code: "tax_private", label: "Régularisation d'impôt non comprise" });
     return out;
-  }, [couple, ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesAll, s.balancesCapped, s.categories,
+  }, [couple, ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesCommon, s.balancesCapped, s.categories,
     inputs, fixedCosts, ledN1.loadError, ledN.loadError, ledN1.ledger, ledN.ledger, g.error, g.plans, s.dividends, s.rates, version, g.assumptions.assets,
     g.assumptions.inflationPct, portfolio, s.liquidBalance, s.debts]);
 

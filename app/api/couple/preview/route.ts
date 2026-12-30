@@ -31,6 +31,6 @@ async function getHandler() {
   const A = await readDataset(prismaBase, m.sources[0]), B = await readDataset(prismaBase, m.sources[1]);
   const list = [...items(A, m.members[0].id), ...items(B, m.members[1].id)];
   const pairs = suggestPairs(A, B).map((p) => p.kind === "cost" ? { ...p, va: lastCost(A, p.a), vb: lastCost(B, p.b) } : p).filter((p) => p.kind === "cost" || (list.some((i) => i.id === p.a) && list.some((i) => i.id === p.b)));
-  return NextResponse.json({ people: m.people, members: m.members, items: list, pairs });
+  return NextResponse.json({ people: m.people, members: m.members, items: list, pairs, from: m.from });
 }
 export const GET = safeGet("/api/couple/preview", getHandler);

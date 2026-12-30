@@ -1,5 +1,5 @@
 export type Valuation = { id: string; date: string; estimatedValue: number; note?: string | null };
-export type Asset = {
+export type Asset = { sharedFrom?: string | null;
   id: string; name: string; kind: string | null; amountInvested: number; currency: string; startDate: string;
   evolutionPct: number | null; ownershipPct: number; notes?: string | null; closedAt: string | null; closedAmount: number | null; valuations: Valuation[]; ownerId?: string | null;
 };

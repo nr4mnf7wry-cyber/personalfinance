@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useCommonMark } from "@/components/couple/CommonMark";
 import { Rings, useRing } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import Button, { buttonClass } from "@/components/ui/Button";
@@ -27,7 +28,7 @@ import type { Owner } from "@/lib/couple/names";
 import { ASSET_KIND_LABEL, ownedAt, type AssetKind } from "@/lib/finance/assets";
 import { startedBy } from "@/lib/finance/metrics";
 import { computeWealthEvolution, valueDate } from "@/lib/finance/wealth";
-import { wealthLinesAt, wealthMoves, type WealthLine } from "@/lib/finance/wealthLines";
+import { poolsBetween, wealthLinesAt, wealthMoves, withCurrentShares, type WealthLine } from "@/lib/finance/wealthLines";
 import { linesByOwner, type OwnerGroup } from "@/lib/finance/wealthOwners";
 import { formatDate } from "@/lib/format";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
@@ -40,7 +41,7 @@ export default function PatrimoineEnsemble() {
   const [span, setSpan] = useState<"1" | "5">("5"); const [adding, setAdding] = useState<Adding | null>(null);
   const employerIds: Set<string> = s.employer.instrumentIds;
   // Compte à deux, vue commune : mêmes lignes, rangées par propriétaire
-  const { members, view } = useCouple(); const ring = useRing(); const grouped = !!members && !view;
+  const { members, view } = useCouple(); const ring = useRing(); const grouped = !!members && !view; const mark = useCommonMark("stock");
   const [accounts, setAccounts] = useState<{ id: string; ownerId?: Owner }[] | null>(null);
   useEffect(() => { if (!grouped) return; let live = true; getJson<{ id: string; ownerId?: Owner }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, [grouped]);
 
@@ -56,7 +57,9 @@ export default function PatrimoineEnsemble() {
   const before = useMemo(() => {
     if (!move) return new Map<string, number>();
     const liquid = evolution.find((p) => p.year === move.from.year && p.month === move.from.month)?.liquid ?? null;
-    return new Map(wealthLinesAt(s.wealthData, valueDate(move.from.year, move.from.month, new Date()), liquid, employerIds).filter((l) => l.value != null).map((l) => [l.key, l.value! - l.debt]));
+    // Mois de la mise en commun (vue d'un prénom) : l'évolution de chaque ligne se mesure à part égale
+    const joined = poolsBetween(s.wealthData, move.from, move.to);
+    return new Map(wealthLinesAt(joined ? withCurrentShares(s.wealthData) : s.wealthData, valueDate(move.from.year, move.from.month, new Date()), joined ? null : liquid, employerIds).filter((l) => l.value != null).map((l) => [l.key, l.value! - l.debt]));
   }, [move, evolution, s.wealthData, employerIds]);
 
   // Lignes par propriétaire à une date (fin du mois du solde) ; null pour un compte seul ou une vue séparée
@@ -93,7 +96,7 @@ export default function PatrimoineEnsemble() {
   const closed = assets.filter((a) => a.closedAt);
   // Achetés ou empruntés après la date du total : visibles tout de suite, comptés dès le prochain solde de fin de mois
   const asOf = s.wealthAsOf as Date;
-  const later = [...assets.filter((a) => !a.closedAt && !ownedAt(a, asOf)).map((a) => ({ id: a.id, name: a.name, date: a.startDate, href: `/patrimoine/actifs/${a.id}`, value: a.amountInvested * (a.ownershipPct ?? 100) / 100, currency: a.currency })),
+  const later = [...assets.filter((a) => !a.closedAt && !a.sharedFrom && !ownedAt(a, asOf)).map((a) => ({ id: a.id, name: a.name, date: a.startDate, href: `/patrimoine/actifs/${a.id}`, value: a.amountInvested * (a.ownershipPct ?? 100) / 100, currency: a.currency })),
     ...loans.filter((l) => !startedBy(l, asOf)).map((l) => ({ id: l.id, name: l.name, date: l.startDate, href: `/patrimoine/prets/${l.id}`, value: -l.amount, currency: "EUR" }))];
 
   return (
@@ -103,11 +106,11 @@ export default function PatrimoineEnsemble() {
         explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
         aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>
         {shown.filter((p) => p.total != null).length > 1 && <div className="mt-6">
-          <AssetsDebtsChart title="Actifs et dettes" actions={evolution.length > 13 ? <Segmented label="Période" items={SPANS} value={span} onChange={setSpan} /> : undefined} points={shown.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, assets: p.total == null ? null : p.total + (p.debts ?? 0), debts: p.total == null ? null : p.debts, status: p.status }))} />
+          <AssetsDebtsChart title="Actifs et dettes" mark={mark} actions={evolution.length > 13 ? <Segmented label="Période" items={SPANS} value={span} onChange={setSpan} /> : undefined} points={shown.map((p) => ({ label: `${MONTH_SHORT[p.month - 1]} ${String(p.year).slice(2)}`, assets: p.total == null ? null : p.total + (p.debts ?? 0), debts: p.total == null ? null : p.debts, status: p.status }))} />
         </div>}
       </Statement>
 
-      {move && <Movers label="Ce qui a bougé" saved={move.saved} revalued={move.revalued} repaid={move.repaid} />}
+      {move && <Movers label="Ce qui a bougé" saved={move.saved} revalued={move.revalued} repaid={move.repaid} pooled={move.pooled} />}
 
       <section aria-labelledby="h-own">
         <h2 id="h-own" className={groups ? "sr-only" : "text-h2 text-ink pb-3"}>{members ? "Actifs et dettes" : "Ce que je possède"}</h2>

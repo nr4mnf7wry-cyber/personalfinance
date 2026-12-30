@@ -5,6 +5,7 @@
 //    aucun pourcentage par défaut.
 //  • Part détenue : appliquée à la valeur (100 % par défaut).
 //  • Avant l'achat ou après la clôture : l'actif n'est pas détenu (exclu par l'appelant, ownedAt).
+import { dayText } from "@/lib/couple/period";
 import type { PrivateInv } from "@/lib/finance/metrics";
 
 export const ASSET_KINDS = ["real_estate", "vehicle", "private_loan", "company", "other"] as const;
@@ -24,9 +25,12 @@ export function assetPoints(a: Pick<PrivateInv, "amountInvested" | "startDate" |
   return pts.sort((x, y) => x.at - y.at);
 }
 
+/** Part détenue à une date (elle change une fois, à la mise en commun, dans la vue d'un prénom d'un compte à deux). */
+export const pctAt = (a: Pick<PrivateInv, "ownershipPct" | "pastPct" | "sharedFrom">, at: Date) => (a.sharedFrom && dayText(at) < a.sharedFrom ? a.pastPct ?? 100 : a.ownershipPct ?? 100);
+
 /** Valeur (devise de l'actif, part détenue) à une date. */
 export function assetValueAt(a: PrivateInv, at: Date): number {
-  const share = (a.ownershipPct ?? 100) / 100; const t = dayOf(at.getTime());
+  const share = pctAt(a, at) / 100; const t = dayOf(at.getTime());
   const pts = assetPoints(a);
   if (!pts.length) return a.amountInvested * share;
   if (t <= pts[0].at) return pts[0].value * share;
@@ -38,7 +42,7 @@ export function assetValueAt(a: PrivateInv, at: Date): number {
 }
 
 /** Détenu à cette date : acheté au plus tard à cette date, pas encore clôturé. */
-export const ownedAt = (a: Pick<PrivateInv, "startDate" | "closedAt">, at: Date) => {
+export const ownedAt = (a: Pick<PrivateInv, "startDate" | "closedAt" | "ownershipPct" | "pastPct" | "sharedFrom">, at: Date) => {
   const iso = at.toISOString();
-  return (!a.startDate || a.startDate <= iso) && (!a.closedAt || a.closedAt > iso);
+  return !(a.sharedFrom && pctAt(a, at) === 0) && (!a.startDate || a.startDate <= iso) && (!a.closedAt || a.closedAt > iso);
 };

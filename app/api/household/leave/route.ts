@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
@@ -11,7 +12,7 @@ async function postHandler() {
 
   const me = await prisma.user.findUnique({ where: { id: userId }, select: { household: { select: { id: true, spaceUserId: true } } } });
   if (me?.household?.spaceUserId) return NextResponse.json({ error: "Séparez d'abord le compte à deux" }, { status: 409 });
-  if (me?.household) await prisma.household.update({ where: { id: me.household.id }, data: { mergeRequestedBy: null, mergeRequestedAt: null } });
+  if (me?.household) await prisma.household.update({ where: { id: me.household.id }, data: { mergeRequestedBy: null, mergeRequestedAt: null, mergeFrom: null, mergeConfirmedBy: null, mergeChoices: Prisma.DbNull } });
 
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { householdId: null } }),
