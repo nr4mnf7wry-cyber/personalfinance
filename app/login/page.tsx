@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { BrandMark, Wordmark } from "@/components/layout/Brand";
 import { fieldBase } from "@/components/ui/Field";
+import { codeLabel } from "@/lib/api";
 import { msg } from "@/lib/i18n/app";
 
 
@@ -24,8 +25,8 @@ export default function LoginPage() {
       if (res?.error) {
         setError(res.error === "TOO_MANY_ATTEMPTS"
           ? "Trop de tentatives échouées. Réessayez dans 15 minutes."
-          : res.error === "SERVICE_UNAVAILABLE"
-            ? "Connexion impossible pour l'instant (service indisponible). Votre mot de passe n'est pas en cause : réessayez dans un instant."
+          : res.error.startsWith("SERVICE_UNAVAILABLE")
+            ? `Base de données indisponible. Votre mot de passe n'est pas en cause : réessayez dans un instant. (détail : ${codeLabel(res.error.split(":")[1])})`
             : "Email ou mot de passe incorrect");
         return;
       }

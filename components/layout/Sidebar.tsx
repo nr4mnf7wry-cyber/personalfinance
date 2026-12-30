@@ -1,7 +1,8 @@
 "use client";
 // Menu vertical (écrans ≥ 1024 px) : Vue d'ensemble, Patrimoine, Plan et leurs sous-pages, toujours visibles.
 // Un seul repère or glisse vers la page active. Réduit (bouton « Réduire »), le menu devient une bande d'icônes qui
-// s'ouvre par-dessus la page au survol ou au focus : la page garde toute la largeur.
+// s'ouvre par-dessus la page au survol ou au clavier : la page garde toute la largeur. L'ouverture est un état (et non
+// :hover / :focus-within) : juste après « Réduire », la souris et le focus sont encore sur le menu, il doit se fermer.
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -22,12 +23,22 @@ export default function Sidebar({ pathname, onSaisie, isAdmin }: { pathname: str
   const list = useRef<HTMLUListElement>(null);
   const [mark, setMark] = useState<{ y: number; h: number } | null>(null);
   const [rail, setRail] = useState(false);
+  const [peek, setPeek] = useState(false);
   useEffect(() => { setRail(document.documentElement.classList.contains("side-rail")); }, []);
-  const toggle = () => setRail((r) => {
-    document.documentElement.classList.toggle("side-rail", !r);
-    try { localStorage.setItem(RAIL_KEY, r ? "0" : "1"); } catch { /* stockage indisponible */ }
-    return !r;
-  });
+  const toggle = () => {
+    document.documentElement.classList.toggle("side-rail", !rail);
+    try { localStorage.setItem(RAIL_KEY, rail ? "0" : "1"); } catch { /* stockage indisponible */ }
+    setRail(!rail); setPeek(false);
+  };
+  // Tactile : pas de survol — la bande s'ouvre au toucher et se referme en touchant la page ou en changeant de page
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!peek) return;
+    const out = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) setPeek(false); };
+    document.addEventListener("pointerdown", out);
+    return () => document.removeEventListener("pointerdown", out);
+  }, [peek]);
+  useEffect(() => { if (matchMedia("(hover: none)").matches) setPeek(false); }, [pathname]);
   // Position du repère : le lien actif le plus précis (sous-page, sinon section)
   useIsoLayout(() => {
     const el = Array.from(list.current?.querySelectorAll<HTMLElement>("a[aria-current]") ?? []).pop();
@@ -37,7 +48,10 @@ export default function Sidebar({ pathname, onSaisie, isAdmin }: { pathname: str
 
   return (
     <aside className="side on-navy hidden lg:block" aria-label="Menu">
-      <div className="side-panel">
+      <div ref={panel} className={clsx("side-panel", peek && "is-peek")}
+        onPointerEnter={() => setPeek(true)} onPointerLeave={(e) => { if (e.pointerType !== "touch") setPeek(false); }}
+        onFocus={(e) => { if (e.target.matches(":focus-visible")) setPeek(true); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover")) setPeek(false); }}>
         <Link href="/dashboard" className="side-brand" aria-label="Accueil"><BrandMark /><Wordmark className="side-label" /></Link>
         <Link href="/input?ajouter=1" aria-current={onSaisie ? "page" : undefined} className="side-cta press">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0"><path d="M12 5v14M5 12h14" /></svg>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { dbErrorCode } from "@/lib/server/dbError";
 
 /**
  * Lecture impossible (base de données en panne, migration non appliquée…) : 500 { error }, jamais une liste vide.
@@ -6,8 +7,7 @@ import { NextResponse } from "next/server";
  * Journal : la route et le code d'erreur seulement — jamais l'objet d'erreur brut, qui peut contenir des montants ou un e-mail.
  */
 export function readFailed(route: string, err: unknown, error = "Lecture impossible. Réessayez dans un instant."): NextResponse {
-  const e = err as { code?: unknown; name?: unknown } | null;
-  const code = typeof e?.code === "string" ? e.code : typeof e?.name === "string" ? e.name : "inconnue";
+  const code = dbErrorCode(err);
   console.error(`Erreur DB ${route} GET : ${code}`);
   // Le code technique (ex. P2024 = délai de connexion dépassé) part avec la réponse pour le diagnostic : jamais de donnée
   return NextResponse.json({ error, code }, { status: 500 });
@@ -15,8 +15,7 @@ export function readFailed(route: string, err: unknown, error = "Lecture impossi
 
 /** Écriture impossible : 500 { error, code } (même journal que readFailed, sans donnée). */
 export function writeFailed(route: string, err: unknown, error = "Enregistrement impossible. Réessayez dans un instant."): NextResponse {
-  const e = err as { code?: unknown; name?: unknown } | null;
-  const code = typeof e?.code === "string" ? e.code : typeof e?.name === "string" ? e.name : "inconnue";
+  const code = dbErrorCode(err);
   console.error(`Erreur DB ${route} : ${code}`);
   return NextResponse.json({ error, code }, { status: 500 });
 }

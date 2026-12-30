@@ -461,10 +461,10 @@ thead .plan-grid-first { z-index: 3; }
 .side-search:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-gray-50)); }
 .side-label { transition: opacity var(--motion-base) var(--ease-standard); }
 @media (min-width: 1024px) {
-  html.side-rail .side-panel:not(:hover):not(:focus-within) { width: var(--side-rail); }
-  html.side-rail .side-panel:not(:hover):not(:focus-within) .side-label { opacity: 0; pointer-events: none; }
-  html.side-rail .side-panel:not(:hover):not(:focus-within) :is(.side-brand, .side-cta, .side-search, .side-foot > div) { overflow: hidden; }
-  html.side-rail .side-panel:is(:hover, :focus-within) { box-shadow: 16px 0 48px rgb(0 0 0 / 0.28); }
+  html.side-rail .side-panel:not(.is-peek) { width: var(--side-rail); }
+  html.side-rail .side-panel:not(.is-peek) .side-label { opacity: 0; pointer-events: none; }
+  html.side-rail .side-panel:not(.is-peek) :is(.side-brand, .side-cta, .side-search, .side-foot > div) { overflow: hidden; }
+  html.side-rail .side-panel.is-peek { box-shadow: 16px 0 48px rgb(0 0 0 / 0.28); }
 }
 
 /* Transitions de page : seul le contenu bouge, le menu reste en place */

@@ -3,6 +3,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { clientIp, hitLimit } from "@/lib/loginLimit";
 import { prisma } from "@/lib/prisma";
+import { dbErrorCode } from "@/lib/server/dbError";
 import { logRouteError } from "@/lib/server/logError";
 
 // Empreinte factice (mot de passe aléatoire jeté) : une adresse inconnue coûte le même temps
@@ -55,7 +56,7 @@ export const authOptions: NextAuthOptions = {
           if (err instanceof Error && err.message === "TOO_MANY_ATTEMPTS") throw err;
           // Base de données indisponible : dit comme tel — jamais « mot de passe incorrect » pour une panne
           logRouteError("authentification", err);
-          throw new Error("SERVICE_UNAVAILABLE");
+          throw new Error(`SERVICE_UNAVAILABLE:${dbErrorCode(err)}`); // code technique seulement (ex. P2037)
         }
       },
     }),
