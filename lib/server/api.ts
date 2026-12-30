@@ -18,6 +18,8 @@ export type Auth = {
 export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space";
 const READ_ONLY = (name: string) => NextResponse.json({ error: `Vue de ${name} : passez sur « À deux » pour modifier.` }, { status: 409 });
 
+const CHANGED = () => NextResponse.json({ error: "Le compte vient de changer. Vérifiez, puis recommencez." }, { status: 409 });
+
 /**
  * Utilisateur connecté, ou réponse 401 à renvoyer telle quelle. Seul point d'authentification des routes API.
  *  • `personal` : données strictement personnelles (fiscalité, fiches de paie, foyer) — jamais l'espace commun.
@@ -30,6 +32,10 @@ export async function requireUser(opts: { personal?: boolean; anyView?: boolean 
   if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null };
   const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
   const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
+  // Fusion ou séparation faite entre-temps par l'autre membre : la page est prévenue (en-tête x-space-changed, lib/api.ts) ;
+  // une écriture partie d'une page qui montrait d'autres données est refusée.
+  const now = space?.members ? space.id : null, before = st?.req?.headers.get(SPACE_HEADER) || null;
+  if (st && now !== before) { st.spaceChanged = now ?? "-"; if (write && !opts.anyView) return CHANGED(); }
   if (!space) return { userId: actorId, email, actorId, couple: null, view: null };
   const wanted = st?.req?.headers.get(VIEW_HEADER) || null;
   const view = (wanted && space.members?.find((m) => m.id === wanted)) || null;

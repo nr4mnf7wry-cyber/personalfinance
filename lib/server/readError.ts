@@ -22,6 +22,9 @@ export function writeFailed(route: string, err: unknown, error = "Enregistrement
   return NextResponse.json({ error, code }, { status: 500 });
 }
 
+/** Le navigateur se trompe de compte (fusion ou séparation récente) : il relit alors sa situation. */
+function stamp(r: Response): Response { const c = currentRequest()?.spaceChanged; if (c) r.headers.set("x-space-changed", c); return r; }
+
 /** Enveloppe n'importe quel gestionnaire de route (POST, PUT…) : erreur imprévue → 500 { error, code }. */
 export function safeRoute<A extends unknown[]>(route: string, handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
@@ -29,7 +32,7 @@ export function safeRoute<A extends unknown[]>(route: string, handler: (...args:
       try {
         const r = await handler(...args);
         if (r.ok && currentRequest()?.log.length) await flushHistory((await import("@/lib/prisma")).prismaBase); // compte à deux : qui a changé quoi
-        return r;
+        return stamp(r);
       } catch (err) { return writeFailed(route, err); }
     });
   };
@@ -43,7 +46,7 @@ export function safeGet<A extends unknown[]>(route: string, handler: (...args: A
       try {
         const r = await handler(...args);
         if (r.ok && currentRequest()?.log.length) await flushHistory((await import("@/lib/prisma")).prismaBase); // ex. charges payées automatiquement
-        return r;
+        return stamp(r);
       } catch (err) { return readFailed(route, err); }
     });
   };

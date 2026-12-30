@@ -12,6 +12,8 @@ export type RequestState = {
   log: LogEntry[];
   /** lignes reportées du mois précédent sans que personne ne les ait saisies (« groupe|catégorie ») */
   carried?: Set<string>;
+  /** le navigateur ne connaît pas (encore) le bon compte à deux : identifiant du bon, « - » pour un compte seul */
+  spaceChanged?: string;
 };
 // Une seule instance par serveur : chaque route est empaquetée à part, mais le client Prisma est partagé entre elles
 const shared = globalThis as unknown as { __requestState?: AsyncLocalStorage<RequestState> };

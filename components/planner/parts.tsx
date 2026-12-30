@@ -24,7 +24,7 @@ export const Chip = memo(function Chip({ it, color, selected, dim, onSelect, onD
     <button type="button" data-chip={it.key} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }} onPointerDown={it.draggable && onDragStart ? (e) => onDragStart(e, it) : undefined}
       aria-pressed={selected} aria-label={`${it.name}, ${Math.round(it.amount)} euros, ${STATUS_LABEL[it.status]}${it.overdue ? ", en retard" : ""}`}
       className={`planner-chip is-${it.status} ${it.overdue ? "is-overdue" : ""} ${selected ? "is-selected" : ""} ${dim ? "is-dim" : ""} ${it.draggable ? "cursor-grab" : ""}`} style={{ "--chip-c": color } as React.CSSProperties}>
-      <span className="truncate"><RevenueName name={it.name} group={it.group} category={it.category} /></span>
+      <span className="truncate"><RevenueName name={it.name} group={it.group} category={it.category} mark={false} /></span>
       <span className="tabular-nums shrink-0">{it.status === "paid" && <span className="planner-chip-check" aria-hidden="true">✓</span>}{out ? "" : "+"}<Amount value={it.amount} digits={dg(it.amount)} subtle /></span>
     </button>
   );

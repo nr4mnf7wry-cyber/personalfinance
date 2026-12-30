@@ -23,7 +23,9 @@ const viewHeaders = (view: string | null): Record<string, string> => ({ ...(view
 // Installé une seule fois, côté navigateur uniquement.
 if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
   (window as any).__ftWriteHook = true;
-  const orig = window.fetch.bind(window);
+  const native = window.fetch.bind(window);
+  // Fusion ou séparation faite par l'autre membre pendant que la page était ouverte : AppShell relit le compte
+  const orig = (input: RequestInfo | URL, init?: RequestInit) => native(input, init).then((r) => { const c = r.headers?.get("x-space-changed"); if (c && c !== (spaceId() ?? "-")) window.dispatchEvent(new Event("space-changed")); return r; });
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;

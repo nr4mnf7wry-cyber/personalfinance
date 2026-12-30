@@ -62,7 +62,8 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 
   const revenue = useRevenueOwners(p.ctx.cats);
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
-  const color = useCallback((it: Item) => colorOf(it, pillarOf), [pillarOf]);
+  // Compte à deux : un revenu porte la couleur de la personne
+  const color = useCallback((it: Item) => (it.group === "revenus" && revenue?.colorOf(it.category)) || colorOf(it, pillarOf), [pillarOf, revenue]);
   const byKey = useMemo(() => { const m = new Map<string, Item>(); if (p.model) { for (const it of p.model.items) m.set(it.key, it); for (const s of SECTIONS) for (const it of p.model.panel[s]) m.set(it.key, it); } return m; }, [p.model]);
   const selected = useMemo(() => sel.map((k) => byKey.get(k)).filter(Boolean) as Item[], [sel, byKey]);
 

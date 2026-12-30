@@ -7,7 +7,7 @@ import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
 import { PendingPath } from "@/components/layout/pendingPath";
 import { PageSkeleton } from "@/components/ui/States";
-import { getJson, invalidateData } from "@/lib/api";
+import { invalidateData } from "@/lib/api";
 import { activeView, applyCouple, setViewPath, useCouple } from "@/lib/couple/client";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
 import { preloadRouteData } from "@/lib/routeData";
@@ -25,7 +25,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // remonte la page, qui relit ses données pour cette vue.
   setViewPath(path ?? "/");
   const { couple } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
-  useEffect(() => { getJson("/api/couple").then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}); }, []);
+  useEffect(() => {
+    let busy = false;
+    const read = () => { if (busy) return; busy = true; fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
+    read(); window.addEventListener("space-changed", read); return () => window.removeEventListener("space-changed", read);
+  }, []);
   useRevealAll(main, [path, shown]);
   useEffect(() => {
     // En-tête condensé au-delà de 72 px : observé par un repère invisible plutôt qu'à chaque défilement.

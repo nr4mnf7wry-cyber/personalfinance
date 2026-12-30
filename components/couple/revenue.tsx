@@ -17,7 +17,8 @@ export function useRevenueOwners(cats: Cat[]) {
     const nameOf = (id: Owner) => members.find((m) => m.id === id)?.name ?? null;
     const ownerOf = (category: string): Owner => owner.get(category) ?? null;
     return {
-      ownerOf, short: (category: string) => shortRevenue(category, nameOf(ownerOf(category))),
+      ownerOf, colorOf: (category: string) => { const i = members.findIndex((m) => m.id === ownerOf(category)); return i < 0 ? null : `rgb(var(--own-${i ? "b" : "a"}))`; },
+       short: (category: string) => shortRevenue(category, nameOf(ownerOf(category))),
       /** Les deux prénoms toujours présents, le couple seulement s'il a un revenu commun */
       group<T>(items: T[], category: (t: T) => string): RevenueGroup<T>[] {
         const of = (o: Owner) => items.filter((t) => ownerOf(category(t)) === o); const both = of(null);
@@ -29,10 +30,10 @@ export function useRevenueOwners(cats: Cat[]) {
 export type RevenueOwners = NonNullable<ReturnType<typeof useRevenueOwners>>;
 /** Calendrier : à qui est un revenu daté (deux « Salaire » le même mois se distinguent d'un coup d'œil). */
 export const RevenueContext = createContext<RevenueOwners | null>(null);
-export function RevenueName({ name, group, category }: { name: string; group: string; category: string }) {
+export function RevenueName({ name, group, category, mark = true }: { name: string; group: string; category: string; mark?: boolean }) {
   const owners = useContext(RevenueContext);
   if (!owners || group !== "revenus") return <>{name}</>;
-  return <><OwnerMark owner={owners.ownerOf(category)} size={11} /> {name === category ? owners.short(name) : name}</>;
+  return <>{mark && <><OwnerMark owner={owners.ownerOf(category)} size={11} /> </>}{name === category ? owners.short(name) : name}</>;
 }
 export function RevenueHead({ owner, name, total }: { owner: Owner; name: string; total?: number }) {
   const ring = useRing();
