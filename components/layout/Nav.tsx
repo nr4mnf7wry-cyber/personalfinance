@@ -4,7 +4,6 @@ import clsx from "clsx";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import ViewSwitch from "@/components/couple/ViewSwitch";
 import { HelpButton } from "@/components/help/Help";
 import AccountMenu from "@/components/layout/AccountMenu";
 import { BlurToggleButton } from "@/components/layout/BlurToggle";
@@ -45,7 +44,6 @@ export default function Nav() {
           <Link href="/dashboard" className="flex items-center gap-2 min-w-0"><BrandMark size={26} /><Wordmark className="hidden min-[400px]:inline truncate" /></Link>
           <div className="flex items-center gap-2 shrink-0"><SearchButton /><HelpButton /><BlurToggleButton /><AccountMenu isAdmin={isAdmin} /></div>
         </div>
-        <div className="lg:hidden empty:hidden px-4 sm:px-6 py-2 border-b border-line has-switch"><ViewSwitch path={pathname} wide /></div>
         {/* Sous-pages : onglets sur mobile ; sur ordinateur elles sont dans le menu, sauf celles des Paramètres */}
         {active?.tabs && (
           <nav aria-label={`Pages de ${active.label}`} className={clsx("shell-pad border-b border-line", !onSettings && "lg:hidden")}>

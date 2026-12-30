@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import ViewSwitch from "@/components/couple/ViewSwitch";
 import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
 import { PendingPath } from "@/components/layout/pendingPath";
@@ -116,6 +117,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Nav />
       </PendingPath.Provider>
       <main ref={main} id="main" aria-busy={skeleton || undefined} className="shell-pad py-6 lg:py-9 pb-24 lg:pb-12">
+        {/* Mobile : compte affiché, en haut de la page (il défile avec elle) ; sur ordinateur il est dans le menu */}
+        <div className="lg:hidden empty:hidden mb-6"><ViewSwitch path={target ?? path ?? "/"} wide /></div>
         {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
         <div key={shown} hidden={skeleton}>{children}</div>
         {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}

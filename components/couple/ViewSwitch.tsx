@@ -8,6 +8,7 @@ export default function ViewSwitch({ path, wide = false }: { path: string; wide?
   const { members, me, view } = useCouple(); const ring = useRing();
   if (!members) return null;
   const scope = scopeOf(path); const shown = scope === "me" ? me : scope === "both" ? null : view;
+  if (wide && scope !== "choice") return null; // mobile : rien à choisir ici, le panneau indique déjà de qui sont les chiffres
   const options = [members[0], { id: null, name: "À deux" }, members[1]];
   return (
     <div role="radiogroup" aria-label="Compte affiché" className={clsx("view-switch", wide && "is-wide", scope !== "choice" && "is-fixed")}>
