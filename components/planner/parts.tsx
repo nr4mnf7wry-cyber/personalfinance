@@ -2,7 +2,7 @@
 // Éléments du planificateur : pastille (calendrier), ligne de poste (liste et jour), montant modifiable sur place,
 // saisie rapide d'un jour, choix « ce mois / les suivants ».
 import { memo, useEffect, useRef, useState } from "react";
-import { useRevenueOwners } from "@/components/couple/revenue";
+import { RevenueName, useRevenueOwners } from "@/components/couple/revenue";
 import Amount from "@/components/ui/Amount";
 import { buttonClass } from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
@@ -24,7 +24,7 @@ export const Chip = memo(function Chip({ it, color, selected, dim, onSelect, onD
     <button type="button" data-chip={it.key} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }} onPointerDown={it.draggable && onDragStart ? (e) => onDragStart(e, it) : undefined}
       aria-pressed={selected} aria-label={`${it.name}, ${Math.round(it.amount)} euros, ${STATUS_LABEL[it.status]}${it.overdue ? ", en retard" : ""}`}
       className={`planner-chip is-${it.status} ${it.overdue ? "is-overdue" : ""} ${selected ? "is-selected" : ""} ${dim ? "is-dim" : ""} ${it.draggable ? "cursor-grab" : ""}`} style={{ "--chip-c": color } as React.CSSProperties}>
-      <span className="truncate">{it.name}</span>
+      <span className="truncate"><RevenueName name={it.name} group={it.group} category={it.category} /></span>
       <span className="tabular-nums shrink-0">{it.status === "paid" && <span className="planner-chip-check" aria-hidden="true">✓</span>}{out ? "" : "+"}<Amount value={it.amount} digits={dg(it.amount)} subtle /></span>
     </button>
   );
@@ -65,7 +65,7 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
       ) : <span className="w-4 shrink-0" aria-hidden="true" />}
       <span className="h-4 w-[3px] rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
       <button type="button" className="min-w-0 flex-1 text-left truncate focus-visible:underline" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }}>
-        {it.name}
+        {isCat ? it.name : <RevenueName name={it.name} group={it.group} category={it.category} />}
         {showDate && it.date && <span className="text-caption text-muted"> · {dayLabel(it.date)}</span>}
       </button>
       <span className={`text-small ${isCat && it.amount === 0 ? "text-muted" : ""}`}>

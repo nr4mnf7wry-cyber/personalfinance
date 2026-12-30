@@ -42,7 +42,7 @@ export function diff(model: string, before: Row | null, after: Row | null): Chan
   for (const [k, [f, t]] of Object.entries(TRACKED[model].fields)) {
     const a = before?.[k], b = after?.[k];
     if (after && !(k in after) && before) continue;
-    if (eq(a, b)) continue;
+    if (eq(a, b) || (!before && b === false)) continue;
     out.push({ f, from: plain(a), to: plain(b), t });
   }
   return out;

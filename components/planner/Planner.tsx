@@ -7,7 +7,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EntrySheet from "@/components/calendar/EntrySheet";
-import { RevenueHead, useRevenueOwners, type RevenueOwners } from "@/components/couple/revenue";
+import { RevenueContext, RevenueHead, useRevenueOwners, type RevenueOwners } from "@/components/couple/revenue";
 import { useDragDrop, type DropTarget } from "@/components/planner/dnd";
 import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/components/planner/parts";
 import StatementHeader, { type Focus } from "@/components/planner/StatementHeader";
@@ -136,6 +136,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   );
 
   return (
+    <RevenueContext.Provider value={revenue}>
     <div className="planner space-y-4" data-focus={focus}>
       <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} />
 
@@ -225,6 +226,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
         {renderExtra ? (cat, amount) => renderExtra(cat, amount, selDay) : undefined}
       </EntrySheet>
     </div>
+    </RevenueContext.Provider>
   );
 }
 

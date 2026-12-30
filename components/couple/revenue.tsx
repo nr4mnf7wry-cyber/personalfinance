@@ -1,7 +1,7 @@
 "use client";
 // Compte à deux : les revenus de la Saisie, rangés sous chaque prénom. Les charges restent une seule liste.
-import { useMemo } from "react";
-import { Rings, useRing } from "@/components/couple/Rings";
+import { createContext, useContext, useMemo } from "react";
+import { OwnerMark, Rings, useRing } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import { useCouple } from "@/lib/couple/client";
 import { shortRevenue, type Owner } from "@/lib/couple/names";
@@ -27,6 +27,13 @@ export function useRevenueOwners(cats: Cat[]) {
   }, [members, cats]);
 }
 export type RevenueOwners = NonNullable<ReturnType<typeof useRevenueOwners>>;
+/** Calendrier : à qui est un revenu daté (deux « Salaire » le même mois se distinguent d'un coup d'œil). */
+export const RevenueContext = createContext<RevenueOwners | null>(null);
+export function RevenueName({ name, group, category }: { name: string; group: string; category: string }) {
+  const owners = useContext(RevenueContext);
+  if (!owners || group !== "revenus") return <>{name}</>;
+  return <><OwnerMark owner={owners.ownerOf(category)} size={11} /> {name === category ? owners.short(name) : name}</>;
+}
 export function RevenueHead({ owner, name, total }: { owner: Owner; name: string; total?: number }) {
   const ring = useRing();
   return <span className="revenue-head"><Rings kind={ring(owner)} size={16} /><span>{name}</span>{total != null && <span className="ml-auto tabular-nums"><Amount value={total} digits={0} subtle /></span>}</span>;
