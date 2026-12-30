@@ -515,6 +515,21 @@ describe("L16 appartenance et tailles", () => {
     expect((await POST(json({ year: 2026, month: 1, lines: [{ ...line, category: "x".repeat(201) }] }))).status).toBe(400);
   });
 
+  it("actifs et prêts : le lien n'accepte que ses propres données ; part et montants bornés", async () => {
+    h.db.debt = { create: vi.fn(async () => ({ id: "d" })), findFirst: vi.fn(async ({ where }: any) => (where.id === "mine" && where.userId === "u1" ? { id: "mine" } : null)) };
+    h.db.category = { create: vi.fn(async () => ({ id: "c" })) };
+    h.db.privateInvestment = { create: vi.fn(async () => ({ id: "a" })), findFirst: vi.fn(async ({ where }: any) => (where.id === "house" && where.userId === "u1" ? { id: "house" } : null)) };
+    const loan = { name: "Auto", type: "car", startDate: "2026-01-01", amount: 1000, interestRatePct: 2, durationMonths: 12, monthlyPayment: 90 };
+    const debts = await import("@/app/api/debts/route"); const assets = await import("@/app/api/private-investments/route");
+    expect((await debts.POST(json({ ...loan, assetId: "autre" }))).status).toBe(404); expect(h.db.debt.create).not.toHaveBeenCalled();
+    expect((await debts.POST(json({ ...loan, assetId: "house" }))).status).toBe(201);
+    const house = { name: "Maison", kind: "real_estate", amountInvested: 300000, startDate: "2026-01-01" };
+    expect((await assets.POST(json({ ...house, debtId: "autre" }))).status).toBe(404); expect(h.db.privateInvestment.create).not.toHaveBeenCalled();
+    for (const bad of [{ ownershipPct: 0 }, { ownershipPct: 101 }, { amountInvested: -1 }, { kind: "château" }]) expect((await assets.POST(json({ ...house, ...bad }))).status).toBe(400);
+    expect((await assets.POST(json({ ...house, evolutionPct: 2, estimate: { date: "2026-12-30", value: 330000 }, debtId: "mine" }))).status).toBe(201);
+    expect(h.db.privateInvestment.create.mock.calls[0][0].data).toMatchObject({ ownershipPct: 100, evolutionPct: 2, valuations: { create: [{ estimatedValue: 330000 }] }, loans: { connect: [{ id: "mine" }] } });
+  });
+
   it("L16 textes libres bornés (nom 200, notes 2000)", async () => {
     h.db.debt = { create: vi.fn(async () => ({ id: "d" })) };
     h.db.category = { create: vi.fn(async () => ({ id: "c" })), findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) };

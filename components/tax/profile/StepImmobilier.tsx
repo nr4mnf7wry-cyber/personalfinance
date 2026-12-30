@@ -59,8 +59,8 @@ export function Immobilier({ p, up, t }: StepProps & { t: TaxSheet }) {
                   </select>
                 )}</Field>
                 <Num label={msg("tax.stepImmobilier.annee_de_conclusion_du")} value={m.contractYear} min={1950} max={2100} onChange={(v) => up((d) => { d.mortgages[k].contractYear = v; })} />
-                <Eur label={msg("tax.stepImmobilier.interets_payes_sur_l")} value={m.interestPaid} onChange={(v) => up((d) => { d.mortgages[k].interestPaid = v; })} from={m.interestPaid == null && loan ? `Calculé depuis Dettes : ${Math.round(loan.interest)} € (échéancier théorique)` : undefined} />
-                <Eur label={msg("tax.stepImmobilier.capital_rembourse_sur_l")} value={m.capitalPaid} onChange={(v) => up((d) => { d.mortgages[k].capitalPaid = v; })} from={m.capitalPaid == null && loan ? `Calculé depuis Dettes : ${Math.round(loan.capital)} €` : undefined} />
+                <Eur label={msg("tax.stepImmobilier.interets_payes_sur_l")} value={m.interestPaid} onChange={(v) => up((d) => { d.mortgages[k].interestPaid = v; })} from={m.interestPaid == null && loan ? `Échéancier : ${Math.round(loan.interest)} €` : undefined} />
+                <Eur label={msg("tax.stepImmobilier.capital_rembourse_sur_l")} value={m.capitalPaid} onChange={(v) => up((d) => { d.mortgages[k].capitalPaid = v; })} from={m.capitalPaid == null && loan ? `Échéancier : ${Math.round(loan.capital)} €` : undefined} />
                 <Eur label={msg("tax.stepImmobilier.prime_d_assurance_solde")} value={m.insurancePaid} onChange={(v) => up((d) => { d.mortgages[k].insurancePaid = v; })} />
                 <Eur label={msg("tax.stepImmobilier.avantage_regional_declaration_precedente")} value={m.regionalBenefitClaimed} onChange={(v) => up((d) => { d.mortgages[k].regionalBenefitClaimed = v; })} />
               </Grid>

@@ -102,6 +102,19 @@ describe("objectifs et projection : mêmes chiffres dans tout le pipeline", () =
     expect(v.perMonth).toBeCloseTo((g.fundedByYear[2027] ?? 0) / 12, 2);
     expect(v).toMatchObject({ status: g.status, completionYear: g.completionYear, options: g.options, inPlan: true });
   });
+  it("prolongée à 10 ans : épargne annuelle choisie après le plan ; actifs selon leur évolution, dettes selon l'échéancier", () => {
+    const zero = Object.fromEntries(["equity", "bond", "cash", "real_estate"].map((k) => [k, { expectedReturnPct: 0, volatilityPct: 0 }])) as any;
+    const base = { startValue: 10000, from: { year: 2027, month: 1 }, capacity: [2027, 2028, 2029].map((year) => ({ year, capacity: 6000 })), allocation: { equity: 0, bond: 0, cash: 100, real_estate: 0 }, assets: zero, inflationPct: 2, goals: [{ id: "g", name: "G", target: 1000, completionYear: 2033 }], runs: 100, seed: 1 };
+    const plan = planProjectionInput(base)!; const p = planProjectionInput({ ...base, extend: { years: 10, perYear: 4000 } })!;
+    expect([plan.input.years, plan.milestones.length]).toEqual([3, 0]);
+    expect(p.input.years).toBe(10); expect(p.added.map((x) => x.amount)).toEqual([6000, 6000, 6000, ...Array(7).fill(4000)]); expect(p.milestones[0]).toMatchObject({ year: 2033, yearOffset: 7 });
+    const flat = (v: number) => Array(11).fill(v);
+    const net = netOfDebts(runMonteCarlo(p.input), flat(150000).map((v, k) => v - k * 5000), flat(300000).map((v, k) => v + k * 6000));
+    expect(net.p50[0]).toBeCloseTo(10000 + 300000 - 150000, 0);
+    expect(net.p50[10]).toBeCloseTo(10000 + 18000 + 28000 + 360000 - 100000, 0);
+    // année du plan inconnue : rien n'est prolongé
+    expect(planProjectionInput({ ...base, capacity: [{ year: 2027, capacity: 1000 }, { year: 2028, capacity: null }], extend: { years: 10, perYear: 4000 } })!.input.years).toBe(1);
+  });
   it("projection selon le plan : sans rendement ni inflation, patrimoine final = actuel + somme des capacités du plan", () => {
     const zero = { equity: { expectedReturnPct: 0, volatilityPct: 0 }, bond: { expectedReturnPct: 0, volatilityPct: 0 }, cash: { expectedReturnPct: 0, volatilityPct: 0 }, real_estate: { expectedReturnPct: 0, volatilityPct: 0 } };
     const p = planProjectionInput({ startValue: 100000, from: { year: 2027, month: 1 }, capacity: r.capacity, monthly: r.monthly, allocation: { equity: 60, bond: 20, cash: 20, real_estate: 0 }, assets: zero, inflationPct: 0,
