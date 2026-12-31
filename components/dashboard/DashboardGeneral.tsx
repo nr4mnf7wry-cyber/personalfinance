@@ -51,11 +51,13 @@ export default function DashboardGeneral() {
   // Épargne totale : dernier mois dont le solde de fin est connu (stock), avec sa variation séparée en épargne / effet marché
   const savings = useMemo(() => {
     if (s.loading) return null;
-    const withBal = (s.monthTotals as any[]).filter((t) => t.hasBalances && t.year * 12 + t.month <= CY * 12 + CM).slice(-1)[0];
+    // (même sans aucune dépense saisie : un compte neuf qui note seulement ses soldes a déjà une épargne totale)
+    const withBal = (s.balancesCapped as any[]).filter((b) => flowEnd(b) != null && b.year * 12 + b.month <= CY * 12 + CM).sort((a, b) => a.year * 12 + a.month - b.year * 12 - b.month).slice(-1)[0] as { year: number; month: number } | undefined;
     if (!withBal) return null;
+    const month = (s.monthTotals as any[]).find((t) => t.year === withBal.year && t.month === withBal.month);
     const bal = (y: number, m: number) => (s.balancesCapped as any[]).find((b) => b.year === y && b.month === m);
     const pm = withBal.month === 1 ? [withBal.year - 1, 12] : [withBal.year, withBal.month - 1];
-    return monthSavings(withBal, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1])?.endBalance ?? null, flowEnd(bal(withBal.year, withBal.month)),
+    return monthSavings(month, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1])?.endBalance ?? null, flowEnd(bal(withBal.year, withBal.month)),
       { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, withBal.year, withBal.month, { excludeLocked: prefs.excludeLockedSavings });
   }, [s, prefs.excludeLockedSavings]);
 
