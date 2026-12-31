@@ -35,6 +35,9 @@ import { savingsStatus } from "@/lib/plan/savingsStatus";
 import { PILLAR_COLOR } from "@/lib/planner/colors";
 import { legacySavings, monthSavings } from "@/lib/savings/savings";
 
+/** Lien « Gérer les comptes » (/plan#repartition) : la section s'ouvre et vient à l'écran. */
+const openIfAsked = (el: HTMLDetailsElement | null) => { if (el && !el.open && window.location.hash === "#repartition" && !el.dataset.seen) { el.dataset.seen = "1"; el.open = true; el.scrollIntoView({ block: "start" }); } };
+
 export default function FluxClient() {
   const { year, month, setPeriod } = usePeriod();
   const toast = useToast();
@@ -127,7 +130,7 @@ export default function FluxClient() {
         </section>
       )}
       {!s.loading && (
-        <details className="text-sm" id="repartition"><summary className="cursor-pointer text-muted">Répartition par compte</summary>
+        <details className="text-sm" id="repartition" ref={openIfAsked}><summary className="cursor-pointer text-muted">Répartition par compte</summary>
           <div className="mt-3"><AccountsClient year={year} month={month} categories={s.categories} entries={s.entries} monthTotals={s.monthTotals} onRefresh={s.refresh} /></div>
         </details>
       )}

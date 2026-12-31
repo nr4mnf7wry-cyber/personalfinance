@@ -9,9 +9,10 @@ import { HoldingsHero, scopeOf } from "@/components/investments/HoldingsHero";
 import IncomePanel from "@/components/investments/IncomePanel";
 import PositionsPanel from "@/components/investments/PositionsPanel";
 import TransactionsPanel from "@/components/investments/TransactionsPanel";
+import Button from "@/components/ui/Button";
 import PageHeader from "@/components/ui/PageHeader";
 import Segmented from "@/components/ui/Segmented";
-import { ErrorState, PageSkeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/States";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 
@@ -44,9 +45,10 @@ export default function InvestmentsPage() {
       <PageHeader title="Placements" />
       <HoldingsHero s={s} scope={scope} onFix={() => select("positions")} />
       <Segmented label="Vues" items={TABS} value={tab} onChange={select} />
-      {tab === "positions" && <PositionsPanel snapshot={s} items={scope.items} />}
+      {tab === "positions" && <PositionsPanel snapshot={s} items={scope.items} emptyAction={<Button data-edit variant="primary" onClick={() => { setAdding(true); select("operations"); }}>Ajouter une opération</Button>} />}
       {tab === "operations" && <div className="space-y-10"><TransactionsPanel instruments={s.instruments} transactions={s.transactions} plans={prefs.employerPlans ?? []} onChanged={changed} startOpen={adding} /><IncomePanel snapshot={s} onChanged={s.refreshPrices} /></div>}
-      {tab === "repartition" && <div className="space-y-10"><AllocationPanel snapshot={s} items={s.portfolio.items} prefs={prefs} update={update} /><FundCosts snapshot={s} items={s.portfolio.items} /></div>}
+      {tab === "repartition" && s.portfolio.items.length === 0 && <EmptyState title="Aucune position détenue" />}
+      {tab === "repartition" && s.portfolio.items.length > 0 && <div className="space-y-10"><AllocationPanel snapshot={s} items={s.portfolio.items} prefs={prefs} update={update} /><FundCosts snapshot={s} items={s.portfolio.items} /></div>}
     </div>
   );
 }
