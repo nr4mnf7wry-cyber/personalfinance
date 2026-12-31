@@ -54,7 +54,7 @@ export async function stateOf(db: Db, ids: string[], extra: unknown = null): Pro
 async function copyPrices(db: Db, titles: Record<string, string[]>): Promise<void> {
   const map = Object.entries(titles).flatMap(([n, olds]) => olds.map((o, k) => ({ n, o, k }))); if (!map.length) return;
   await db.$executeRaw`INSERT INTO "PriceHistory" (id, "instrumentId", date, price, currency, source, "createdAt")
-    SELECT gen_random_uuid()::text, m.n, p.date, p.price, p.currency, p.source, p."createdAt" FROM jsonb_to_recordset(${JSON.stringify(map)}::jsonb) AS m(n text, o text, k int) JOIN "PriceHistory" p ON p."instrumentId" = m.o
+    SELECT gen_random_uuid()::text, m.n, p.date, p.price, p.currency, p.source, p."createdAt" FROM jsonb_to_recordset(${JSON.stringify(map)}::text::jsonb) AS m(n text, o text, k int) JOIN "PriceHistory" p ON p."instrumentId" = m.o
     ORDER BY m.k ON CONFLICT ("instrumentId", date, source) DO NOTHING`;
 }
 
