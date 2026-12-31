@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { freeName, ownerData, ownerInput } from "@/lib/server/owner";
+import { moveCategory } from "@/lib/server/categoryMove";
+import { freeName, ownerData, ownerInput, sameName } from "@/lib/server/owner";
 import { writeFailed, safeRoute } from "@/lib/server/readError";
 
 const schema = z.object({
@@ -40,13 +41,19 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
   const owner = ownerInput(auth, d.ownerId); if (owner instanceof NextResponse) return owner;
   if (d.name !== undefined) d.name = await freeName(auth, d.group ?? existing.group, d.name.trim(), owner === undefined ? existing.ownerId : owner, existing.id);
 
+  // Nom déjà pris dans ce groupe : à réunir (POST …/unite), jamais en silence
+  const to = { name: d.name?.trim() ?? existing.name, group: d.group ?? existing.group };
+  const moved = to.name !== existing.name || to.group !== existing.group;
+  const taken = moved ? await sameName(userId, to.group, to.name, existing.id) : null;
+  if (taken) return NextResponse.json({ error: `« ${taken.name} » existe déjà`, code: "SAME_NAME", into: { id: taken.id, name: taken.name } }, { status: 409 });
+
   try {
+    // Renommée ou déplacée : tout ce qui la cite par son nom suit
+    if (moved) await moveCategory(userId, existing, to, { couple: auth.couple });
     const updated = await prisma.category.update({
       where: { id: params.id },
       data: {
         ...ownerData(owner),
-        ...(d.name !== undefined ? { name: d.name.trim() } : {}),
-        ...(d.group !== undefined ? { group: d.group } : {}),
         ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt ? new Date(d.expiresAt) : null } : {}),
         ...(d.isInvestment !== undefined ? { isInvestment: d.isInvestment } : {}),
         ...(d.isAdjustment !== undefined ? { isAdjustment: d.isAdjustment } : {}),
@@ -59,21 +66,6 @@ async function patchHandler(req: Request, { params }: { params: { id: string } }
         ...(d.pillar !== undefined ? { pillar: d.pillar } : {}),
       },
     });
-
-    // Si renommée et/ou déplacée vers un autre groupe, on met aussi à jour les
-    // lignes déjà saisies pour que l'historique reste cohérent
-    const nameChanged = d.name !== undefined && d.name.trim() !== existing.name;
-    const groupChanged = d.group !== undefined && d.group !== existing.group;
-    if (nameChanged || groupChanged) {
-      await prisma.monthEntry.updateMany({
-        where: { userId, group: existing.group, category: existing.name },
-        data: {
-          ...(nameChanged ? { category: d.name!.trim() } : {}),
-          ...(groupChanged ? { group: d.group } : {}),
-        },
-      });
-    }
-
     return NextResponse.json(updated);
   } catch (err: any) {
     if (err?.code === "P2002") {

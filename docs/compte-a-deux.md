@@ -24,11 +24,12 @@ La personne qui propose choisit un mois (« À partir de ») : passé, en cours 
 | Sujet | Règle |
 | --- | --- |
 | Revenus | Un propriétaire par catégorie de revenu : rangés sous chaque prénom dans la Saisie. |
-| Charges fixes et variables | Une seule liste. À la fusion, deux charges de même nom deviennent une ligne ; leurs montants s'additionnent, sauf si la personne confirme que c'est la même charge. |
+| Charges fixes et variables | Une seule liste. À la fusion, deux charges de même nom deviennent une ligne ; leurs montants s'additionnent, sauf si la personne confirme que c'est la même charge. Fixe chez l'un et variable chez l'autre : une charge fixe. Voir « Même intitulé ». |
 | Biens, prêts, comptes, placements, objectifs | « À qui » : l'un, l'autre, ou les deux. Obligatoire pour un nouveau bien, prêt, compte ou placement. |
 | Patrimoine, plan, vue d'ensemble | Les deux ensemble par défaut ; un prénom au choix. |
 | Vue d'un prénom | Ce qui est à la personne en entier + la moitié de ce qui est commun (charges comprises). Consultation seulement : on modifie dans « À deux ». |
-| Impôts, fiches de paie | Toujours ceux de la personne connectée. Jamais visibles par l'autre, jamais dans l'historique, jamais dans le plan à deux. |
+| Impôts | Ceux de la personne connectée, tant que les deux n'ont pas donné leur accord. Ensuite : ensemble ou séparément, voir « Impôts à deux ». |
+| Fiches de paie | Chacun les siennes. L'autre n'en voit jamais le détail par mois. |
 | Historique | Chaque ajout, modification et suppression : qui, quand, avant, après. Deux corrections de la même ligne par la même personne en moins de 10 minutes = une ligne. |
 
 À deux = vue de l'un + vue de l'autre, au centime, pour le patrimoine, la saisie et le plan (tests/couple.test.ts, tests/couple-date.test.ts). Exception :
@@ -50,3 +51,24 @@ la projection au-delà d'aujourd'hui, où le rendement attendu dépend de la com
 
 - La saisie du mois n'envoie que les lignes modifiées : elle n'écrase pas ce que l'autre vient de changer.
 - Fusion ou séparation pendant qu'une page est ouverte : l'écriture est refusée et la page se met à jour (`x-space-changed`).
+
+## Même intitulé
+
+- **À la fusion** (`lib/couple/dataset.ts`) : même nom (casse, accents et espaces ignorés) = une ligne, montants additionnés. Fixe chez l'un et variable chez l'autre → charge fixe (`sameGroup`), comme dans le plan. Qui a volontairement le nom dans les deux groupes garde ses deux lignes.
+- **Planifiée par l'un, saisie par l'autre** (`missingCharges`) : la charge planifiée dirait à elle seule ce qui est dû. La part de l'autre est donc planifiée aussi : son montant habituel, sur ses propres mois ; le même jour ; à partir du premier mois commun. Comptes réunis avant cette version : fait une fois, à l'ouverture (`Household.chargesAt`), noté dans l'historique. Retirée ensuite, elle n'est pas recréée.
+- **Liste du mois et Charges fixes** : une ligne par intitulé, au total ; les paiements dessous, une coche pour tous.
+- **Payer une charge** ne reprend jamais, dans le total du mois, le montant qui paie celle de l'autre (`lib/calendar/month.undatedKept`).
+- **Après la fusion** : une catégorie de même nom dans le même groupe est refusée. Même nom dans l'autre groupe : la Saisie propose « Réunir » ou « Garder séparées ». Renommer vers un nom déjà pris propose de réunir.
+- **Renommer, changer de groupe, réunir** (`lib/server/categoryMove.ts`) : totaux, lignes datées, prévisions, charges fixes, objectifs et plan suivent, dans une seule transaction.
+- **Plan** : les mois où une seule personne avait commencé ses saisies ne servent pas de base aux estimations (`lib/couple/coverage.ts`, `MonthActual.partial`).
+
+## Impôts à deux
+
+- **Accord de chacun** (`Household.taxSharing`, `lib/server/taxSharing.ts`). Rien par défaut. Sans les deux accords, `/api/tax/couple` répond 403 et la page reste personnelle. Retirer son accord ferme l'accès tout de suite et efface les calculs communs. Une séparation aussi. L'accord et le retrait sont notés dans l'historique, sans montant.
+- **Ce que l'autre reçoit** : le profil fiscal, le cumul annuel des fiches de paie (pas les mois), les intérêts sans le nom des banques. Chacun ne modifie que son profil.
+- **Ensemble** (`lib/tax/couple.ts`) : une déclaration commune, un profil à deux personnes, le même moteur. Un enfant, un bien ou un prêt déclaré par les deux compte une fois. Deux réponses différentes sont signalées.
+- **Séparément** : deux déclarations, additionnées. La vue d'un prénom montre la sienne.
+- **La loi** : déclaration commune pour les mariés et cohabitants légaux, sauf l'année du mariage, de la déclaration de cohabitation ou de la séparation ; sinon deux déclarations. L'autre calcul reste affichable, marqué « Simulation ». Sources lues le 31/12/2026 : SPF Finances « Mariage et cohabitation » (extrait), Wikifin « La fiscalité des personnes mariées » et « des cohabitants légaux ».
+- **Exonérations personnelles** (dividendes, plus-values, épargne réglementée, épargne-pension) et seuil de la taxe sur les comptes-titres : calculés par personne, puis additionnés.
+- **Quotient conjugal** : jamais appliqué s'il augmente l'impôt (SPF Finances). Paramètre `ipp.quotient.max` : 11 780 € pour les revenus 2026 (aussi Securex, 18/11/2026). Couples dont les deux ont l'âge de la pension : montant distinct, non paramétré.
+- **Plan** : la régularisation retenue est toujours celle que prévoit la loi, et seulement si elle est complète.

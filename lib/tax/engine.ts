@@ -34,7 +34,7 @@ export const emptyAppData = (): AppTaxData => ({
 export { scale } from "@/lib/tax/scale";
 
 // ───────────────────────── Calcul ─────────────────────────
-export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: number, app: AppTaxData, opts: { skipMarginal?: boolean } = {}): TaxResult {
+export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: number, app: AppTaxData, opts: { skipMarginal?: boolean; noQuotient?: boolean } = {}): TaxResult {
   const P = new Params(params, incomeYear, profile.allowProvisional);
   const lines: Line[] = [];
   const warnings: { text: string; step?: string }[] = [];
@@ -42,10 +42,10 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
   const joint = isJoint(profile);
   if (joint == null && profile.persons.length === 2) warnings.push({ text: "Imposition commune ou distincte incertaine : complétez l'état civil.", step: "situation" });
   if (profile.marital === "married" || profile.marital === "legal_cohab") {
-    if (profile.persons.length < 2) warnings.push({ text: "Marié(e) ou cohabitant(e) légal(e) : ajoutez votre partenaire pour une imposition commune correcte.", step: "situation" });
+    if (profile.persons.length < 2 && profile.statusChangedThisYear !== true) warnings.push({ text: "Marié(e) ou cohabitant(e) légal(e) : ajoutez votre partenaire pour une imposition commune correcte.", step: "situation" });
   }
   const isJointCalc = joint === true;
-  const ctx: Ctx = { profile, params, incomeYear, app, P, lines, warnings, region, isJointCalc };
+  const ctx: Ctx = { profile, params, incomeYear, app, P, lines, warnings, region, isJointCalc, noQuotient: opts.noQuotient };
 
   const sc = scaleStep(ctx);
   const pr = personIncomes(ctx);
@@ -58,6 +58,10 @@ export function computeTax(profile: TaxProfile, params: TaxParam[], incomeYear: 
   workBonus(ctx, pr);
   const { muni, ippTotal } = municipalAndSeparate(ctx, pr);
   const { credits, increase, result } = creditsStep(ctx, pr, ippTotal);
+  // Quotient conjugal : jamais appliqué s'il augmente l'impôt (SPF Finances, « Mariage et cohabitation »)
+  if (!opts.noQuotient && pr.some((p) => p.quotientIn > 0)) {
+    const alt = computeTax(profile, params, incomeYear, app, { ...opts, noQuotient: true }); if (alt.ipp.total < r2(ippTotal + (increase ?? 0)) - 0.005) return alt;
+  }
   const { burden, sscTot, regMissing, veh } = otherBurden(ctx, pr, { idx, muni, ippTotal, increase });
   const { totalBurden, grossIncome, indirect, alreadyPaid, stillDue, monthly, waterfall } = householdSummary(ctx, pr, { burden, realEstateTotal, regMissing, veh, maintDeduct, credits, result });
   const marginalRate = opts.skipMarginal ? null : marginal(ctx, pr, ippTotal + sscTot);

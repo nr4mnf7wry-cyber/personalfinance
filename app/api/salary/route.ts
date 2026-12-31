@@ -6,7 +6,7 @@ import { safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
 import { ledgerSchema } from "@/lib/tax/salarySchema";
 
-// Salaire mensuel (document chiffré, strictement personnel : jamais exposé au foyer). GET ?annee=2026
+// Salaire mensuel (document chiffré, personnel ; seul le cumul annuel sort, avec l'accord des deux : lib/server/taxSharing). GET ?annee=2026
 async function getHandler(req: Request) {
   const u = await requireUser({ personal: true }); if (u instanceof NextResponse) return u;
   const year = yearOf(new URL(req.url).searchParams.get("annee"));

@@ -29,6 +29,7 @@ const schema = z.object({
   nonRecurring: z.array(z.string().max(120)).max(200).optional(),
   categoryCleanupDismissed: z.boolean().optional(),
   dismissedProjectSuggestions: z.array(z.string().max(120)).max(100).optional(),
+  keptApart: z.array(z.string().max(200)).max(100).optional(),
   goalAllocationMode: z.enum(["priority", "fixed"]).optional(),
   // Hypothèses du Plan (un seul jeu : objectifs, projection, vue d'ensemble) — paramètres de modèle, modifiables
   assumptions: z.object({

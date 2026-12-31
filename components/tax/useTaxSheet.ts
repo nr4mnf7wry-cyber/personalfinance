@@ -6,15 +6,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
+import { useCouple } from "@/lib/couple/client";
 import { canAutosave, docLoadError, docLoadMessage, docLoadOf, type DocLoad } from "@/lib/docLoad";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { useSalaryLedger } from "@/lib/hooks/useSalaryLedger";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
-import { buildAppData, withLinkedData, budgetNetIncome } from "@/lib/tax/appData";
+import { buildAppData, budgetNetIncome, fillSalary, initialProfile, withLinkedData } from "@/lib/tax/appData";
+import { ownProfile } from "@/lib/tax/couple";
 import { diffResults, summarize, hashInputs } from "@/lib/tax/engine";
 import type { InterestLine } from "@/lib/tax/investments";
 import { rankOpportunities } from "@/lib/tax/opportunities";
-import { emptyProfile, type TaxProfile } from "@/lib/tax/profile";
+import type { TaxProfile } from "@/lib/tax/profile";
 import { profileFromSalary } from "@/lib/tax/salary";
 import { useTaxCompute } from "@/lib/tax/useTaxCompute";
 
@@ -26,6 +28,8 @@ const sentHash = new Map<number, string>();
 export function useTaxSheet(year: number) {
   const s = useWealthSnapshot();
   const toast = useToast();
+  // Impôts partagés avec l'autre personne (lib/tax/couple) : sa fiche est la sienne seule, le partenaire a la sienne
+  const { members, me, tax: sharing } = useCouple(); const alone = sharing?.agreed.length === 2 ? members?.find((m) => m.id === me)?.name ?? null : null;
   // null = pas encore lu ; une lecture en échec est une erreur affichée (jamais « aucun intérêt »)
   const [interest, setInterest] = useState<InterestLine[] | null>(null);
   const [interestError, setInterestError] = useState<string | null>(null);
@@ -67,13 +71,7 @@ export function useTaxSheet(year: number) {
   useEffect(() => {
     if (stored === undefined || !app || profile) return;
     if (stored) { setProfileState(stored); return; }
-    const p = emptyProfile(); const pre = new Set<string>();
-    for (const l of app.loans.filter((l) => l.type === "house" || l.type === "real_estate_investment")) {
-      p.mortgages.push({ label: l.label, debtId: l.debtId, propertyIndex: null, contractYear: l.startYear, interestPaid: null, capitalPaid: null, insurancePaid: null, regionalBenefitClaimed: null });
-      pre.add(`m${p.mortgages.length - 1}`);
-    }
-    for (const l of app.loans.filter((l) => l.type === "car")) { p.vehicles.push({ label: l.label, annualTax: null, registrationTax: null }); pre.add(`v${p.vehicles.length - 1}`); }
-    setPrefilled(pre); setProfileState(p);
+    const x = initialProfile(app); setPrefilled(x.prefilled); setProfileState(x.profile);
   }, [stored, app, profile]);
 
   const setProfile = useCallback((next: TaxProfile) => {
@@ -98,18 +96,10 @@ export function useTaxSheet(year: number) {
   const salary = useSalaryLedger(year);
   const linked = useMemo(() => {
     if (!calcProfile || !app) return null;
-    const out = withLinkedData(calcProfile, app);
-    if (salary.ledger) out.profile.persons.forEach((pp, i) => {
-      const e = pp.employee; if (!e) return;
-      const s = profileFromSalary(salary.ledger!.lines, params, year, i); if (!s) return;
-      if (e.grossTaxable == null && s.grossTaxable != null) {
-        e.grossTaxable = s.grossTaxable; e.monthsCovered = s.monthsCovered; out.linked.add(`p${i}.gross`);
-        if (e.socialContrib == null && s.socialContrib != null) { e.socialContrib = s.socialContrib; out.linked.add(`p${i}.ssc`); }
-        if (e.withholding == null && s.withholding != null) { e.withholding = s.withholding; out.linked.add(`p${i}.withholding`); }
-      }
-    });
+    const out = withLinkedData(alone ? ownProfile(calcProfile, alone) : calcProfile, app);
+    if (salary.ledger) out.profile.persons.forEach((_, i) => fillSalary(out.profile, i, profileFromSalary(salary.ledger!.lines, params, year, i), out.linked));
     return out;
-  }, [calcProfile, app, salary.ledger, params, year]);
+  }, [calcProfile, app, salary.ledger, params, year, alone]);
   // Moteur fiscal dans un Web Worker, mémorisé par empreinte des entrées (lib/tax/useTaxCompute.ts)
   const tax = useTaxCompute(linked?.profile ?? null, params, year, app);
   const result = tax.result;
@@ -145,7 +135,7 @@ export function useTaxSheet(year: number) {
 
   return {
     snapshot: s, loading: s.loading || stored === undefined || !profile || !app, error: s.error ?? docLoadMessage(load, "profil fiscal") ?? salary.loadError ?? s.taxParamsError ?? interestError,
-    profile, setProfile, calculating: calculating || tax.busy, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
+    profile, /** complétude : ce que la fiche calcule (une seule personne si les impôts sont partagés) */ counted: profile && alone ? { ...profile, persons: [profile.persons[0]] } : profile, setProfile, calculating: calculating || tax.busy, salary, linked: linked?.linked ?? new Set<string>(), prefilled, app, params, result, opportunities, oppStates, setOppState,
     save, encryption, lastRun, budgetIncome: budgetNetIncome(s.entriesAll as any[], year), refreshInterest: loadInterest, refresh: () => { s.refresh(); loadInterest(); if (!canAutosave(load)) loadProfile(); if (salary.loadError) salary.reload(); },
   };
 }

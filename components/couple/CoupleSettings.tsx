@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import MergeWizard from "@/components/couple/MergeWizard";
 import MonthSelect, { thisMonth } from "@/components/couple/MonthSelect";
 import { Rings } from "@/components/couple/Rings";
+import TaxAsk from "@/components/tax/TaxAsk";
 import Button, { buttonClass } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { inputClass } from "@/components/ui/Field";
@@ -57,7 +58,7 @@ export default function CoupleSettings({ onChange }: { onChange?: (s: CoupleStat
           if (!(await confirm({ title: "Séparer le compte à deux ?", message: "Chacun retrouve un compte personnel : ses dépenses d'avant, ce qui est à lui en entier, et la moitié du commun.", confirmLabel: "Séparer", danger: true }))) return;
           act(sendJson("/api/couple/separate", "POST"), () => restart("/parametres/foyer"));
         }}>Séparer</Button>
-      </div>{alert}
+      </div><TaxAsk full />{alert}
     </section>
   );
   // Fusion confirmée pour une date future : chacun reste dans son compte jusque-là

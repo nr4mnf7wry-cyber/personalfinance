@@ -79,6 +79,8 @@ model Household {
   mergeChoices     Json?     // fusion confirmée pour une date future : réponses gardées jusque-là
   mergeConfirmedBy String?
   mergeToCheck     Json?     // doublons possibles apparus entre la confirmation et la fusion
+  chargesAt        DateTime? // charges de même intitulé, planifiées par l'un et saisies par l'autre : complétées (une fois)
+  taxSharing       Json?     // impôts à deux : accord de chacun { agreed: { membre: date }, mode: "joint" | "separate" }
 }
 
 // Historique d'un compte à deux : qui a changé quoi, quand (écrit automatiquement par lib/server/history.ts).

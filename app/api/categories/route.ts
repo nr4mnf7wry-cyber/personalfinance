@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { freeName, ownerData, ownerInput } from "@/lib/server/owner";
+import { freeName, ownerData, ownerInput, sameName } from "@/lib/server/owner";
 import { readFailed, safeGet, safeRoute, writeFailed } from "@/lib/server/readError";
 
 // GET /api/categories -> toutes les catégories de l'utilisateur (tous groupes confondus)
@@ -42,6 +42,7 @@ async function postHandler(req: Request) {
   // Revenu d'un compte à deux : à une personne (celle qui l'ajoute par défaut) ou au couple
   const owner = ownerInput(auth, d.group === "revenus" ? d.ownerId === undefined ? auth.actorId : d.ownerId : undefined); if (owner instanceof NextResponse) return owner;
   const name = await freeName(auth, d.group, d.name.trim(), owner);
+  if (await sameName(userId, d.group, name)) return NextResponse.json({ error: "Une catégorie de ce nom existe déjà dans ce groupe" }, { status: 409 });
 
   try {
     const category = await prisma.category.create({

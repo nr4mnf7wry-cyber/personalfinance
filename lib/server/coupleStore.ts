@@ -2,8 +2,9 @@
 // lib/couple/dataset.ts (pures, testées) ; ici, seulement la base. Les comptes d'origine ne sont jamais modifiés.
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { mergeDatasets, splitDataset, suggestPairs, type Choices, type Dataset, type Row } from "@/lib/couple/dataset";
+import { mergeDatasets, missingCharges, splitDataset, suggestPairs, type Choices, type Dataset, type Row } from "@/lib/couple/dataset";
 import type { Member } from "@/lib/couple/names";
+import { localToday } from "@/lib/dates";
 import { prismaBase } from "@/lib/prisma";
 import { openLotTax, readLotTax, sealLotTax } from "@/lib/server/lotTaxStore";
 
@@ -77,14 +78,24 @@ export async function mergeAccounts(householdId: string, members: [Member, Membe
     const source = (m: Member) => { const u = us.find((x) => x.id === m.id); if (!u) throw new Error("Membre absent du foyer"); return u.spaceId ?? u.id; };
     const A = await readDataset(tx, source(members[0])), B = await readDataset(tx, source(members[1]));
     const space = await newSpace(tx, members.map((m) => m.name).join(" et "));
-    await writeDataset(tx, space.id, mergeDatasets(A, B, choices, members, randomUUID));
+    await writeDataset(tx, space.id, mergeDatasets(A, B, choices, members, randomUUID, from));
     // Doublons possibles apparus depuis les réponses (fusion programmée) : signalés, jamais réunis d'office
     const known = new Set(seen); const name = (d: Dataset, kind: string, id: string) => (kind === "cost" ? id : [...d.assets, ...d.debts, ...d.accounts, ...d.goals].find((r) => r.id === id)?.name ?? id);
     const toCheck = !seen ? [] : suggestPairs(A, B).filter((p) => !known.has(pairKey(p))).map((p) => ({ kind: p.kind, a: name(A, p.kind, p.a), b: name(B, p.kind, p.b) }));
-    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: space.id, mergedAt: new Date(), mergeFrom: from, mergeChoices: Prisma.DbNull, mergeConfirmedBy: null, mergeToCheck: toCheck.length ? toCheck : Prisma.DbNull, mergeRequestedBy: null, mergeRequestedAt: null } });
+    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: space.id, mergedAt: new Date(), chargesAt: new Date(), taxSharing: Prisma.DbNull, mergeFrom: from, mergeChoices: Prisma.DbNull, mergeConfirmedBy: null, mergeToCheck: toCheck.length ? toCheck : Prisma.DbNull, mergeRequestedBy: null, mergeRequestedAt: null } });
     await tx.user.updateMany({ where: { id: { in: members.map((m) => m.id) } }, data: { spaceId: space.id } });
     return space.id;
   }, TX);
+}
+
+/** Comptes réunis avant que les charges de même intitulé soient complétées (lib/couple/dataset.missingCharges) : fait une fois. */
+export async function completeCharges(h: { id: string; spaceUserId: string; from: string }, members: Member[], actorId: string): Promise<void> {
+  if (!(await prismaBase.household.updateMany({ where: { id: h.id, chargesAt: null }, data: { chargesAt: new Date() } })).count) return;
+  try {
+    const now = localToday().slice(0, 7); const [year, month] = (h.from > now ? h.from : now).split("-").map(Number);
+    const rows = missingCharges(await readDataset(prismaBase, h.spaceUserId), members, h.from).map((c) => ({ ...c, id: randomUUID(), userId: h.spaceUserId, startYear: year, startMonth: month }) as Row); if (!rows.length) return;
+    await prismaBase.$transaction([prismaBase.fixedCost.createMany({ data: rows as any }), prismaBase.changeLog.createMany({ data: rows.map((c) => ({ userId: h.spaceUserId, actorId, model: "FixedCost", recordId: c.id, action: "auto", label: c.name, changes: [{ f: "Montant", from: null, to: c.amount, t: "eur" }] })) })]);
+  } catch (err) { await prismaBase.household.update({ where: { id: h.id }, data: { chargesAt: null } }).catch(() => {}); throw err; }
 }
 
 /** Séparation : chacun reçoit un compte personnel avec les chiffres de sa vue. L'espace commun est gardé tel quel. */
@@ -96,6 +107,6 @@ export async function separateAccounts(householdId: string, spaceId: string, mem
       await writeDataset(tx, own.id, splitDataset(S, m, randomUUID, h?.mergeFrom ?? null));
       await tx.user.update({ where: { id: m.id }, data: { spaceId: own.id } });
     }
-    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: null, mergedAt: null, mergeFrom: null, mergeToCheck: Prisma.DbNull } });
+    await tx.household.update({ where: { id: householdId }, data: { spaceUserId: null, mergedAt: null, mergeFrom: null, mergeToCheck: Prisma.DbNull, taxSharing: Prisma.DbNull } });
   }, TX);
 }

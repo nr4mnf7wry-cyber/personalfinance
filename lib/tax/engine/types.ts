@@ -17,6 +17,7 @@ export type Line = {
 export type AppTaxData = {
   // Placements (calculés par lib/tax/investments.ts — source unique)
   pensionSavingsFromInvestments: number | null;   // versements épargne-pension de l'année (personne 1)
+  pensionSavingsByPerson?: (number | null)[];      // compte à deux : versements de chacun (remplace le champ précédent)
   dividends: { gross: number; withheld: number; recoverable: number | null; reason?: string } | null;
   regulatedInterest: { holder: string; gross: number; exempt: number; taxable: number; withheld: number }[];
   // épargne réglementée saisie mais paramètre de l'année absent (non répartie par personne)
@@ -27,6 +28,7 @@ export type AppTaxData = {
   cgt: { estimatedTax: number | null; withheld: number; net: number; exemption: number | null; unusedExemption: number | null; ratePct: number | null; reason?: string; incomplete?: string[] } | null;
   unrealizedGain: number | null;                  // plus-value latente approximative (valeur − prix d'acquisition)
   securitiesAccountValue: number | null;          // approximation de la valeur moyenne (taxe sur comptes-titres)
+  securitiesAccounts?: { label: string; value: number }[]; // compte à deux : le seuil de la taxe s'apprécie compte par compte
   employerEquity: { recognized: number; estimated: number; payrollWithheld: number } | null;
   // Dettes : intérêts et capital remboursés dans l'année par prêt
   loans: { debtId: string; label: string; type: string; startYear: number; interest: number; capital: number }[];

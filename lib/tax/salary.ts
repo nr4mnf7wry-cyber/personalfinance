@@ -137,6 +137,7 @@ export const emptyLedger = (): Ledger => ({ lines: [], salaryCategories: [], for
 /** Montants à reporter dans la fiche fiscale (personne `person`), de sorte que la projection annuelle du moteur
  *  (montant × 12 / mois couverts) donne : mois normaux projetés sur 12 + mois particuliers comptés UNE fois.
  *  → montant reporté = Σ mois normaux + Σ mois particuliers × m / 12 (m = mois normaux saisis). null si rien d'exploitable. */
+export type SalarySummary = { monthsCovered: number; grossTaxable: number | null; socialContrib: number | null; withholding: number | null; pendingWithholding: boolean };
 export function profileFromSalary(lines: SalaryLine[], params: TaxParam[], year: number, person: number) {
   const est = lines.filter((l) => l.person === person && l.gross != null).map((l) => estimateLine(l, params, year));
   const normal = est.filter((e) => e.line.kind === "normal"); const special = est.filter((e) => e.line.kind !== "normal");

@@ -1,7 +1,7 @@
 // Étape 6 de l'impôt des personnes physiques : réductions d'impôt (fédérales et régionales),
 // bonus logement régional et bonus à l'emploi fiscal.
 import { r2 } from "@/lib/num";
-import { ageOf, ps, statusOf, sum, type Ctx } from "@/lib/tax/engine/core";
+import { ageOf, pensionOf, ps, statusOf, sum, type Ctx } from "@/lib/tax/engine/core";
 import type { LineStatus, PersonResult, TraceInput, UsedParam } from "@/lib/tax/engine/types";
 
 /** Ajoute une ligne de réduction d'impôt et renvoie le montant retenu (0 si non calculable). */
@@ -21,7 +21,7 @@ export function reductions(ctx: Ctx, pr: PersonResult[], supHolder: number) {
   profile.persons.forEach((person, i) => {
     const p = pr[i]; const d = person.deductions; let total = 0;
     // Épargne-pension
-    const fromInv = i === 0 ? app.pensionSavingsFromInvestments : null;
+    const fromInv = pensionOf(app, i);
     const pension = d.pensionSavings ?? fromInv;
     if (pension != null && pension > 0) {
       const regime = d.pensionRegime ?? "30";

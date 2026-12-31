@@ -12,8 +12,10 @@ import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
 import { proposals, type FixedCost } from "@/lib/calendar/fixedCosts";
 import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
+import { byName } from "@/lib/planner/model";
 
 const FREQ: Record<string, string> = { monthly: "Mensuelle", quarterly: "Trimestrielle", yearly: "Annuelle" };
+const PER: Record<string, number> = { monthly: 1, quarterly: 3, yearly: 12 };
 const field = `${fieldBase} w-full px-3 py-2 mt-1`;
 const now = new Date(); const Y = now.getFullYear(), M = now.getMonth() + 1;
 
@@ -52,10 +54,12 @@ export default function FixedCostsManager() {
       )}
       {list.length === 0 && props.length === 0 ? <EmptyState title="Aucune charge fixe" action={<Button variant="primary" onClick={() => add()}>Ajouter</Button>} /> : list.length > 0 && (
         <ul className="card divide-y divide-line">
-          {list.map((f) => (
+          {byName(list.map((f) => ({ ...f, key: f.id }))).flatMap((g) => [...(g.items.length > 1 ? [g] : []), ...g.items]).map((f) => ("items" in f ? (
+            <li key={f.key} className="px-4 py-3 flex items-center justify-between gap-3 text-sm bg-gray-50/60"><span className="font-medium">{f.name} <span className="text-muted font-normal">× {f.items.length} · par mois</span></span><span className="font-medium"><Amount value={f.items.reduce((a, x) => a + x.amount / (PER[x.frequency] ?? 1), 0)} /></span></li>
+          ) : (
             <li key={f.id}><button type="button" onClick={() => setEdit(f)} className="w-full px-4 py-3 flex items-center justify-between gap-3 text-sm text-left hover:bg-gray-50">
               <span className="min-w-0"><span className="font-medium">{f.name}</span> <span className="text-muted">· le {f.dayOfMonth} · {FREQ[f.frequency] ?? f.frequency}{f.endDate ? ` · jusqu'au ${f.endDate.split("-").reverse().join("/")}` : ""}{f.autoPaid ? " · payée automatiquement" : ""}</span></span>
-              <Amount value={f.amount} /></button></li>))}
+              <Amount value={f.amount} /></button></li>)))}
         </ul>
       )}
       {edit && <Editor f={edit} debts={s.debts as any[]} cats={(s.categories as any[]).filter((c) => c.group === "fixes").map((c) => c.name)} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}

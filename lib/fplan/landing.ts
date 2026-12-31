@@ -42,7 +42,9 @@ export function landing(line: PlanLine, actualsN_1: MonthActual[], actualsN: Mon
   const byN = new Map(actualsN.filter((a) => a.year === N).map((a) => [a.month, a]));
   const byN1 = new Map(actualsN_1.filter((a) => a.year === N - 1).map((a) => [a.month, a]));
   const scheduleOf = (y: number, m: number, pred: (s: ScheduleItem) => boolean = () => true) => schedule.filter((s) => s.year === y && s.month === m && pred(s)).reduce((a, s) => a + s.amount, 0);
-  const usable = (a: MonthActual | undefined): a is MonthActual & { amount: number } => !!a && a.amount != null && (a.complete || settings.incompleteMonths === "flag_only");
+  // Compte à deux : un mois où seule une personne avait commencé (partial) ne sert pas de base dès qu'un mois des deux existe
+  const shared = [...actualsN_1, ...actualsN].some((a) => a.amount != null && !a.partial && (a.year < N || a.month <= M));
+  const usable = (a: MonthActual | undefined): a is MonthActual & { amount: number } => !!a && a.amount != null && (a.complete || settings.incompleteMonths === "flag_only") && !(shared && a.partial);
   // base d'un mois pour les moyennes : réel − ponctuels prévus de ce mois (jamais moyennés)
   const base = (y: number, a: MonthActual & { amount: number }) => a.amount - scheduleOf(y, a.month, isOneOff);
 

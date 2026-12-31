@@ -1,5 +1,6 @@
 // Compte à deux : à qui appartient une ligne (bien, prêt, compte, placement, revenu, objectif).
 import { NextResponse } from "next/server";
+import { norm } from "@/lib/couple/dataset";
 import { withName, type Owner } from "@/lib/couple/names";
 import { prisma } from "@/lib/prisma";
 import type { Auth } from "@/lib/server/api";
@@ -22,4 +23,10 @@ export async function freeName(auth: Pick<Auth, "couple" | "userId">, group: str
   if (!member || group !== "revenus") return name;
   const taken = await prisma.category.findFirst({ where: { userId: auth.userId, group, name, ...(selfId ? { id: { not: selfId } } : {}) }, select: { ownerId: true } });
   return taken && taken.ownerId !== member.id ? withName(name, member.name) : name;
+}
+
+/** Catégorie du même groupe portant déjà ce nom (casse, accents et espaces ignorés). Archivée : le nom est libre, sauf au caractère près. */
+export async function sameName(userId: string, group: string, name: string, selfId?: string): Promise<{ id: string; name: string } | null> {
+  const list = await prisma.category.findMany({ where: { userId, group, ...(selfId ? { id: { not: selfId } } : {}) }, select: { id: true, name: true, archived: true } });
+  return list.find((c) => c.name === name) ?? list.find((c) => !c.archived && norm(c.name) === norm(name)) ?? null;
 }

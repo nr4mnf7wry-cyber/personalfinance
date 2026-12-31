@@ -1,6 +1,6 @@
 "use client";
 // Paramètres › Profil fiscal : le profil (pré-rempli depuis vos dettes, véhicules et fiches de paie) et le salaire mois par mois.
-// Strictement personnel et chiffré ; jamais partagé avec le foyer.
+// Strictement personnel et chiffré ; montré à l'autre personne d'un compte à deux seulement avec l'accord des deux (lib/server/taxSharing).
 import { useRouter, useSearchParams } from "next/navigation";
 import TaxProfileWizard from "@/components/tax/TaxProfileWizard";
 import TaxSalary from "@/components/tax/TaxSalary";

@@ -45,6 +45,8 @@ export type PlanInputRaw = {
   assumptions: { assets: Record<AssetKey, Assumption>; inflationPct: number }; portfolio: Record<AssetKey, number> | null;
   reserveNow: number | null; pension: { year: number; value: number | null } | null; debts: { id: string; remaining: number | null }[] | null;
   partner: PartnerPlan | null;
+  /** compte à deux : premier mois (AAAA-MM) saisi par les deux ; avant, les charges sont celles d'une seule personne */
+  bothSince?: string | null;
   monteCarlo?: { runs: number; seed: number } | null;
 };
 export type InputFlag = { code: string; label: string };
@@ -185,6 +187,7 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
     const id = k.slice("proj:goal:".length); const g = raw.goals?.find((x) => x.row.id === id);
     merged.lines.push({ key: k, group: "projets", label: g?.row.name ?? "Projet", method: "schedule", phasing: { kind: "schedule" }, source: { kind: "project", id } });
   }
+  if (raw.bothSince) for (const [k, months] of Object.entries(merged.actuals)) if (k.startsWith("fix:") || k.startsWith("var:")) merged.actuals[k] = months.map((a) => (monthKey(a.year, a.month) < raw.bothSince! ? { ...a, partial: true } : a));
   const schedules: Record<LineKey, ScheduleItem[]> = {};
   const keys = new Set(merged.lines.map((l) => l.key));
   for (const [k, v] of Object.entries(merged.schedules)) if (keys.has(k)) schedules[k] = v;
