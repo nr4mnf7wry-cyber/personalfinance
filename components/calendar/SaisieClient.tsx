@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useRevenueOwners } from "@/components/couple/revenue";
 import { OwnerMark } from "@/components/couple/Rings";
+import Doubles from "@/components/planner/Doubles";
+import { monthStart } from "@/components/planner/MonthStart";
 import Planner from "@/components/planner/Planner";
 import SalaryInline from "@/components/tax/SalaryInline";
 import Amount from "@/components/ui/Amount";
@@ -60,7 +62,8 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
     <div className="space-y-6">
       <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
       <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
-      <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod}
+      <Doubles onFixed={() => c.reload()} />
+      <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod} intro={monthStart(c, { complete: year * 12 + month < new Date().getFullYear() * 12 + new Date().getMonth() + 1, open: false })}
         renderExtra={(cat, amount, date) => cat && salary.ledger && salaryOf(cat) != null ? (
           <SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={Number(date.slice(0, 4))} month={Number(date.slice(5, 7))}
             person={salaryOf(cat)!} net={amount} params={params} label={cat.name} />) : null} />

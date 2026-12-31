@@ -12,7 +12,7 @@ import type { LineResult, PlanResult } from "@/lib/fplan/computePlan";
 import { FLAG_LABEL, flagCode } from "@/lib/fplan/explain";
 import type { Explain, LandingMethod, PhasingRule } from "@/lib/fplan/types";
 import { PARTNER_LINE } from "@/lib/plan/buildPlanInput";
-import { delta, type Col } from "@/lib/plan/grid";
+import { cellRef, delta, isBaseCol, type Col } from "@/lib/plan/grid";
 
 export type DrawerTarget = { key: string; col: Col };
 const SCHEDULED = new Set(["fixed_cost", "salary", "project", "tax"]);
@@ -63,30 +63,32 @@ export default function CellDrawer({ result, target, readOnly, onClose, onInput,
   if (!target || !r) return null;
   const N = result.baseYear;
   const editable = !readOnly && target.col.editable && !r.isAggregate && year != null;
+  // Année en cours : le calcul d'après les saisies, qu'un montant écrit à la main peut remplacer
+  const base = isBaseCol(target.col), changed = base ? !!r.landing.manual : !!cell?.overridden, value = base ? r.landing.landing : cell?.value ?? null;
   const apply = (t: string) => { const e = onInput(r.line.key, year!, t); setErr(e); if (!e) setText(""); };
   return (
     <Drawer open title={r.line.label} onClose={onClose}
       footer={editable ? <>
-        {cell?.overridden && <Button variant="ghost" onClick={() => apply("")}>Revenir à la référence</Button>}
+        {changed && <Button variant="ghost" onClick={() => apply("")}>{base ? "Revenir aux saisies" : "Revenir à la référence"}</Button>}
         <Button variant="primary" disabled={!text.trim()} onClick={() => apply(text)}>Appliquer</Button>
       </> : undefined}>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-small text-muted mr-1">{target.col.label}</span>
-          {badgesOf(r, year).map((b) => <Badge key={b} kind={b} />)}
+          {badgesOf(r, base ? null : year).map((b) => <Badge key={b} kind={b} />)}
         </div>
         {editable && (
           <div className="space-y-2">
-            <div className="flex items-baseline justify-between text-small"><span className="text-muted">Référence {year}</span><Money value={cell?.ref ?? null} className="font-medium" /></div>
-            <div className="flex items-baseline justify-between text-small"><span className="text-muted">Plan {year}</span><Money value={cell?.value ?? null} className="text-h3 text-ink" /></div>
+            <div className="flex items-baseline justify-between text-small"><span className="text-muted">{base ? "D'après vos saisies" : `Référence ${year}`}</span><Money value={cellRef(r, target.col)} className="font-medium" /></div>
+            <div className="flex items-baseline justify-between text-small"><span className="text-muted">{base ? `Réel ${year}` : `Plan ${year}`}</span><Money value={r.isNew && !changed ? null : value} className="text-h3 text-ink" /></div>
             <label className="block">
               <span className="sr-only">Nouveau montant</span>
-              <input inputMode="decimal" autoComplete="off" data-money-input className={inputClass} placeholder="1 250 · +3% · ×1,02 · =n-1" value={text}
+              <input inputMode="decimal" autoComplete="off" data-money-input className={inputClass} placeholder={base ? "Écrire le montant de l'année" : "1 250 · +3% · ×1,02 · =n-1"} value={text}
                 onChange={(e) => { setText(e.target.value); setErr(null); }} onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) { e.preventDefault(); apply(text); } }}
                 aria-invalid={!!err} aria-describedby={err ? "cell-err" : undefined} />
             </label>
             {err && <p id="cell-err" role="alert" className="text-caption text-negative">{err}</p>}
-            {cell?.overridden && (
+            {!base && cell?.overridden && (
               <label className="block">
                 <span className="text-caption text-muted">Note</span>
                 <input className={inputClass} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => onNote(r.line.key, year!, note)} />

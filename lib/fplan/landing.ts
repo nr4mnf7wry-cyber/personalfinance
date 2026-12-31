@@ -20,7 +20,17 @@ export type LandingResult = {
   /** Ponctuels de l'année N (tous mois) compris dans l'atterrissage : retirés de la base de la référence N+1. */
   oneOffs: number;
   incomplete: boolean; fallback?: "run_rate_first_year"; explain: Explain;
+  /** Montant de l'année N écrit à la main (Plan annuel) : `landing` vaut ce montant, `estimate` ce que donnaient les saisies. */
+  manual?: boolean; estimate?: number | null;
 };
+
+/** Réel de l'année N écrit à la main : il remplace le total calculé (saisies + estimation), gardé dans `estimate`. Aucun mois inventé. */
+export function manualYear(l: LandingResult, value: number, known: boolean): LandingResult {
+  const estimate = known ? l.landing : null; const explain: Explain = { steps: known ? [...l.explain.steps] : [], monthsUsed: known ? [...l.explain.monthsUsed] : [], flags: ["manual_year"] };
+  step(explain, `${l.year}, écrit à la main`, r2(value));
+  const { fallback: _f, ...rest } = l;
+  return { ...rest, method: "manual", landing: r2(value), remaining: r2(value - (l.ytd ?? 0)), incomplete: false, manual: true, estimate, explain };
+}
 
 const METHOD_LABEL: Record<LandingMethod, string> = { schedule: "échéancier", seasonal: "saisonnier", run_rate: "rythme moyen", last_year: "comme l'an passé", manual: "saisie manuelle" };
 const isOneOff = (s: ScheduleItem) => s.kind !== "recurring";

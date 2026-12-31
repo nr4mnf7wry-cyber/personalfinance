@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { occurrencesIn } from "@/lib/calendar/fixedCosts";
+import { settleOccurrences } from "@/lib/calendar/month";
 import { fixedCostsOf } from "@/lib/couple/viewRows";
 import { localToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
-import { recomputeLine } from "@/lib/server/days";
+import { absorbUndated, recomputeLine } from "@/lib/server/days";
 import { foreignIdProblem } from "@/lib/server/ownership";
 import { safeGet, safeRoute } from "@/lib/server/readError";
+import { usualOf } from "@/lib/server/usual";
 
 const ymOf = (q: URLSearchParams) => { const y = Number(q.get("annee")), m = Number(q.get("mois")); return Number.isInteger(y) && y > 1999 && y < 2101 && m >= 1 && m <= 12 ? { y, m } : null; };
 
@@ -22,21 +24,26 @@ async function getHandler(req: Request) {
   // Charges fixes « payées automatiquement » dont la date est passée : enregistrées une fois (statut visible « auto »)
   const today = localToday(); // jour à Bruxelles (Vercel tourne en UTC)
   const existing = await prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } });
-  const due = auth.view ? [] : occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
+  const auto = auth.view ? [] : occurrencesIn(fixedCosts as any, p.y, p.m).filter((o) => !o.unscheduled && o.date <= today && (fixedCosts.find((f) => f.id === o.fixedCostId)?.autoPaid) && !existing.some((d) => d.fixedCostId === o.fixedCostId));
+  // Déjà saisie (total du mois de sa catégorie, ou ligne datée du même montant) : elle n'est pas enregistrée une seconde fois
+  const settled = auto.length ? new Set(settleOccurrences(occurrencesIn(fixedCosts as any, p.y, p.m), existing as any, await prisma.monthEntry.findMany({ where: { userId, year: p.y, month: p.m, group: "fixes" } }),
+    new Set((await prisma.plannedItem.findMany({ where: { userId, year: p.y, month: p.m, paidEntryId: { not: null } }, select: { paidEntryId: true } })).map((x) => x.paidEntryId!))).filter((o) => o.paid || o.covered > 0).map((o) => o.fixedCostId)) : null;
+  const due = auto.filter((o) => !settled!.has(o.fixedCostId));
   for (const o of due) {
     await prisma.dayEntry.create({ data: { userId, date: o.date, year: p.y, month: p.m, group: "fixes", category: o.category, amount: o.amount, fixedCostId: o.fixedCostId, note: "Payée automatiquement", pastOwnerId: fixedCosts.find((f) => f.id === o.fixedCostId)?.pastOwnerId ?? null } });
     await recomputeLine(prisma, { userId, year: p.y, month: p.m, group: "fixes", category: o.category, subCategory: "" });
   }
   const goalIds = (await prisma.goal.findMany({ where: { userId }, select: { id: true } })).map((g) => g.id);
-  const [days, lines, flow, balance, planned, contributions] = await Promise.all([
+  const [days, lines, flow, balance, planned, contributions, usual] = await Promise.all([
     due.length ? prisma.dayEntry.findMany({ where: { userId, year: p.y, month: p.m } }) : Promise.resolve(existing),
     prisma.monthEntry.findMany({ where: { userId, year: p.y, month: p.m }, select: { year: true, month: true, group: true, category: true, subCategory: true, amount: true, undated: true, projectId: true, pastShare: true } }).then((rows) => rows.filter((r) => !("other" in r))),
     prisma.monthFlow.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
     prisma.monthBalance.findUnique({ where: { userId_year_month: { userId, year: p.y, month: p.m } } }),
     prisma.plannedItem.findMany({ where: { userId, year: p.y, month: p.m } }),
     goalIds.length ? prisma.goalContribution.findMany({ where: { goalId: { in: goalIds }, year: p.y, month: p.m } }) : Promise.resolve([]),
+    usualOf(userId, p.y, p.m),
   ]);
-  return NextResponse.json({ days, lines, fixedCosts, flow, balance, planned, contributions });
+  return NextResponse.json({ days, lines, fixedCosts, flow, balance, planned, contributions, usual });
 }
 
 const createSchema = z.object({
@@ -58,7 +65,10 @@ async function postHandler(req: Request) {
   const out = await prisma.$transaction(async (tx) => {
     const e = await tx.dayEntry.create({ data: { userId, year: y, month: m, date: d.date, group: d.group, category: d.category, subCategory: d.subCategory ?? "", amount: d.amount, note: d.note ?? null,
       projectId: d.projectId ?? null, projectLineId: d.projectId ? d.projectLineId ?? null : null, accountId: d.accountId ?? null, fixedCostId: d.fixedCostId ?? null } });
-    await recomputeLine(tx, { userId, year: y, month: m, group: d.group, category: d.category, subCategory: d.subCategory ?? "" });
+    const key = { userId, year: y, month: m, group: d.group, category: d.category, subCategory: d.subCategory ?? "" };
+    // Charge fixe déjà comprise dans le total du mois : elle reçoit une date, elle ne s'ajoute pas
+    if (d.fixedCostId) await absorbUndated(tx, key, d.amount);
+    await recomputeLine(tx, key);
     return e;
   });
   return NextResponse.json(out);

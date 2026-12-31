@@ -1,5 +1,6 @@
 // Compte à deux : fusion, vue par personne, séparation. Règle vérifiée partout : à deux = Camille + Sacha, au centime.
 import { describe, expect, it } from "vitest";
+import { pendingOf } from "@/lib/couple/client";
 import { mergeDatasets, splitDataset, suggestPairs, viewContext, type Dataset, type Row } from "@/lib/couple/dataset";
 import { distinctNames, firstName, shortRevenue, type Member } from "@/lib/couple/names";
 import { viewResult } from "@/lib/couple/viewRows";
@@ -74,6 +75,17 @@ describe("fusion : patrimoine", () => {
     const m = mergeDatasets(x, y, { ...SAME, pairs: [] }, [C, S], ids());
     expect(m.accounts.at(-1)).toMatchObject({ name: "Comptes de Sacha", ownerId: "sacha" });
     expect(m.balances.find((r) => r.month === 11)!.endBalance).toBe(39000); expect(seen(m, S).balances.find((r) => r.month === 11)!.endBalance).toBe(17000);
+  });
+  it("avec un compte neuf : le patrimoine passé reste celui de l'autre, jamais « à compléter » ; un compte sans solde, lui, reste inconnu", () => {
+    const [x] = couple(); x.balances[1].confirmedAt = "2026-11-30T10:00:00.000Z"; x.balances[1].startBalance = 15000;
+    for (const [l, r] of [[x, empty()], [empty(), x]] as [Dataset, Dataset][]) {
+      const m = mergeDatasets(l, r, NONE, l === x ? [C, S] : [S, C], ids());
+      expect(m.balances.map((b) => b.endBalance)).toEqual([15000, 22000]); expect(m.balances[1]).toMatchObject({ startBalance: 15000, confirmedAt: "2026-11-30T10:00:00.000Z" });
+      expect(m.accounts.filter((q) => q.ownerId === "sacha").map((q) => q.name)).toEqual(["Comptes de Sacha"]); // où noter les siens
+      expect(net(m)).toBeCloseTo(net(x), 2); expect(seen(m, S).balances.every((b) => b.endBalance == null)).toBe(true);
+    }
+    const y = empty(); y.accounts = [{ id: "ab1", name: "Compte courant", balance: 0, categoryIds: [], order: 0 }];
+    expect(mergeDatasets(x, y, NONE, [C, S], ids()).balances.map((b) => b.endBalance)).toEqual([null, null]);
   });
   it("part détenue : deux moitiés du même bien font 100 %", () => {
     const [x, y] = couple(); x.assets[0].ownershipPct = 50; y.assets[0].ownershipPct = 50;
@@ -154,5 +166,18 @@ describe("doublons proposés et noms", () => {
     expect(firstName({ name: "Camille Dupont" })).toBe("Camille"); expect(firstName({ name: null, email: "sacha.martin@x.be" })).toBe("Sacha");
     expect(distinctNames([{ id: "1", name: "Alex A" }, { id: "2", name: "Alex B" }]).map((x) => x.name)).toEqual(["Alex", "Alex 2"]);
     expect(shortRevenue("Salaire Camille", "Camille")).toBe("Salaire"); expect(shortRevenue("Camille", "Camille")).toBe("Camille");
+  });
+});
+
+describe("pas encore à deux : l'état est visible", () => {
+  const people = [C, S], base = { me: "camille", members: null, spaceId: null };
+  it("proposition envoyée, reçue, fusion prévue ; rien pour un compte seul ou déjà à deux", () => {
+    const h = (o: object) => ({ people, requestedBy: "camille", from: "2027-01", confirmed: false, ...o });
+    expect(pendingOf({ ...base, household: h({}) })).toEqual({ kind: "waiting", name: "Sacha", from: "2027-01" });
+    expect(pendingOf({ ...base, household: h({ people: [C] }) })).toMatchObject({ kind: "waiting", name: null });
+    expect(pendingOf({ ...base, household: h({ requestedBy: "sacha" }) })).toMatchObject({ kind: "invited", name: "Sacha" });
+    expect(pendingOf({ ...base, household: h({ requestedBy: "sacha", confirmed: true }) })).toMatchObject({ kind: "scheduled", from: "2027-01" });
+    expect(pendingOf({ ...base, household: h({ requestedBy: null }) })).toBeNull(); expect(pendingOf({ ...base, household: null })).toBeNull();
+    expect(pendingOf({ ...base, members: people, spaceId: "e", household: h({}) })).toBeNull();
   });
 });

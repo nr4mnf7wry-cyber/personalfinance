@@ -102,9 +102,25 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     return "Une dépense déjà faite garde sa date";
   }, [c.data, key, patch, run, setFixedOverride]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Total du mois d'une catégorie (saisie sans date), comme dans « Totaux du mois ». null = plus rien de saisi. */
+  const setTotal = useCallback(async (group: "revenus" | "fixes", category: string, total: number | null, label: string): Promise<string | null> => {
+    const line = c.data?.lines.find((l) => l.group === group && l.category === category && !l.subCategory) ?? null; const before = line?.amount ?? null;
+    const dated = (c.data?.days ?? []).filter((d) => d.group === group && d.category === category && !d.subCategory).reduce((a, d) => a + d.amount, 0);
+    const setLocal = (v: number | null) => patch((d) => { const rest = d.lines.filter((l) => !(l.group === group && l.category === category && !l.subCategory));
+      return { ...d, lines: v == null ? rest : [...rest, { ...(line ?? { group, category, subCategory: "" }), amount: v, undated: Math.round((v - dated) * 100) / 100 }] }; });
+    const send = (v: number | null) => sendJson("/api/entries", "POST", { year, month, lines: [{ group, category, subCategory: null, amount: v }] });
+    return run({ apply: () => setLocal(total), rollback: () => setLocal(before), call: () => send(total), label, undo: () => send(before).then((r) => { if (r.ok) setLocal(before); return r.ok ? null : "Annulation impossible"; }) });
+  }, [c.data, patch, run, year, month]);
+  const totalOf = (it: Item) => c.data?.lines.find((l) => l.group === it.group && l.category === it.category && !l.subCategory)?.amount ?? null;
+  /** Habituel, mais pas ce mois-ci : saisi à 0 (l'estimation disparaît, le mois reste complet). */
+  const skipUsual = useCallback((it: Item) => setTotal(it.group as "revenus" | "fixes", it.category, 0, `${it.name} : pas ce mois-ci`), [setTotal]);
+  /** Charge fixe comptée deux fois : le paiement daté reste, le montant sans date en double est retiré. */
+  const fixDouble = useCallback((it: Item) => { const t = totalOf(it); return t == null || it.double == null ? Promise.resolve("Rien à corriger") : setTotal("fixes", it.category, Math.round((t - it.double) * 100) / 100, `${it.name} : double retiré`); }, [setTotal, c.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pay = useCallback(async (it: Item): Promise<string | null> => {
     if (it.status === "paid") return null;
     const date = it.date ?? (today.startsWith(key) ? today : `${key}-01`);
+    if (it.kind === "category" && it.usual != null) return addEntry({ date, group: it.group as DayEntry["group"], category: it.category, amount: it.usual, note: null });
     if (it.kind === "fixed") {
       const tmp = tmpId(); const e = { date, group: "fixes" as const, category: it.category, amount: it.amount, fixedCostId: it.ref.fixedCostId!, note: null };
       let saved: any = null;
@@ -134,6 +150,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
 
   const unpay = useCallback(async (it: Item): Promise<string | null> => {
     if (it.status !== "paid") return null;
+    // Payée par le total du mois (sans date) : ce montant est retiré du total
+    if (it.kind === "fixed" && !it.ref.entryId) { const t = totalOf(it); if (t == null) return "Montant modifiable dans Totaux du mois"; const left = Math.round((t - (it.paidAmount ?? 0)) * 100) / 100; return setTotal("fixes", it.category, left > 0 ? left : null, `${it.name} : paiement annulé`); }
     if (it.kind === "fixed" && it.ref.entryId) {
       const e = c.data?.days.find((d) => d.id === it.ref.entryId); if (!e) return null;
       return run({ apply: () => patch((d) => ({ ...d, days: d.days.filter((x) => x.id !== e.id), lines: addToLine(d.lines, e, -e.amount) })),
@@ -146,7 +164,9 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
 
   const setAmount = useCallback(async (it: Item, amount: number): Promise<string | null> => {
     if (!(amount > 0)) return "Montant positif requis";
+    if (it.kind === "category" && it.usual != null) return addEntry({ date: today.startsWith(key) ? today : `${key}-01`, group: it.group as DayEntry["group"], category: it.category, amount, note: null });
     if (it.kind === "fixed") {
+      if (it.status === "paid" && !it.ref.entryId) { const t = totalOf(it); return t == null ? "Montant modifiable dans Totaux du mois" : setTotal("fixes", it.category, Math.round((t - (it.paidAmount ?? 0) + amount) * 100) / 100, `${it.name} : montant modifié`); }
       if (it.status === "paid" && it.ref.entryId) return setEntryAmount(it.ref.entryId, amount, it.name);
       const f = fixedOf(it); if (!f) return null; const cur = (f.overrides as any)?.[key] ?? {};
       return setFixedOverride(f.id, { ...cur, amount }, `${it.name} : montant de ce mois modifié`);
@@ -225,6 +245,6 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [undo]);
 
-  return { ...c, ctx, plan, model, today, schedule, unschedule, pay, unpay, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
+  return { ...c, ctx, plan, model, today, schedule, unschedule, pay, unpay, skipUsual, fixDouble, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
 }
 export type Planner = ReturnType<typeof usePlanner>;

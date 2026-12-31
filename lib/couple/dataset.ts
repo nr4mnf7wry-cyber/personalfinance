@@ -100,6 +100,8 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
   // Comptes
   const accounts: Row[] = []; const accNames = new Set<string>();
   const unique = (name: string, m: Member, taken: Set<string>) => { let n = name; if (taken.has(n)) n = withName(name, m.name); for (let k = 2; taken.has(n); k++) n = `${withName(name, m.name)} ${k}`; taken.add(n); return n; };
+  // Personne sans compte ni solde (compte neuf) : son passé n'a pas de solde à attendre, le total des deux reste celui de l'autre
+  const blank = sides.map((s) => !s.d.accounts.length && !s.d.balances.some((b) => b.endBalance != null || Object.values(b.accountBalances ?? {}).some((v) => typeof v === "number")));
   sides.forEach((s, i) => {
     for (const a of s.d.accounts) {
       if (twin.has(a.id)) continue;
@@ -122,10 +124,10 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
     const all = { ...(y ?? {}), ...(x ?? {}) }; // compte commun présent des deux côtés : une fois
     // Compte commun détaillé chez l'un, noyé dans le total de l'autre : le total des deux n'est pas connu
     const blurred = same("account").length > 0 && [x, y].some((d) => d && Object.keys(d).some((k) => k.startsWith(LEGACY)));
-    const known = x != null && y != null && !blurred; const [s0, s1] = rows.map((r) => r?.startBalance ?? null);
+    const known = (x != null || blank[0]) && (y != null || blank[1]) && (x ?? y) != null && !blurred; const [s0, s1] = rows.map((r) => r?.startBalance ?? null);
     balances.push({ year: Math.floor((ym - 1) / 12), month: ((ym - 1) % 12) + 1, accountBalances: Object.keys(all).length ? all : null,
-      endBalance: known ? r2(Object.values(all).reduce((t, v) => t + v, 0)) : null, startBalance: known && s0 != null && s1 != null && !same("account").length ? r2(s0 + s1) : null,
-      confirmedAt: known && rows[0]?.confirmedAt && rows[1]?.confirmedAt ? rows[1].confirmedAt : null });
+      endBalance: known ? r2(Object.values(all).reduce((t, v) => t + v, 0)) : null, startBalance: known && (s0 != null || blank[0]) && (s1 != null || blank[1]) && !same("account").length ? r2((s0 ?? 0) + (s1 ?? 0)) : null,
+      confirmedAt: known && (rows[0]?.confirmedAt || blank[0]) && (rows[1]?.confirmedAt || blank[1]) ? (rows[1]?.confirmedAt ?? rows[0]?.confirmedAt ?? null) : null });
   }
 
   // Titres : un seul par ISIN ou symbole ; cours réunis

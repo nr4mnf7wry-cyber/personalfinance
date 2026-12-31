@@ -6,11 +6,11 @@
 // Sans souris : sélectionner un poste → « Planifier » → choisir un jour ; ou sélectionner un jour → « Ajouter ».
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import EntrySheet from "@/components/calendar/EntrySheet";
+import EntrySheet, { type EntryGroup } from "@/components/calendar/EntrySheet";
 import { RevenueContext, RevenueHead, useRevenueOwners, type RevenueOwners } from "@/components/couple/revenue";
 import { useDragDrop, type DropTarget } from "@/components/planner/dnd";
 import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/components/planner/parts";
-import StatementHeader, { type Focus } from "@/components/planner/StatementHeader";
+import StatementHeader, { type Focus, type Intro } from "@/components/planner/StatementHeader";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
 import { activeView } from "@/lib/couple/client";
+import type { Owner } from "@/lib/couple/names";
 import { fetchMonth } from "@/lib/hooks/useCalendarMonth";
 import type { Planner as P, Scope } from "@/lib/hooks/usePlanner";
 import { reducedMotion } from "@/lib/hooks/useReveal";
@@ -31,7 +32,7 @@ const inFocus = (it: Item, f: Focus) => !f || (f === "planifiees" ? it.kind === 
 
 export default function Planner({ p, focus, year, month, onMonth, header, intro, renderExtra }: {
   p: P; focus: "entry" | "overview"; year: number; month: number; onMonth: (y: number, m: number) => void;
-  header?: React.ReactNode; intro?: React.ReactNode; renderExtra?: (category: any, amount: number | null, date: string) => React.ReactNode;
+  header?: React.ReactNode; intro?: Intro; renderExtra?: (category: any, amount: number | null, date: string) => React.ReactNode;
 }) {
   const [highlight, setHighlight] = useState<Focus>(null);
   const toast = useToast();
@@ -44,7 +45,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const [quick, setQuick] = useState<{ date: string; category?: string; group?: "revenus" | "fixes" | "variables"; amount?: number | null } | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [scope, setScope] = useState<{ keys: string[]; date: string; at: { x: number; y: number } } | null>(null);
-  const [sheet, setSheet] = useState<{ open: boolean; initial: DayEntry | null }>({ open: false, initial: null });
+  const [sheet, setSheet] = useState<{ open: boolean; initial: DayEntry | null; start?: EntryGroup; owner?: Owner }>({ open: false, initial: null });
   const [postes, setPostes] = useState(false); // tiroir (tablette) / feuille du bas (mobile)
   const [filter, setFilter] = useState<Filter>("tout");
 
@@ -58,17 +59,25 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
     if (focus !== "entry" || opened.current || !p.model) return;
     if (new URLSearchParams(window.location.search).get("ajouter") !== "1") return;
     opened.current = true; const u = new URL(window.location.href); u.searchParams.delete("ajouter"); window.history.replaceState(window.history.state, "", u.toString());
-    if (window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
-  }, [focus, p.model, p.today]);
+    if (!empty && window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
+  }, [focus, p.model, p.today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView(); // vue d'un prénom : consultation
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
   // Compte à deux : un revenu porte la couleur de la personne
+  const people = useMemo(() => (revenue && p.model ? revenue.group(p.model.panel.revenus.filter((i) => i.kind !== "info"), (i) => i.category).map((g) => {
+    const known = g.items.filter((i) => i.kind !== "category" || i.amount > 0 || i.usual != null || p.data?.lines.some((l) => l.group === "revenus" && l.category === i.category)); const open = known.some((i) => i.usual != null || (i.kind === "planned" && i.status !== "paid"));
+    return { owner: g.owner, name: g.name, estimated: open, value: known.length ? known.reduce((a, i) => a + (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.status === "paid" ? 0 : i.amount), 0) : null };
+  }) : undefined), [revenue, p.model, p.data]);
   const color = useCallback((it: Item) => (it.group === "revenus" && revenue?.colorOf(it.category)) || colorOf(it, pillarOf), [pillarOf, revenue]);
   const byKey = useMemo(() => { const m = new Map<string, Item>(); if (p.model) { for (const it of p.model.items) m.set(it.key, it); for (const s of SECTIONS) for (const it of p.model.panel[s]) m.set(it.key, it); } return m; }, [p.model]);
   const selected = useMemo(() => sel.map((k) => byKey.get(k)).filter(Boolean) as Item[], [sel, byKey]);
 
   const report = useCallback((err: string | null | undefined) => { if (err) toast(err, "error"); }, [toast]);
+  const addTo = useCallback((start?: EntryGroup, owner?: Owner) => { setQuick(null); setPostes(false); setSheet({ open: true, initial: null, start, owner }); }, []);
+  // Aucune catégorie : la saisie complète s'ouvre (la saisie rapide n'aurait rien à proposer)
+  const empty = p.ctx.ready && !p.ctx.cats.some((c) => !c.archived && c.group !== "epargne");
+  const openDay = useCallback((q: NonNullable<typeof quick>) => { if (empty) addTo(); else setQuick(q); }, [empty, addTo]);
 
   // ---- Sélection : clic = un poste ; Maj + clic = plusieurs ----
   const order = useMemo(() => (p.model ? SECTIONS.flatMap((s) => p.model!.panel[s].map((i) => i.key)) : []), [p.model]);
@@ -88,9 +97,9 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const scheduleKeys = useCallback(async (keys: string[], date: string, sc: Scope) => {
     for (const k of keys) { const it = byKey.get(k); if (!it) continue;
       if (it.kind === "category") {
-        const group = it.group === "revenus" ? "revenus" : "variables";
+        const group = it.group === "revenus" || it.group === "fixes" ? it.group : "variables";
         // Montant repris : dernière dépense de la catégorie ce mois-ci, sinon le mois précédent (déjà en cache)
-        let amount = lastAmountFor((p.data?.days ?? []) as any, it.category, group);
+        let amount = it.usual ?? lastAmountFor((p.data?.days ?? []) as any, it.category, group);
         if (amount == null) { const [py, pm] = month === 1 ? [year - 1, 12] : [year, month - 1]; amount = await fetchMonth(py, pm).then((d) => lastAmountFor(d.days as any, it.category, group)).catch(() => null); }
         setSelDay(date); setQuick({ date, category: it.category, group, amount }); continue;
       }
@@ -126,6 +135,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 
   const onPay = useCallback(async (it: Item, paid: boolean) => report(await (paid ? p.pay(it) : p.unpay(it))), [p, report]);
   const onAmount = useCallback(async (it: Item, v: number) => report(await p.setAmount(it, v)), [p, report]);
+  const onFix = useCallback(async (it: Item) => report(await (it.double != null ? p.fixDouble(it) : p.skipUsual(it))), [p, report]);
 
   if (p.error && !p.cal) return <ErrorState message={p.error} onRetry={() => p.reload()} />;
   if (!p.cal || !p.model) return <PlannerSkeleton />;
@@ -135,13 +145,13 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 
   const panel = (
     <PostesPanel m={m} revenue={revenue} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={locked ? undefined : onAmount} onDragStart={onDragStart} drop={!!drag}
-      onAddPlanned={() => setQuick({ date: selDay })} />
+      onFix={locked ? undefined : onFix} onAdd={locked ? undefined : addTo} onAddPlanned={() => openDay({ date: selDay })} />
   );
 
   return (
     <RevenueContext.Provider value={revenue}>
     <div className="planner space-y-4" data-focus={focus}>
-      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} />
+      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} people={people} onPerson={locked ? undefined : (o) => addTo("revenus", o)} onIncome={locked ? undefined : () => addTo("revenus")} />
 
       <div className="planner-toolbar">
         <div className="flex items-center gap-1">
@@ -171,7 +181,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
       {selected.length > 0 && !picking && !locked && (
         <ActionBar items={selected} selDay={selDay} onClear={() => setSel([])}
           onPlan={() => setPicking(sel)} onPlanHere={() => requestSchedule(sel, selDay, { x: window.innerWidth / 2, y: 200 })}
-          onPaid={async () => { for (const it of selected) if (it.status !== "paid" && (it.kind === "fixed" || it.kind === "planned")) report(await p.pay(it)); setSel([]); }}
+          onPaid={async () => { for (const it of selected) if (it.status !== "paid" && (it.kind === "fixed" || it.kind === "planned" || it.usual != null)) report(await p.pay(it)); setSel([]); }}
           onUnschedule={() => { unscheduleKeys(sel); setSel([]); }}
           onDelete={async () => { for (const it of selected) if (it.kind === "planned" || it.kind === "entry") report(await p.removeItem(it)); setSel([]); }} />
       )}
@@ -184,15 +194,15 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
           <div className="space-y-6 min-w-0 lg:order-1">
             <MonthGrid days={cal.days.map((d) => d.date)} lead={lead} byDay={m.byDay} highlight={highlight} today={p.today} selDay={selDay} sel={sel} quick={quick} picking={!!picking} dragging={!!drag}
               color={color} cats={p.ctx.cats} year={year} month={month}
-              onDay={(date, e) => { if (pickDay(date, { x: e.clientX, y: e.clientY })) return; setSelDay(date); setSel([]); if (!locked) setQuick({ date }); }}
-              onDayKey={(date) => { if (pickDay(date)) return; setSelDay(date); if (!locked) setQuick({ date }); }}
+              onDay={(date, e) => { if (pickDay(date, { x: e.clientX, y: e.clientY })) return; setSelDay(date); setSel([]); if (!locked) openDay({ date }); }}
+              onDayKey={(date) => { if (pickDay(date)) return; setSelDay(date); if (!locked) openDay({ date }); }}
               onMoveSel={(d) => { const n = addDays(selDay, d); if (n.startsWith(prefix)) setSelDay(n); }}
               onSelect={onSelect} onDragStart={onDragStart}
-              onQuickSave={async (q) => { const date = quick!.date; setQuick(null); report(await p.quickAdd({ ...q, date })); }} onQuickClose={() => setQuick(null)} />
+              onQuickSave={async (q) => { const date = quick!.date; setQuick(null); report(await p.quickAdd({ ...q, date })); }} onQuickClose={() => setQuick(null)} onQuickNew={() => addTo()} />
             <WeekStrip selDay={selDay} prefix={prefix} byDay={m.byDay} today={p.today} onPick={(d) => { if (pickDay(d)) return; if (!d.startsWith(prefix)) { const [y, mm] = d.split("-").map(Number); onMonth(y, mm); } setSelDay(d); }} />
             <DayPanel date={selDay} items={m.byDay.get(selDay) ?? []} sel={sel} color={color} today={p.today} onSelect={onSelect} onPay={onPay} onAmount={locked ? undefined : onAmount}
               unscheduled={m.panel.a_planifier} onAddItem={(it) => requestSchedule([it.key], selDay, { x: window.innerWidth / 2, y: 240 })}
-              onQuick={() => setQuick({ date: selDay })} onFull={() => setSheet({ open: true, initial: null })}
+              onQuick={() => openDay({ date: selDay })} onFull={() => addTo()}
               onEdit={(it) => { const e = p.data?.days.find((d) => d.id === it.ref.entryId); if (e) setSheet({ open: true, initial: e as DayEntry }); }}
               onRemove={async (it) => report(await p.removeItem(it))} />
           </div>
@@ -220,11 +230,12 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
           {drag.label}{drag.target?.kind === "day" ? ` → ${dayNum(drag.target.date)}` : drag.target?.kind === "list" ? " → à planifier" : ""}
         </div>, document.body)}
 
-      <EntrySheet open={sheet.open} date={selDay} initial={sheet.initial} cats={p.ctx.cats} usage={{}} projects={p.ctx.projects} accounts={p.ctx.accounts}
+      <EntrySheet open={sheet.open} date={selDay} initial={sheet.initial} start={sheet.start} owner={sheet.owner} today={p.today} onCreate={p.ctx.createCategory} cats={p.ctx.cats} usage={{}} projects={p.ctx.projects} accounts={p.ctx.accounts}
         onClose={() => setSheet({ open: false, initial: null })}
         onSubmit={async (e, next) => {
           if (sheet.initial) { const err = await p.update(sheet.initial, e); if (err) return err; setSheet({ open: false, initial: null }); return null; }
-          p.addEntry(e).then(report); if (!next) setSheet({ open: false, initial: null }); return null;
+          // Jour à venir : prévu (compté comme attendu), pas déjà reçu ou payé
+          (e.date > p.today ? p.createPlanned({ date: e.date, name: e.note || e.category, group: e.group, category: e.category, amount: e.amount, projectId: e.projectId ?? null }) : p.addEntry(e)).then(report); if (!next) setSheet({ open: false, initial: null }); return null;
         }}>
         {renderExtra ? (cat, amount) => renderExtra(cat, amount, selDay) : undefined}
       </EntrySheet>
@@ -234,59 +245,67 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onAddPlanned }: {
+const ADD_LABEL: Partial<Record<Section, string>> = { revenus: "Revenu", fixes: "Charge fixe", variables: "Dépense" };
+function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onFix, onAdd, onAddPlanned }: {
   m: NonNullable<P["model"]>; revenue: RevenueOwners | null; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
-  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onAddPlanned: () => void;
+  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup, owner?: Owner) => void; onAddPlanned: () => void;
 }) {
   return (
     <div data-drop-list className={`planner-panel ${drop ? "is-drop-zone" : ""}`}>
-      {SECTIONS.map((s) => <PanelSection key={s} s={s} revenue={s === "revenus" ? revenue : null} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
+      {SECTIONS.map((s) => <PanelSection key={s} s={s} total={m.totals[s]} onFix={onFix} onAdd={onAdd} revenue={s === "revenus" ? revenue : null} items={m.panel[s]} sel={sel} color={color} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} />)}
       <button type="button" data-edit className="text-small text-muted hover:text-ink px-2 py-2" onClick={onAddPlanned}>+ Prévoir une dépense</button>
       {drop && <p className="text-caption text-muted px-2 pb-2">À planifier</p>}
     </div>
   );
 }
-const PanelSection = memo(function PanelSection({ s, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart }: {
-  s: Section; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
+const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart, onFix, onAdd }: {
+  s: Section; /** chiffre de la synthèse */ total: number | null; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup, owner?: Owner) => void; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
   onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
 }) {
-  const total = items.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
-  // Catégories sans dépense : regroupées sur une ligne (rien n'est caché, la liste reste lisible)
-  const zero = items.filter((i) => i.kind === "category" && i.amount === 0);
-  const shown = items.filter((i) => !(i.kind === "category" && i.amount === 0));
-  const row = (it: Item) => <ItemRow key={it.key} it={it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} />;
-  const sum = (l: Item[]) => l.reduce((a, i) => a + (i.kind === "category" ? i.amount : i.paidAmount ?? i.amount), 0);
+  // Catégories sans montant : regroupées sur une ligne (rien n'est caché, la liste reste lisible)
+  const none = (i: Item) => i.kind === "category" && i.amount === 0 && i.usual == null;
+  const zero = items.filter(none), shown = items.filter((i) => !none(i));
+  const trail = (it: Item) => (!onFix ? undefined : it.double != null ? <Button variant="ghost" size="sm" aria-label={`Retirer le double de ${it.name}`} onClick={() => onFix(it)}>Retirer</Button>
+    : it.kind === "category" && it.usual != null && it.amount === 0 ? <Button variant="ghost" size="sm" className="planner-skip" aria-label={`${it.name} : pas ce mois-ci`} title="Pas ce mois-ci" onClick={() => onFix(it)}>×</Button> : undefined);
+  const row = (it: Item) => <ItemRow key={it.key} it={it.double != null ? { ...it, name: `${it.name} · compté deux fois` } : it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} trailing={trail(it)} />;
+  const sum = (l: Item[]) => l.reduce((a, i) => a + (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.paidAmount ?? i.amount), 0);
+  const add = ADD_LABEL[s] && onAdd ? (who?: string, owner?: Owner) => <button type="button" data-edit className="planner-addrow" aria-label={`Ajouter : ${ADD_LABEL[s]!.toLowerCase()}${who ? `, ${who}` : ""}`} onClick={() => onAdd(s as EntryGroup, owner)}>+ {ADD_LABEL[s]}</button> : null;
+  if (!items.length && !add) return null; // « Planifiées », « À planifier » : seulement s'il y en a
   return (
     <details open className="planner-section">
-      <summary><span>{SECTION_LABEL[s]} <span className="text-muted font-normal tabular-nums">{items.length}</span></span><span className="planner-sectiontotal"><Amount value={total} digits={0} subtle /></span></summary>
+      <summary><span>{SECTION_LABEL[s]}{items.length > 0 && <> <span className="text-muted font-normal tabular-nums">{items.length}</span></>}</span><span className="planner-sectiontotal">{total == null || (!items.length && !total) ? "—" : <Amount value={total} digits={0} subtle />}</span></summary>
       {revenue ? revenue.group(items, (it) => it.category).map((g) => (
         <section key={g.owner ?? "both"} aria-label={`Revenus, ${g.name}`} className="revenue-group">
-          <RevenueHead owner={g.owner} name={g.name} total={sum(g.items)} />
-          <ul>{g.items.map((it) => row(it.kind === "category" ? { ...it, name: revenue.short(it.category) } : it))}</ul>
+          <RevenueHead owner={g.owner} name={g.name} total={g.items.length ? sum(g.items) : undefined} />
+          {g.items.length > 0 && <ul>{g.items.map((it) => row(it.kind === "category" ? { ...it, name: revenue.short(it.category) } : it))}</ul>}
+          {g.owner && add?.(g.name, g.owner)}
         </section>
-      )) : items.length === 0 ? null : (
-        <ul>
-          {shown.map(row)}
-          {zero.length > 0 && (
-            <li className="list-none">
-              <details className="planner-zero">
-                <summary>{zero.length} catégorie{zero.length > 1 ? "s" : ""} sans dépense</summary>
-                <ul>{zero.map(row)}</ul>
-              </details>
-            </li>
-          )}
-        </ul>
+      )) : (
+        <>
+          {items.length > 0 && <ul>
+            {shown.map(row)}
+            {zero.length > 0 && (
+              <li className="list-none">
+                <details className="planner-zero">
+                  <summary>{zero.length} catégorie{zero.length > 1 ? "s" : ""} sans {s === "revenus" ? "revenu" : "dépense"}</summary>
+                  <ul>{zero.map(row)}</ul>
+                </details>
+              </li>
+            )}
+          </ul>}
+          {add?.()}
+        </>
       )}
     </details>
   );
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today, selDay, sel, quick, picking, dragging, color, cats, year, month, onDay, onDayKey, onMoveSel, onSelect, onDragStart, onQuickSave, onQuickClose }: {
+const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today, selDay, sel, quick, picking, dragging, color, cats, year, month, onDay, onDayKey, onMoveSel, onSelect, onDragStart, onQuickSave, onQuickClose, onQuickNew }: {
   days: string[]; lead: number; byDay: Map<string, Item[]>; highlight: Focus; today: string; selDay: string; sel: string[]; quick: { date: string; category?: string; group?: any; amount?: number | null } | null; picking: boolean; dragging: boolean;
   color: (it: Item) => string; cats: { name: string; group: string; archived?: boolean }[]; year: number; month: number;
   onDay: (date: string, e: React.MouseEvent) => void; onDayKey: (date: string) => void; onMoveSel: (d: number) => void; onSelect: (it: Item, e: React.MouseEvent) => void;
-  onDragStart: (e: React.PointerEvent, it: Item) => void; onQuickSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onQuickClose: () => void;
+  onDragStart: (e: React.PointerEvent, it: Item) => void; onQuickSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onQuickClose: () => void; onQuickNew: () => void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!picking) return; (grid.current?.querySelector(`[data-drop-day="${selDay}"]`) as HTMLElement | null)?.focus(); }, [picking, selDay]);
@@ -323,7 +342,7 @@ const MonthGrid = memo(function MonthGrid({ days, lead, byDay, highlight, today,
               {items.length > MAX_CHIPS && <span className="planner-more">+{items.length - MAX_CHIPS} autre{items.length - MAX_CHIPS > 1 ? "s" : ""}</span>}
             </div>
             <span className="planner-add" data-edit aria-hidden="true">+</span>
-            {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} initialAmount={quick.amount} onSave={onQuickSave} onClose={onQuickClose} />}
+            {quick?.date === date && <QuickEntry date={date} future={date > today} cats={cats} initialCategory={quick.category} initialGroup={quick.group} initialAmount={quick.amount} onSave={onQuickSave} onClose={onQuickClose} onNew={onQuickNew} />}
           </div>
         );
       })}
@@ -417,7 +436,7 @@ function ActionBar({ items, selDay, onClear, onPlan, onPlanHere, onPaid, onUnsch
   items: Item[]; selDay: string; onClear: () => void; onPlan: () => void; onPlanHere: () => void; onPaid: () => void; onUnschedule: () => void; onDelete: () => void;
 }) {
   const movable = items.some((i) => i.draggable && i.kind !== "category");
-  const payable = items.some((i) => i.status !== "paid" && (i.kind === "fixed" || i.kind === "planned"));
+  const payable = items.some((i) => i.status !== "paid" && (i.kind === "fixed" || i.kind === "planned" || i.usual != null));
   const unsched = items.some((i) => i.date && i.status !== "paid" && i.kind !== "entry" && i.kind !== "category");
   const deletable = items.some((i) => i.kind === "planned" || i.kind === "entry");
   return (

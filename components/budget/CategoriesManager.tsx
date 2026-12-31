@@ -4,6 +4,7 @@
 // Renommer ou changer de groupe met aussi à jour l'historique déjà saisi (géré par l'API).
 import { useEffect, useState } from "react";
 import CategoryCleanup from "@/components/budget/CategoryCleanup";
+import StarterChips from "@/components/budget/StarterChips";
 import Button from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { fieldBase } from "@/components/ui/Field";
@@ -37,8 +38,8 @@ export default function CategoriesManager() {
     if (!res.ok) setError(await errorOf(res, "La modification a échoué."));
     load();
   }
-  async function add(g: Group) {
-    const name = newName[g].trim();
+  async function add(g: Group, picked?: string) {
+    const name = (picked ?? newName[g]).trim();
     if (!name) return;
     const res = await sendJson("/api/categories", "POST", { group: g, name });
     if (!res.ok) { setError(await errorOf(res, "Création impossible.")); return; }
@@ -105,6 +106,7 @@ export default function CategoriesManager() {
                 <Button variant="secondary" onClick={() => add(g)} disabled={!newName[g].trim()}>{msg("budget.privateInvestments.ajouter")}</Button>
               </div>
             </div>
+            <StarterChips group={g} existing={list.map((c) => c.name)} onPick={(n) => add(g, n)} className="mt-2" />
           </section>
         );
       })}

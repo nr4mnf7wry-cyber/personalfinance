@@ -81,6 +81,8 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
   function content() {
   if (plan.error) return <ErrorState message="Plan indisponible" />;
   if (plan.loading || s.loading) return <PageSkeleton rows={3} />;
+  // Compte neuf : ni patrimoine ni épargne connus, rien à projeter (pas de courbe à 0 €)
+  if (proj && s.nothingYet && proj.added.every((a) => !a.amount)) return <Statement label="Patrimoine net" value={null} unknown="À compléter" status={[{ text: "Plan annuel", href: "/plan/annuel" }, { text: "Comptes", href: "/input" }, { text: "Actifs et dettes", href: "/patrimoine" }]} />;
   if (!proj || !rows) return <EmptyState title="Plan à compléter" action={<Link href="/plan/annuel" className="underline">Plan annuel</Link>} />;
   const n = proj.input.years; const added = proj.added.reduce((a, x) => a + x.amount, 0); const start = s.totalWealth; const repaid = rows.d[0] - rows.d[n]; const end = proj.added[proj.added.length - 1].year;
   const financial0 = proj.input.startValue; const financialN = net ? net.p50[n] - rows.a[n] + rows.d[n] : null;
@@ -111,11 +113,11 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
       <table className="w-full text-sm proj-table">
         <thead><tr className="text-caption text-muted"><th className="text-left font-normal">&nbsp;</th><th className="text-right font-normal">Aujourd&apos;hui</th><th className="text-right font-normal">Fin {end}</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Comptes et placements</th><td><Amount value={financial0} digits={0} /></td><td>{financialN == null ? "…" : <Amount value={financialN} digits={0} />}</td></tr>
+          <tr><th scope="row">Comptes et placements</th><td>{s.nothingYet ? "—" : <Amount value={financial0} digits={0} />}</td><td>{financialN == null ? "…" : <Amount value={financialN} digits={0} />}</td></tr>
           {rows.assets.map((a) => <tr key={a.id}><th scope="row"><Link href={`/patrimoine/actifs/${a.id}`} className="hover:underline underline-offset-2">{a.name}</Link></th><td><Amount value={a.v[0]} digits={0} /></td><td><Amount value={a.v[n]} digits={0} /></td></tr>)}
           {rows.loans.map((l) => <tr key={l.id}><th scope="row"><Link href={`/patrimoine/prets/${l.id}`} className="hover:underline underline-offset-2">{l.name}</Link></th><td>−<Amount value={l.v[0]} digits={0} /></td><td>{l.v[n] > 0.5 ? <>−<Amount value={l.v[n]} digits={0} /></> : <Amount value={0} digits={0} />}</td></tr>)}
         </tbody>
-        <tfoot><tr><th scope="row">Patrimoine net</th><td><Amount value={start} digits={0} /></td><td>{net ? <Amount value={net.p50[n]} digits={0} /> : "…"}</td></tr></tfoot>
+        <tfoot><tr><th scope="row">Patrimoine net</th><td>{s.nothingYet ? "—" : <Amount value={start} digits={0} />}</td><td>{net ? <Amount value={net.p50[n]} digits={0} /> : "…"}</td></tr></tfoot>
       </table>
     </div>
   );

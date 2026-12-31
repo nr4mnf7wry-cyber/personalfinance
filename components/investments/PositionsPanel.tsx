@@ -21,7 +21,7 @@ import { msg } from "@/lib/i18n/investments";
 import { TOB_CLASS_LABEL } from "@/lib/tax/investments";
 const SOURCE_LABEL: Record<string, string> = { market: "Cours de marché", eodhd: "VNI (EODHD)", manual: "Saisie manuelle", statement: "Relevé" };
 
-export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; items: HoldingValue[] }) {
+export default function PositionsPanel({ snapshot: s, items, emptyAction }: { snapshot: any; items: HoldingValue[]; /** aucune position : par où commencer */ emptyAction?: React.ReactNode }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [lotsOpen, setLotsOpen] = useState<string | null>(null);
   // Une ligne par titre, dépliable en lots (achats et actions reçues restent séparables)
@@ -35,7 +35,7 @@ export default function PositionsPanel({ snapshot: s, items }: { snapshot: any; 
   const { members } = useCouple();
   const holders = (key: string) => (members ? Array.from(new Set(allLots.filter((l) => l.key === key && l.remaining > 0).map((l) => l.ownerId ?? null))) : []);
 
-  if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} />;
+  if (items.length === 0) return <EmptyState title={msg("investments.positionsPanel.aucune_position_detenue")} action={emptyAction} />;
 
   return (
     <div className="space-y-6">

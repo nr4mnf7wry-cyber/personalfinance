@@ -53,36 +53,42 @@ export const ItemRow = memo(function ItemRow({ it, color, selected, onSelect, on
   it: Item; color: string; selected: boolean; onSelect: (it: Item, e: React.MouseEvent) => void; onPay?: (it: Item, paid: boolean) => void; onAmount?: (it: Item, v: number) => void;
   onDragStart?: (e: React.PointerEvent, it: Item) => void; showDate?: boolean; trailing?: React.ReactNode;
 }) {
-  const payable = it.kind === "fixed" || it.kind === "planned";
-  const isCat = it.kind === "category";
+  const isCat = it.kind === "category", usual = isCat && it.usual != null;
+  const payable = it.kind === "fixed" || it.kind === "planned" || (usual && !!onPay);
+  if (it.kind === "info") return (
+    <li className="planner-row is-info" data-row={it.key}><span className="w-3 shrink-0" aria-hidden="true" /><span className="w-4 shrink-0" aria-hidden="true" /><span className="w-[3px] shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-muted">{it.name}</span><span className="text-small tabular-nums text-muted"><Amount value={it.amount} digits={dg(it.amount)} /></span><StatusMark status={it.status} /></li>
+  );
   return (
     <li className={`planner-row group ${selected ? "is-selected" : ""} ${it.status === "paid" && !isCat ? "is-paid" : ""}`} onClick={(e) => onSelect(it, e)} data-row={it.key}>
       {it.draggable && onDragStart ? (
         <span data-edit className="planner-handle" onPointerDown={(e) => onDragStart(e, it)} aria-hidden="true" title="Glisser vers un jour">⋮⋮</span>
       ) : <span className="w-3 shrink-0" aria-hidden="true" />}
       {payable ? (
-        <input type="checkbox" data-edit className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} payé`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
+        <input type="checkbox" data-edit className="planner-check" checked={it.status === "paid"} aria-label={`${it.name} ${it.group === "revenus" ? "reçu" : "payé"}`} onClick={(e) => e.stopPropagation()} onChange={(e) => onPay?.(it, e.target.checked)} />
       ) : <span className="w-4 shrink-0" aria-hidden="true" />}
       <span className="h-4 w-[3px] rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
       <button type="button" className="min-w-0 flex-1 text-left truncate focus-visible:underline" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onSelect(it, e); }}>
         {isCat ? it.name : <RevenueName name={it.name} group={it.group} category={it.category} />}
         {showDate && it.date && <span className="text-caption text-muted"> · {dayLabel(it.date)}</span>}
       </button>
-      <span className={`text-small ${isCat && it.amount === 0 ? "text-muted" : ""}`}>
-        {onAmount && it.editableAmount && it.kind !== "category" ? <InlineAmount value={it.paidAmount ?? it.amount} label={it.name} onSave={(v) => onAmount(it, v)} /> : <span className="tabular-nums"><Amount value={isCat ? it.amount : it.paidAmount ?? it.amount} digits={dg(isCat ? it.amount : it.paidAmount ?? it.amount)} subtle /></span>}
+      <span className={`text-small ${isCat && (it.amount === 0 || usual) ? "text-muted" : ""}`}>
+        {usual ? <span className="planner-usual" title="Estimé d'après vos derniers mois">{it.amount > 0 && <><Amount value={it.amount} digits={dg(it.amount)} /> + </>}<span aria-label="environ">≈ </span>{onAmount ? <InlineAmount value={it.usual!} label={it.name} onSave={(v) => onAmount(it, v)} /> : <span className="tabular-nums"><Amount value={it.usual!} digits={dg(it.usual!)} /></span>}</span>
+          : onAmount && it.editableAmount && it.kind !== "category" ? <InlineAmount value={it.paidAmount ?? it.amount} label={it.name} onSave={(v) => onAmount(it, v)} /> : <span className="tabular-nums"><Amount value={isCat ? it.amount : it.paidAmount ?? it.amount} digits={dg(isCat ? it.amount : it.paidAmount ?? it.amount)} subtle /></span>}
       </span>
-      {!isCat && <StatusMark status={it.status} overdue={it.overdue} />}
+      {(!isCat || usual) && <StatusMark status={it.status} overdue={it.overdue} />}
       {trailing && <span data-edit className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{trailing}</span>}
     </li>
   );
 });
 
 /** Saisie rapide dans un jour : montant + catégorie. Entrée enregistre, Tab passe au champ suivant, Échap ferme. */
-export function QuickEntry({ date, future, cats, initialCategory, initialGroup, initialAmount, onSave, onClose }: {
+export function QuickEntry({ date, future, cats, initialCategory, initialGroup, initialAmount, onSave, onClose, onNew }: {
   date: string; future: boolean; cats: { name: string; group: string; archived?: boolean }[]; initialCategory?: string; initialGroup?: "revenus" | "fixes" | "variables";
   /** Dernier montant connu de la catégorie glissée : pré-rempli et sélectionné (taper le remplace, Entrée le valide). */
   initialAmount?: number | null;
   onSave: (q: { amount: number; category: string; group: "revenus" | "fixes" | "variables" }) => void; onClose: () => void;
+  /** « Nouvelle catégorie… » : la saisie complète, où l'on peut la créer */ onNew?: () => void;
 }) {
   const [expr, setExpr] = useState(initialAmount != null ? String(initialAmount).replace(".", ",") : ""); const [cat, setCat] = useState(initialCategory ? `${initialGroup ?? "variables"}|${initialCategory}` : ""); const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
@@ -101,7 +107,7 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
       <div className="flex gap-1.5">
         <input ref={ref} inputMode="decimal" placeholder="0,00" aria-label="Montant" aria-invalid={err === "Montant"} value={expr} onChange={(e) => { setExpr(e.target.value); setErr(null); }}
           className={`${fieldBase} w-20 px-2 py-1 text-right tabular-nums`} />
-        <select aria-label="Catégorie" aria-invalid={err === "Catégorie"} value={cat} onChange={(e) => { setCat(e.target.value); setErr(null); }} className={`${fieldBase} min-w-0 flex-1 px-2 py-1 text-small`}>
+        <select aria-label="Catégorie" aria-invalid={err === "Catégorie"} value={cat} onChange={(e) => { if (e.target.value === "+" && onNew) { onNew(); return; } setCat(e.target.value); setErr(null); }} className={`${fieldBase} min-w-0 flex-1 px-2 py-1 text-small`}>
           <option value="">Catégorie…</option>
           {(["variables", "fixes", ...(revenue ? [] : ["revenus" as const])] as const).map((g) => (
             <optgroup key={g} label={g === "variables" ? "Variables" : g === "fixes" ? "Charges fixes" : "Revenus"}>
@@ -111,6 +117,7 @@ export function QuickEntry({ date, future, cats, initialCategory, initialGroup, 
           {revenue?.group(opts.filter((c) => c.group === "revenus"), (c) => c.name).map((x) => (
             <optgroup key={x.owner ?? "both"} label={`Revenus, ${x.name}`}>{x.items.map((c) => <option key={c.name} value={`revenus|${c.name}`}>{revenue.short(c.name)}</option>)}</optgroup>
           ))}
+          {onNew && <option value="+">Nouvelle catégorie…</option>}
         </select>
       </div>
       {err && <p role="alert" className="text-caption text-negative mt-1">{err === "Montant" ? "Indiquez un montant" : "Choisissez une catégorie"}</p>}

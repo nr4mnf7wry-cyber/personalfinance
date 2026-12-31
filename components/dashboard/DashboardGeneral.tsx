@@ -51,11 +51,13 @@ export default function DashboardGeneral() {
   // Épargne totale : dernier mois dont le solde de fin est connu (stock), avec sa variation séparée en épargne / effet marché
   const savings = useMemo(() => {
     if (s.loading) return null;
-    const withBal = (s.monthTotals as any[]).filter((t) => t.hasBalances && t.year * 12 + t.month <= CY * 12 + CM).slice(-1)[0];
+    // (même sans aucune dépense saisie : un compte neuf qui note seulement ses soldes a déjà une épargne totale)
+    const withBal = (s.balancesCapped as any[]).filter((b) => flowEnd(b) != null && b.year * 12 + b.month <= CY * 12 + CM).sort((a, b) => a.year * 12 + a.month - b.year * 12 - b.month).slice(-1)[0] as { year: number; month: number } | undefined;
     if (!withBal) return null;
+    const month = (s.monthTotals as any[]).find((t) => t.year === withBal.year && t.month === withBal.month);
     const bal = (y: number, m: number) => (s.balancesCapped as any[]).find((b) => b.year === y && b.month === m);
     const pm = withBal.month === 1 ? [withBal.year - 1, 12] : [withBal.year, withBal.month - 1];
-    return monthSavings(withBal, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1])?.endBalance ?? null, flowEnd(bal(withBal.year, withBal.month)),
+    return monthSavings(month, legacySavings(s.entriesAll as any[], withBal.year, withBal.month), bal(pm[0], pm[1])?.endBalance ?? null, flowEnd(bal(withBal.year, withBal.month)),
       { tx: s.transactions as any[], instruments: s.instruments as any[], histories: s.histories, rates: s.rates }, withBal.year, withBal.month, { excludeLocked: prefs.excludeLockedSavings });
   }, [s, prefs.excludeLockedSavings]);
 
@@ -71,10 +73,10 @@ export default function DashboardGeneral() {
       <div className="rise space-y-8">
       <PageHeader title={msg("dashboard.dashboardGeneral.vue_d_ensemble")} />
 
-      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
-        explain={<ChangeLine change={wealthChange(s)} />}
-        aside={[{ label: "Actifs", value: s.totalWealth + s.totalDebtRemaining }, { label: "Dettes", value: s.totalDebtRemaining }]}
-        status={[...(active.error ? [{ text: "Plan indisponible" }] : []), ...(s.liquidBalance == null ? [{ text: "Comptes à compléter", href: "/input" }] : []), ...(wealthStatus(s) ? [{ text: wealthStatus(s)!.status === "stale" ? "Cours à mettre à jour" : "Cours à compléter", href: "/patrimoine/investissements" }] : []),
+      <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.nothingYet ? null : s.totalWealth}
+        unknown={<Link href="/patrimoine" className="underline decoration-1 underline-offset-4">À compléter</Link>} explain={s.nothingYet ? undefined : <ChangeLine change={wealthChange(s)} />}
+        aside={s.nothingYet ? undefined : [{ label: "Actifs", value: s.totalWealth + s.totalDebtRemaining }, { label: "Dettes", value: s.totalDebtRemaining }]}
+        status={[...(active.error ? [{ text: "Plan indisponible" }] : []), ...(s.liquidBalance == null && !s.nothingYet ? [{ text: "Comptes à compléter", href: "/input" }] : []), ...(wealthStatus(s) ? [{ text: wealthStatus(s)!.status === "stale" ? "Cours à mettre à jour" : "Cours à compléter", href: "/patrimoine/investissements" }] : []),
           ...alerts.map((a) => ({ tone: a.severity === "action" ? "negative" as const : "warning" as const, text: <>{a.href ? <Link href={a.href}>{a.title}</Link> : a.title} <button type="button" className="no-underline text-muted hover:text-ink" onClick={() => act(a, "dismiss")} aria-label={`Ignorer : ${a.title}`}>×</button></> }))]}>
         <WealthTrend s={s} />
       </Statement>
@@ -108,7 +110,7 @@ export default function DashboardGeneral() {
         <section className="space-y-2" aria-label="Reste à dépenser ce mois">
           <h2 className="text-small text-muted"><Link href="/plan" className="hover:underline underline-offset-2">Reste à dépenser ce mois</Link></h2>
           <p className={`overview-figure ${t?.reste != null && t.reste < 0 ? "text-negative" : ""}`}>{t?.reste == null ? "—" : <Amount value={t.reste} digits={0} />}</p>
-          <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <><Amount value={t.perDay} digits={0} /> par jour · {t.daysLeft} j</> : t && t.income == null ? "Revenus à compléter" : ""}</p>
+          <p className="text-small text-muted tabular-nums">{t?.perDay != null ? <><Amount value={t.perDay} digits={0} /> par jour · {t.daysLeft} j</> : t && t.income == null ? <Link href="/input?ajouter=1" className="text-accent-strong hover:underline">Revenus à compléter</Link> : ""}</p>
         </section>
 
         <section className="space-y-2" aria-label="Objectifs">

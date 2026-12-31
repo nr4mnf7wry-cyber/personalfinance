@@ -25,6 +25,7 @@ export default function FixedCostsManager() {
   useEffect(() => { load(); }, []);
   const props = useMemo(() => (list && !s.loading ? proposals(s.entriesAll as any[], list, Y, M) : []), [list, s.loading, s.entriesAll]);
   if (!list || s.loading) return <PageSkeleton rows={4} />;
+  const add = () => setEdit({ id: "", name: "", category: "", amount: 0, dayOfMonth: 1, frequency: "monthly", startYear: Y, startMonth: M, endDate: null, autoPaid: false, provision: false, confirmed: true });
   async function confirmProposal(p: (typeof props)[number]) {
     const day = days[p.name]; if (!day) { toast("Indiquez le jour du prélèvement", "error"); return; }
     const r = await sendJson("/api/fixed-costs", "POST", { name: p.name, category: p.name, amount: Math.round(p.typical * 100) / 100, dayOfMonth: day, frequency: "monthly", startYear: Y, startMonth: M, confirmed: true }).catch(() => null);
@@ -33,7 +34,7 @@ export default function FixedCostsManager() {
   }
   return (
     <div className="space-y-8">
-      <PageHeader title="Charges fixes" menu={[{ label: "Ajouter une charge fixe", onClick: () => setEdit({ id: "", name: "", category: "", amount: 0, dayOfMonth: 1, frequency: "monthly", startYear: Y, startMonth: M, endDate: null, autoPaid: false, provision: false, confirmed: true }) }]} />
+      <PageHeader title="Charges fixes" menu={[{ label: "Ajouter une charge fixe", onClick: () => add() }]} />
       {props.length > 0 && (
         <section aria-label="Propositions" className="space-y-2">
           <h2 className="text-h3">À confirmer</h2>
@@ -49,7 +50,7 @@ export default function FixedCostsManager() {
           </ul>
         </section>
       )}
-      {list.length === 0 && props.length === 0 ? <EmptyState title="Aucune charge fixe" /> : list.length > 0 && (
+      {list.length === 0 && props.length === 0 ? <EmptyState title="Aucune charge fixe" action={<Button variant="primary" onClick={() => add()}>Ajouter</Button>} /> : list.length > 0 && (
         <ul className="card divide-y divide-line">
           {list.map((f) => (
             <li key={f.id}><button type="button" onClick={() => setEdit(f)} className="w-full px-4 py-3 flex items-center justify-between gap-3 text-sm text-left hover:bg-gray-50">

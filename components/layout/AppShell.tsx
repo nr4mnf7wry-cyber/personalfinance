@@ -27,9 +27,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   setViewPath(path ?? "/");
   const { couple } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
   useEffect(() => {
-    let busy = false;
-    const read = () => { if (busy) return; busy = true; fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
-    read(); window.addEventListener("space-changed", read); return () => window.removeEventListener("space-changed", read);
+    let busy = false, at = 0;
+    const read = () => { if (busy) return; busy = true; at = Date.now(); fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
+    // Page laissée ouverte : l'autre membre a pu accepter ou séparer entre-temps → relu au retour sur l'onglet
+    const back = () => { if (document.visibilityState === "visible" && Date.now() - at > 15_000) read(); };
+    read(); window.addEventListener("space-changed", read); document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("space-changed", read); document.removeEventListener("visibilitychange", back); };
   }, []);
   const consulting = !!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/");
   useEffect(() => { document.documentElement.classList.toggle("is-consulting", consulting); return () => document.documentElement.classList.remove("is-consulting"); }, [consulting]);

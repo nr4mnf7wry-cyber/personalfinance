@@ -97,8 +97,14 @@ export const colYear = (c: Col) => c.year ?? null;
 /** Colonnes de la vue simple : année en cours (réel + estimé des mois restants), puis les 3 années du plan (modifiables). */
 export function simpleCols(result: PlanResult): Col[] {
   const N = result.baseYear;
-  return [{ key: "landing", label: `${N} · réel + estimé`, editable: false }, ...result.years.map((y): Col => ({ key: y === N + 1 ? "plan" : `y${y}`, label: `Plan ${y}`, year: y, editable: true }))];
+  // Année en cours : réel saisi + estimation ; la cellule peut aussi être écrite à la main (compte neuf, année sans saisies)
+  return [{ key: "landing", label: result.asOf.month >= 12 ? `Réel ${N}` : `${N} · réel + estimé`, year: N, editable: true }, ...result.years.map((y): Col => ({ key: y === N + 1 ? "plan" : `y${y}`, label: `Plan ${y}`, year: y, editable: true }))];
 }
+
+/** Colonne de l'année de base (N) : réel et estimation, ou montant écrit à la main. */
+export const isBaseCol = (c: Col) => c.key === "landing";
+/** Référence d'une cellule : pour N, le montant calculé d'après les saisies ; pour une année du plan, sa référence. */
+export const cellRef = (r: LineResult, c: Pick<Col, "key" | "year">): number | null => (c.key === "landing" ? (r.landing.manual ? r.landing.estimate ?? null : r.isNew ? null : r.landing.landing) : c.year != null ? r.years[c.year]?.ref ?? null : null);
 
 /** Valeur d'une ligne pour une colonne (null = inconnu). */
 export function lineValue(r: LineResult, col: Col): number | null {
@@ -195,7 +201,9 @@ export function versionPayload(result: PlanResult, input: PlanInput, o: { label:
     return {
       ...rest, parent: parent ?? undefined, pillar: pillar ?? null, person: person ?? null, label: r.line.label.slice(0, 120), method: r.method, order: i,
       cells: [
-        { year: N, refValue: r.landing.landing, userValue: null, overridden: false, months: null },
+        // N : montant calculé ; écrit à la main → gardé comme tel, à côté du calculé
+        r.landing.manual ? { year: N, refValue: r.landing.estimate ?? null, userValue: r.landing.landing, overridden: true, note: ov.get(`${k}|${N}`)?.note ?? null, baseRefAtOverride: ov.get(`${k}|${N}`)?.baseRefAtOverride ?? null, months: null }
+          : { year: N, refValue: r.landing.landing, userValue: null, overridden: false, months: null },
         ...result.years.map((y) => {
           const c = r.years[y]; const x = ov.get(`${k}|${y}`);
           return { year: y, refValue: c?.ref ?? null, userValue: c?.value ?? null, overridden: !!c?.overridden, note: x?.note ?? null, baseRefAtOverride: x?.baseRefAtOverride ?? null, months: monthsOf(r, y) };
