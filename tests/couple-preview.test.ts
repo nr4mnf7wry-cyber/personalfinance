@@ -41,9 +41,9 @@ describe("requêtes", () => {
 describe("mois lointain", () => {
   const today = { year: 2026, month: 12 }; const rows = [9, 10, 11].flatMap((m) => [{ year: 2026, month: m, group: "revenus", category: "Salaire", amount: 2500 }, { year: 2026, month: m, group: "fixes", category: "Loyer", amount: 350 }]);
   it("les montants habituels viennent des derniers mois connus, en juin comme en janvier", () => { const at = (year: number, month: number) => usualLines(rows, { year, month }, today); expect(at(2027, 6)).toEqual(at(2027, 1)); expect(at(2028, 3)).toEqual(at(2027, 1)); expect(at(2027, 1).length).toBe(2); });
-  it("loyer planifié par l'un, saisi par l'autre : les deux dans six mois aussi", () => {
+  it("loyer planifié par l'un, saisi par l'autre : les deux dans six mois aussi, et les douze mois du plan", () => {
     const a = empty(), b = empty(); a.categories = [cat("a", "fixes", "Loyer")]; b.categories = [cat("b", "fixes", "Loyer")]; b.entries = [9, 10, 11].map((m) => entry(`e${m}`, 2026, m, "fixes", "Loyer", 350));
     a.fixedCosts = [{ id: "f", name: "Loyer", category: "Loyer", amount: 900, dayOfMonth: 5, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, confirmed: true, archived: false }];
-    const S0 = mergeDatasets(a, b, NONE, [C, S], ids(), null); expect(missingCharges(S0, [C, S], "2027-06", new Set(), "2026-12").map((c) => [c.amount, c.startYear, c.startMonth, c.pastOwnerId])).toEqual([[350, 2027, 6, "sacha"]]);
+    const S0 = mergeDatasets(a, b, NONE, [C, S], ids(), null); expect(missingCharges(S0, [C, S], "2027-06", new Set(), "2026-12").map((c) => [c.amount, c.startYear, c.startMonth, c.pastOwnerId])).toEqual([[350, 2026, 12, "sacha"]]);
   });
 });
