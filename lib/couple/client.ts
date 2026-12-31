@@ -8,7 +8,7 @@ import type { Member, Owner } from "@/lib/couple/names";
 export type CoupleInfo = { me: string; members: Member[]; spaceId: string; /** premier mois commun (AAAA-MM) */ from: string | null; /** impôts à deux : accords donnés, calcul retenu (null = la loi) */ tax?: TaxSharingView | null };
 export type TaxSharingView = { agreed: string[]; mode: "joint" | "separate" | null };
 /** Pas encore à deux : proposition reçue, envoyée, ou fusion confirmée pour plus tard. */
-export type Pending = { kind: "invited" | "waiting" | "scheduled"; name: string | null; from: string | null; /** fusion prévue : de quoi afficher l'aperçu */ me?: string; members?: Member[] };
+export type Pending = { kind: "invited" | "waiting" | "scheduled"; name: string | null; from: string | null; /** fusion prévue : de quoi afficher l'aperçu */ me?: string; members?: Member[]; /** aperçu déjà prêt sur le serveur : sa version */ preview?: string | null };
 /** `lens` : aperçu d'une fusion prévue. null = les mois à deux seulement ; « both » = demandé partout ; « own » = rester dans son compte. */
 type State = { couple: CoupleInfo | null; view: string | null; pending: Pending | null; lens: "own" | "both" | null };
 const KEY = "compte-a-deux", VIEW = "compte-a-deux-vue", WAIT = "compte-a-deux-attente", LENS = "compte-a-deux-apercu";
@@ -29,7 +29,12 @@ export const setViewPath = (p: string) => { path = p; };
 
 // ---------- Fusion prévue plus tard : les mois à deux se voient déjà (lecture seule, lib/server/couplePreview) ----------
 export const PREVIEW = "apercu";
-let month: string | null = null; // mois affiché (AAAA-MM), donné par lib/hooks/usePeriod
+/** Mois affiché (AAAA-MM), donné par lib/hooks/usePeriod ; au premier affichage, celui que la page va ouvrir : le bon compte est lu d'emblée. */
+let month: string | null = typeof window === "undefined" ? null : firstMonth();
+function firstMonth(): string | null {
+  const ok = (v: string | null | undefined) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : null);
+  try { return ok(new URLSearchParams(window.location?.search).get("periode")) ?? ok(sessionStorage.getItem("periode")); } catch { return null; }
+}
 export const isMonthPage = (p: string) => /^\/(input|plan)\/?$/.test(p);
 /** Pages qui ne montrent pas un mois, mais ce que sera le compte à deux. */
 const isWholePage = (p: string) => /^\/(patrimoine(?!\/fiscalite)|plan\/(annuel|projection))/.test(p);
@@ -42,6 +47,9 @@ export function previewOn(p: string = path): boolean {
   return isMonthPage(p) ? month != null && month >= c.from : state.lens === "both" && isWholePage(p);
 }
 export const canPreview = (p: string) => isMonthPage(p) || isWholePage(p);
+/** Version de l'aperçu montré (null : pas encore préparé). Part avec chaque requête : le serveur dit si elle n'est plus la bonne. */
+export const previewVersion = () => (planned() ? state.pending?.preview ?? null : null);
+export function setPreviewVersion(v: string | null) { if (!state.pending || (state.pending.preview ?? null) === v) return; const pending = { ...state.pending, preview: v }; write(() => localStorage, WAIT, pending); set({ ...state, pending }); }
 /** Mois affiché ; passer dans un mois à deux (ou en sortir) change de compte affiché. */
 export function setViewMonth(ym: string) { const before = previewOn(); month = ym; if (previewOn() !== before) set({ ...state }); }
 export function chooseLens(l: State["lens"]) { write(() => sessionStorage, LENS, l); set({ ...state, lens: l }); }
@@ -59,18 +67,22 @@ export function activeView(p: string = path): string | null {
 }
 export const viewIndex = (v: string | null) => (v == null ? 0 : v === PREVIEW ? 3 : 1 + (state.couple?.members.findIndex((m) => m.id === v) ?? 0));
 export const spaceId = () => state.couple?.spaceId ?? null;
+/** Compte dont la page montre les données : le sien (""), le compte à deux, ou son aperçu. */
+export const accountKey = () => (previewOn() ? PREVIEW : spaceId() ?? "");
 
 type Answer = { me: string; members: Member[] | null; spaceId: string | null; from?: string | null; tax?: TaxSharingView | null;
-  household?: { people: Member[]; requestedBy: string | null; from: string | null; confirmed: boolean } | null };
+  household?: { people: Member[]; requestedBy: string | null; from: string | null; confirmed: boolean; preview?: string | null } | null };
 export function pendingOf(info: Answer): Pending | null {
   const h = info.household; if (info.members || !h?.requestedBy) return null;
   const name = h.people.find((p) => p.id !== info.me)?.name ?? null;
-  return { kind: h.confirmed ? "scheduled" : h.requestedBy === info.me ? "waiting" : "invited", name, from: h.from, ...(h.confirmed ? { me: info.me, members: h.people } : {}) };
+  return { kind: h.confirmed ? "scheduled" : h.requestedBy === info.me ? "waiting" : "invited", name, from: h.from, ...(h.confirmed ? { me: info.me, members: h.people, preview: h.preview ?? null } : {}) };
 }
 /** Réponse de /api/couple : retenue sur cet appareil pour que la bonne vue parte dès la première requête. */
 export function applyCouple(info: Answer): boolean {
   const next = info.members && info.spaceId ? { me: info.me, members: info.members, spaceId: info.spaceId, from: info.from ?? null, tax: info.tax ?? null } : null;
-  const pending = pendingOf(info); const same = JSON.stringify(next) === JSON.stringify(state.couple);
+  const read = pendingOf(info); const mine = state.pending?.preview;
+  const pending = read?.preview && mine ? { ...read, preview: mine } : read; // la page montre déjà un aperçu : lui seul en change (lib/couple/preview)
+  const same = JSON.stringify(next) === JSON.stringify(state.couple);
   if (same && JSON.stringify(pending) === JSON.stringify(state.pending)) return false;
   const lens = pending?.kind === "scheduled" ? state.lens : null; if (!lens) write(() => sessionStorage, LENS, null);
   write(() => localStorage, WAIT, pending); if (same) { set({ ...state, pending, lens }); return false; }

@@ -2,7 +2,7 @@
 // Contexte léger du calendrier : catégories (avec pilier), projets, comptes, objectif d'épargne prévu (Objectifs).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Cat, SheetGoal } from "@/components/calendar/EntrySheet";
-import { errorOf, getJson, sendJson } from "@/lib/api";
+import { errorOf, getJson, peekJson, sendJson } from "@/lib/api";
 import { plannedAllocations } from "@/lib/flux/flow";
 
 export type CtxGoal = { id: string; name: string; type: string; status: string; archived: boolean; monthlyPlanned: number | null; fundingSource: string | null; lines: { id: string; name: string }[];
@@ -10,7 +10,7 @@ export type CtxGoal = { id: string; name: string; type: string; status: string; 
 type Goal = CtxGoal;
 
 export function useCalendarContext() {
-  const [cats, setCats] = useState<Cat[]>([]); const [goals, setGoals] = useState<Goal[] | null>(null); const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
+  const [cats, setCats] = useState<Cat[]>(() => peekJson("/api/categories") ?? []); const [goals, setGoals] = useState<Goal[] | null>(() => peekJson("/api/goals") ?? null); const [accounts, setAccounts] = useState<{ id: string; name: string }[]>(() => peekJson("/api/accounts") ?? []);
   const load = useCallback(() =>
     Promise.all([getJson<Cat[]>("/api/categories", []), getJson<Goal[]>("/api/goals", []), getJson<{ id: string; name: string }[]>("/api/accounts", [])])
       .then(([c, g, a]) => { setCats(c); setGoals(g); setAccounts(a); }).catch(() => setGoals([])), []);

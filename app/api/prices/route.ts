@@ -8,7 +8,7 @@ import { readHistories } from "./histories";
 async function getHandler() {
   const auth = await requireUser(); if (auth instanceof NextResponse) return auth;
   try {
-    return NextResponse.json({ histories: await readHistories(auth.userId) });
+    return NextResponse.json({ histories: await readHistories(auth) });
   } catch {
     console.error("Erreur DB /api/prices GET");
     return NextResponse.json({ error: "Lecture des cours impossible" }, { status: 500 });

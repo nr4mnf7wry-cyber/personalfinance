@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
+import { accountKey } from "@/lib/couple/client";
 
 export type Preferences = {
   assumptions?: import("@/lib/plan/assumptions").StoredAssumptions;
@@ -43,15 +44,16 @@ export type EmployerPlan = {
 };
 
 // Préférences d'interface enregistrées côté serveur (suivent l'utilisateur sur tous ses appareils).
-// Un seul magasin partagé par onglet : tous les composants lisent la même copie (une requête par page,
-// et une modification est vue partout sans rechargement).
-let store: { prefs: Preferences; ready: boolean } = { prefs: {}, ready: false };
-let loading: Promise<void> | null = null;
+// Un seul magasin par onglet et par compte affiché (le sien, le compte à deux, son aperçu) : tous les composants lisent la même
+// copie, et les réglages de l'un ne changent jamais les chiffres de l'autre.
+type Store = { prefs: Preferences; ready: boolean; loading: Promise<void> | null };
+const stores = new Map<string, Store>();
+const storeOf = (k = accountKey()): Store => { let s = stores.get(k); if (!s) stores.set(k, (s = { prefs: {}, ready: false, loading: null })); return s; };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 function ensureLoaded() {
-  if (!loading) loading = getJson("/api/preferences", {}).catch(() => ({})).then((p) => { store = { prefs: p ?? {}, ready: true }; emit(); });
-  return loading;
+  const s = storeOf();
+  return (s.loading ??= getJson("/api/preferences", {}).catch(() => ({})).then((p) => { s.prefs = p ?? {}; s.ready = true; emit(); }));
 }
 /** Annule un patch en échec : chaque clé reprend sa valeur d'avant, sauf si une modification plus récente l'a déjà changée. */
 export function rollbackPrefs(current: Preferences, before: Preferences, patch: Preferences): Preferences {
@@ -72,14 +74,13 @@ export function usePreferences() {
   // Mise à jour optimiste. `patch` peut être calculé à partir des préférences COURANTES (fonction) : deux
   // modifications rapides ne s'écrasent pas. En cas d'échec : valeurs précédentes restaurées + message.
   const update = useCallback(async (patchOrFn: Preferences | ((current: Preferences) => Preferences)) => {
-    const patch = typeof patchOrFn === "function" ? patchOrFn(store.prefs) : patchOrFn;
-    const before = store.prefs;
-    store = { ...store, prefs: { ...store.prefs, ...patch } }; emit();
+    const store = storeOf(); const patch = typeof patchOrFn === "function" ? patchOrFn(store.prefs) : patchOrFn;
+    const before = store.prefs; store.prefs = { ...before, ...patch }; emit();
     const r = await sendJson("/api/preferences", "PATCH", patch).catch(() => null);
     if (r?.ok) return true;
-    store = { ...store, prefs: rollbackPrefs(store.prefs, before, patch) }; emit();
+    store.prefs = rollbackPrefs(store.prefs, before, patch); emit();
     toast("Préférence non enregistrée : la valeur précédente est rétablie.", "error");
     return false;
   }, [toast]);
-  return { prefs: store.prefs, ready: store.ready, update };
+  const store = storeOf(); return { prefs: store.prefs, ready: store.ready, update };
 }

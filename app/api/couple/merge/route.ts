@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { suggestPairs } from "@/lib/couple/dataset";
-import { prisma, prismaBase } from "@/lib/prisma";
+import { suggestPairs, type Dataset } from "@/lib/couple/dataset";
+import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { currentYm, pendingMerge } from "@/lib/server/coupleAccess";
 import { mergeAccounts, pairKey, readDataset } from "@/lib/server/coupleStore";
@@ -24,7 +24,7 @@ async function postHandler(req: Request) {
   if (Object.values(p.data.owners).some((o) => o !== null && !ids.has(o))) return NextResponse.json({ error: "Membre inconnu" }, { status: 400 });
   // Date future : les réponses sont gardées, chacun reste dans son compte jusque-là
   if (m.from > currentYm()) {
-    const seen = suggestPairs(await readDataset(prismaBase, m.sources[0]), await readDataset(prismaBase, m.sources[1])).map(pairKey);
+    const seen = suggestPairs(...(await Promise.all(m.sources.map(readDataset)) as [Dataset, Dataset])).map(pairKey);
     await prisma.household.update({ where: { id: m.householdId }, data: { mergeFrom: m.from, mergeConfirmedBy: auth.userId, mergeChoices: { ...p.data, seen } } });
     return NextResponse.json({ ok: true, scheduled: m.from });
   }

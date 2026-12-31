@@ -11,6 +11,7 @@ import { PendingPath } from "@/components/layout/pendingPath";
 import { PageSkeleton } from "@/components/ui/States";
 import { invalidateData } from "@/lib/api";
 import { activeView, applyCouple, scopeOf, setViewPath, useCouple } from "@/lib/couple/client";
+import { refreshPreview } from "@/lib/couple/preview";
 import { reducedMotion, useRevealAll } from "@/lib/hooks/useReveal";
 import { preloadRouteData } from "@/lib/routeData";
 
@@ -28,12 +29,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   setViewPath(path ?? "/");
   const { couple, preview } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
   useEffect(() => {
-    let busy = false, at = 0;
-    const read = () => { if (busy) return; busy = true; at = Date.now(); fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
+    let busy = false, at = 0, tries = 0; let later: ReturnType<typeof setTimeout> | undefined;
+    const read = () => { if (busy) return; busy = true; at = Date.now(); clearTimeout(later); fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData();
+      // Fusion du jour en cours sur un autre appareil, ou à réessayer ; aperçu d'une fusion prévue : préparé avant qu'on l'ouvre
+      if (c.household?.due) { if (tries++ < 5) later = setTimeout(read, 3_000); } else if (c.household?.confirmed && !c.household.preview) later = setTimeout(() => { refreshPreview().catch(() => {}); }, 1_500); }).catch(() => {}).finally(() => { busy = false; }); };
     // Page laissée ouverte : l'autre membre a pu accepter ou séparer entre-temps → relu au retour sur l'onglet
     const back = () => { if (document.visibilityState === "visible" && Date.now() - at > 15_000) read(); };
     read(); window.addEventListener("space-changed", read); document.addEventListener("visibilitychange", back);
-    return () => { window.removeEventListener("space-changed", read); document.removeEventListener("visibilitychange", back); };
+    return () => { clearTimeout(later); window.removeEventListener("space-changed", read); document.removeEventListener("visibilitychange", back); };
   }, []);
   const consulting = preview || (!!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/"));
   useEffect(() => { document.documentElement.classList.toggle("is-consulting", consulting); return () => document.documentElement.classList.remove("is-consulting"); }, [consulting]);

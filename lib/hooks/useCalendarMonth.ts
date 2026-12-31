@@ -7,6 +7,7 @@ import { errorOf, getDataVersion, getJson, sendJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { computeCalendarMonth, type DayEntry, type MonthLine } from "@/lib/calendar/month";
 import type { UsualLine } from "@/lib/calendar/usual";
+import { lensOf, previewVersion, spaceId } from "@/lib/couple/client";
 import type { Contribution, PlannedRow } from "@/lib/planner/model";
 
 export type MonthData = { days: (DayEntry & { year: number; month: number })[]; lines: (MonthLine & { projectId?: string | null })[]; fixedCosts: FixedCost[];
@@ -16,7 +17,8 @@ export type MonthData = { days: (DayEntry & { year: number; month: number })[]; 
 
 const cache = new Map<string, { v: number; data: MonthData }>();
 const inflight = new Map<string, { v: number; p: Promise<MonthData> }>();
-const key = (y: number, m: number) => `${y}-${m}`;
+/** Par compte affiché : les chiffres de l'un (ou de l'aperçu à deux) ne s'affichent jamais dans le compte de l'autre, même le temps d'une lecture. */
+const key = (y: number, m: number) => `${spaceId() ?? ""}|${lensOf() ?? ""}|${previewVersion() ?? ""}|${y}-${m}`;
 const shift = (y: number, m: number, d: number) => { const i = y * 12 + (m - 1) + d; return [Math.floor(i / 12), (i % 12) + 1] as const; };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

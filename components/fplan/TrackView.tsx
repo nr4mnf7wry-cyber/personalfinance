@@ -3,6 +3,7 @@
 // Chiffres : lib/plan/track.ts (plan à date = objectifs mensuels du plan ; réel à date = saisies des mois complets).
 import clsx from "clsx";
 import { Money } from "@/components/fplan/parts";
+import Button from "@/components/ui/Button";
 import Statement from "@/components/ui/Statement";
 import { monthShort } from "@/lib/fplan/explain";
 import type { Group } from "@/lib/fplan/types";
@@ -19,33 +20,36 @@ function Gap({ value, group }: { value: number | null; group: Group | "capacity"
   return <span className={good ? "text-positive" : "text-negative"}>{value > 0 ? "+" : "−"}<Money value={Math.abs(value)} /></span>;
 }
 
-export default function TrackView({ track }: { track: Track }) {
+/** `alone` : compte à deux, mais plan enregistré par une seule personne ; `onComplete` : le refaire avec les deux. */
+export default function TrackView({ track, alone, onComplete }: { track: Track; alone?: string | null; onComplete?: () => void }) {
   const { year: Y, month: M, laterYears } = track;
-  const upTo = M === 0 ? "aucun mois complet" : `fin ${monthShort(M)}`;
+  const started = M > 0; const upTo = `fin ${monthShort(Math.max(1, M))}`; // aucun mois complet : le plan seul, jamais un réel à 0
   const c = track.capacity;
   const cells = (t: TrackTotals, group: Group | "capacity", strong = false) => (
     <>
       <td className={clsx("text-right tabular-nums", strong && "font-semibold")}><Money value={t.plan} /></td>
-      <td className={clsx("text-right tabular-nums", strong && "font-semibold")}><Money value={t.planToDate} /></td>
-      <td className={clsx("text-right tabular-nums is-plan", strong && "font-semibold")}><Money value={t.actualToDate} /></td>
-      <td className={clsx("text-right tabular-nums", strong && "font-semibold")}><Gap value={t.gap} group={group} /></td>
+      {started && <><td className={clsx("text-right tabular-nums", strong && "font-semibold")}><Money value={t.planToDate} /></td>
+        <td className={clsx("text-right tabular-nums is-plan", strong && "font-semibold")}><Money value={t.actualToDate} /></td>
+        <td className={clsx("text-right tabular-nums", strong && "font-semibold")}><Gap value={t.gap} group={group} /></td></>}
       {laterYears.map((y) => <td key={y} className={clsx("text-right tabular-nums text-muted", strong && "font-semibold")}><Money value={t.later[y]} /></td>)}
     </>
   );
   return (
     <div className="space-y-6">
-      <Statement label={`Capacité d'épargne ${Y} · réel à ${upTo}`} value={c.actualToDate} tone={c.actualToDate != null && c.actualToDate < 0 ? "negative" : undefined}
+      {started ? <Statement label={`Capacité d'épargne ${Y} · réel à ${upTo}`} value={c.actualToDate} tone={c.actualToDate != null && c.actualToDate < 0 ? "negative" : undefined}
         aside={[{ label: "Plan à date", value: c.planToDate }, { label: `Plan ${Y}`, value: c.plan }]}
         explain={c.gap == null ? undefined : <>Écart à date <Gap value={c.gap} group="capacity" /></>} />
+        : <Statement label={`Capacité d'épargne ${Y} · plan`} value={c.plan} tone={c.plan != null && c.plan < 0 ? "negative" : undefined} />}
+      {alone && <p role="status" className="text-small text-warning flex flex-wrap items-center gap-x-3 gap-y-2">Plan {Y} de {alone} seulement{onComplete && <Button size="sm" onClick={onComplete}>Refaire à deux</Button>}</p>}
       <div className="overflow-auto border-y border-line">
         <table className="plan-grid w-full text-small border-separate border-spacing-0" aria-label={`Plan ${Y} et réel`}>
           <thead>
             <tr>
               <th scope="col" className="plan-grid-head plan-grid-first text-left">Ligne</th>
               <th scope="col" className="plan-grid-head text-right">Plan {Y}</th>
-              <th scope="col" className="plan-grid-head text-right">Plan à {upTo}</th>
-              <th scope="col" className="plan-grid-head text-right is-plan">Réel à {upTo}</th>
-              <th scope="col" className="plan-grid-head text-right">Écart</th>
+              {started && <><th scope="col" className="plan-grid-head text-right">Plan à {upTo}</th>
+                <th scope="col" className="plan-grid-head text-right is-plan">Réel à {upTo}</th>
+                <th scope="col" className="plan-grid-head text-right">Écart</th></>}
               {laterYears.map((y) => <th key={y} scope="col" className="plan-grid-head text-right">Plan {y}</th>)}
             </tr>
           </thead>

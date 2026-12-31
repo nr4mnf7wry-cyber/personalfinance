@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { errorOf, sendJson } from "@/lib/api";
 import type { DayEntry } from "@/lib/calendar/month";
+import { accountKey } from "@/lib/couple/client";
 import { useActivePlan } from "@/lib/hooks/useActivePlan";
 import { useCalendarContext } from "@/lib/hooks/useCalendarContext";
 import { addToLine, fetchMonth, put, useCalendarMonth, type MonthData } from "@/lib/hooks/useCalendarMonth";
@@ -13,7 +14,7 @@ import { planMonth } from "@/lib/plan/planVersions";
 import { buildPlanner, type Item, type PlannedRow } from "@/lib/planner/model";
 
 export type Scope = "month" | "future";
-type Undo = { label: string; run: () => Promise<string | null> };
+type Undo = { label: string; run: () => Promise<string | null>; /** compte où l'action a été faite : elle ne s'annule que là */ of: string };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const tmpId = () => `tmp-${Math.random().toString(36).slice(2)}`;
 
@@ -40,9 +41,9 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     if (!r?.ok) { o.rollback?.(); const m = await errorOf(r, "Enregistrement impossible"); notify(m, "error"); resync(); return m; }
     await o.after?.(r);
     if (o.label && o.undo) {
-      const u: Undo = { label: o.label, run: o.undo };
+      const u: Undo = { label: o.label, run: o.undo, of: accountKey() };
       undoStack.push(u); if (undoStack.length > 50) undoStack.shift();
-      notify(o.label, "success", { label: "Annuler", onClick: () => { const i = undoStack.lastIndexOf(u); if (i >= 0) undoStack.splice(i, 1); u.run(); } });
+      notify(o.label, "success", { label: "Annuler", onClick: () => { if (u.of !== accountKey()) { notify("Revenez sur le compte modifié pour annuler", "info"); return; } const i = undoStack.lastIndexOf(u); if (i >= 0) undoStack.splice(i, 1); u.run(); } });
     }
     return null;
   }, [notify, resync]);
@@ -158,7 +159,7 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
         rollback: () => patch((d) => ({ ...d, days: [...d.days, e as any], lines: addToLine(d.lines, e, e.amount) })), call: () => sendJson(`/api/days/${e.id}`, "DELETE"),
         label: `${it.name} : paiement annulé`, undo: () => pay({ ...it, status: "planned" }) });
     }
-    if (it.kind === "planned") { const p = plannedOf(it); if (!p) return null; const err = await unpayPlanned(p.id, { group: p.group, category: p.category, amount: it.paidAmount ?? p.amount }); if (!err) { const u: Undo = { label: "", run: () => pay({ ...it, status: "planned" }) }; undoStack.push(u); notify(`${it.name} : paiement annulé`, "success", { label: "Annuler", onClick: () => u.run() }); } return err; }
+    if (it.kind === "planned") { const p = plannedOf(it); if (!p) return null; const err = await unpayPlanned(p.id, { group: p.group, category: p.category, amount: it.paidAmount ?? p.amount }); if (!err) { const u: Undo = { label: "", run: () => pay({ ...it, status: "planned" }), of: accountKey() }; undoStack.push(u); notify(`${it.name} : paiement annulé`, "success", { label: "Annuler", onClick: () => u.run() }); } return err; }
     return null;
   }, [c.data, patch, run, pay, unpayPlanned, notify]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -231,7 +232,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
   }, [c.data, patch, run, resync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const undo = useCallback(async () => {
-    const u = undoStack.pop(); if (!u) { notify("Rien à annuler", "info"); return; }
+    let i = undoStack.length - 1; while (i >= 0 && undoStack[i].of !== accountKey()) i--;
+    if (i < 0) { notify("Rien à annuler", "info"); return; } const [u] = undoStack.splice(i, 1);
     const err = await u.run(); notify(err ?? "Action annulée", err ? "error" : "info");
   }, [notify]);
 
@@ -245,6 +247,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [undo]);
 
-  return { ...c, ctx, plan, model, today, schedule, unschedule, pay, unpay, skipUsual, fixDouble, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
+  // Rien n'est montré avant l'épargne prévue (plan, objectifs) : sans elle, le reste à dépenser serait trop haut, puis corrigé sous les yeux
+  const known = plan.ready && ctx.ready;
+  return { ...c, ctx, plan, cal: known ? c.cal : null, model: known ? model : null, today, schedule, unschedule, pay, unpay, skipUsual, fixDouble, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
 }
 export type Planner = ReturnType<typeof usePlanner>;

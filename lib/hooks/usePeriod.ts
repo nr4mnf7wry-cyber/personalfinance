@@ -32,12 +32,12 @@ export function usePeriod() {
   const [period, setPeriodState] = useState<Period>(() => current ?? { year: now.getFullYear(), month: now.getMonth() + 1 });
 
   useEffect(() => {
-    let p = parse(new URLSearchParams(window.location.search).get(KEY));
-    // période reprise de la session : reflétée dans l'adresse pour rester partageable
-    if (!p) { try { p = parse(sessionStorage.getItem(KEY)); } catch { /* indisponible */ } if (p) remember(p, false); }
-    if (p) { current = p; setPeriodState(p); }
-    // Après les autres effets de ce premier affichage : ils lisent encore les données du compte affiché
-    const shown = ymOf(p ?? { year: now.getFullYear(), month: now.getMonth() + 1 }); queueMicrotask(() => setViewMonth(shown));
+    const url = parse(new URLSearchParams(window.location.search).get(KEY)); let p = url ?? current;
+    if (!p) { try { p = parse(sessionStorage.getItem(KEY)); } catch { /* indisponible */ } }
+    // Toujours retenue (aussi quand elle vient de l'adresse) et reflétée dans l'adresse : la page suivante garde le même mois
+    if (p) { remember(p, false); setPeriodState(p); }
+    // Après les autres effets de ce premier affichage : ils lisent encore les données du compte affiché, ou changent de mois
+    queueMicrotask(() => setViewMonth(ymOf(current ?? { year: now.getFullYear(), month: now.getMonth() + 1 })));
   }, []);
 
   const setPeriod = useCallback((year: number, month: number) => { setPeriodState({ year, month }); remember({ year, month }); }, []);
