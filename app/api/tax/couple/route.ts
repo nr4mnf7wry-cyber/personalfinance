@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prismaBase } from "@/lib/prisma";
@@ -6,7 +5,7 @@ import { decrypt } from "@/lib/server/crypto";
 import { openInterest } from "@/lib/server/interestStore";
 import { safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY, encryptionAvailable, yearOf } from "@/lib/server/taxAuth";
-import { requireCouple, viewOf, type TaxSharing } from "@/lib/server/taxSharing";
+import { answerSharing, requireCouple, viewOf } from "@/lib/server/taxSharing";
 import type { TaxShare } from "@/lib/tax/couple";
 import type { TaxParam } from "@/lib/tax/params";
 import { profileSchema } from "@/lib/tax/profile";
@@ -39,18 +38,7 @@ const schema = z.discriminatedUnion("action", [z.object({ action: z.literal("agr
 async function postHandler(req: Request) {
   const c = await requireCouple(); if (c instanceof NextResponse) return c;
   const p = schema.safeParse(await req.json().catch(() => null)); if (!p.success) return NextResponse.json({ error: "Demande invalide" }, { status: 400 });
-  const me = c.auth.actorId; const d = p.data; const space = c.auth.userId;
-  const next = await prismaBase.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Household" WHERE id = ${c.household.id} FOR UPDATE`; // les deux répondent en même temps
-    const cur = ((await tx.household.findUnique({ where: { id: c.household.id }, select: { taxSharing: true } }))?.taxSharing ?? null) as TaxSharing | null; const s: TaxSharing = { agreed: { ...(cur?.agreed ?? {}) }, mode: cur?.mode ?? null };
-    if (d.action === "mode") { if (viewOf(cur, c.members).agreed.length < 2) return null; s.mode = d.mode; }
-    else if (d.action === "agree") s.agreed[me] = s.agreed[me] ?? new Date().toISOString();
-    else { delete s.agreed[me]; s.mode = null; await tx.taxCalculationRun.deleteMany({ where: { userId: space } }); }
-    await tx.household.update({ where: { id: c.household.id }, data: { taxSharing: Object.keys(s.agreed).length ? s : Prisma.DbNull } });
-    const changed = d.action === "agree" ? !cur?.agreed?.[me] : d.action === "withdraw" ? !!cur?.agreed?.[me] : false;
-    if (changed) await tx.changeLog.create({ data: { userId: space, actorId: me, model: "Household", action: "update", label: "Impôts à deux", changes: [{ f: "Accord", from: null, to: d.action === "agree" ? "donné" : "retiré", t: "text" }] } });
-    return s;
-  });
+  const next = await answerSharing(c, p.data);
   if (!next) return NextResponse.json({ error: "Impôts à deux : il faut l'accord de chacun", code: "NOT_AGREED" }, { status: 403 });
   return NextResponse.json({ tax: viewOf(next, c.members) });
 }

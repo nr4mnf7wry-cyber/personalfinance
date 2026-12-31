@@ -1,11 +1,11 @@
 // Impôts à deux : ensemble (une déclaration commune, même moteur) ou séparément (deux déclarations additionnées).
 // Montants attendus : calculés à la main dans tests/taxEngine.test.ts (mêmes profils de référence) ou ici, en commentaire.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadTaxParams } from "@/tests/helpers/taxParams";
 import { buildAppData, loanOf, type SnapshotLike } from "@/lib/tax/appData";
 import { completeTax, coupleTax, jointProfile, joinApp, joinInterest, legalMode, ownProfile, type TaxShare } from "@/lib/tax/couple";
 import { computeTax, emptyAppData } from "@/lib/tax/engine";
 import { emptyProfile, type Dependant, type Property, type TaxProfile } from "@/lib/tax/profile";
+import { loadTaxParams } from "@/tests/helpers/taxParams";
 
 const params = loadTaxParams(); const Y = 2026;
 function person(gross: number | null, ssc: number | null, wht: number | null, x: Partial<TaxProfile> = {}): TaxProfile {
@@ -101,6 +101,16 @@ describe("prêt du profil après une fusion", () => {
 });
 
 describe("rien n'est montré sans les deux accords", () => {
+  it("il faut les deux accords, de deux membres présents", async () => {
+    const { bothAgreed, viewOf } = await import("@/lib/server/taxSharing"); const m = [{ id: "a", name: "Camille" }, { id: "b", name: "Sacha" }]; const at = "2026-12-31T00:00:00.000Z";
+    expect([null, {}, { agreed: { a: at } }, { agreed: { a: at, x: at } }, { agreed: { a: at, b: at } }].map((s) => bothAgreed(s, m))).toEqual([false, false, false, false, true]); expect(bothAgreed({ agreed: { a: at } }, [m[0]])).toBe(false);
+    expect(viewOf({ agreed: { a: at }, mode: "joint" }, m)).toEqual({ agreed: ["a"], mode: null });
+  });
+  it("la seule route qui envoie la fiche de l'autre exige cet accord", async () => {
+    const { readFileSync } = await import("node:fs"); const src = (p: string) => readFileSync(p, "utf8");
+    expect(/async function getHandler[^}]*?requireCouple\(\{ agreed: true \}\)/.test(src("app/api/tax/couple/route.ts"))).toBe(true); expect(src("app/api/tax/runs/route.ts")).toContain("requireCouple({ agreed: true })");
+    for (const p of ["app/api/tax/profile/route.ts", "app/api/salary/route.ts", "app/api/interest/route.ts", "app/api/tax/opportunities/route.ts"]) expect(src(p).match(/requireUser\((?!\{ personal: true \})/g)).toBeNull();
+  });
   beforeEach(() => { vi.resetModules(); });
   it("la page Impôts reste personnelle tant que les deux n'ont pas accepté, et le redevient si l'un se retire", async () => {
     const c = await import("@/lib/couple/client"); const base = { me: "a", members: [{ id: "a", name: "Camille" }, { id: "b", name: "Sacha" }], spaceId: "s", from: "2026-12" };
