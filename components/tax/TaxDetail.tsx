@@ -1,10 +1,9 @@
 "use client";
 import TaxLines from "@/components/tax/TaxLines";
-import { type TaxSheet as Sheet } from "@/components/tax/useTaxSheet";
 import { msg } from "@/lib/i18n/tax";
+import type { TaxResult } from "@/lib/tax/engine";
 
-export function Detail({ t, section }: { t: Sheet; section: "revenus" | "deductions" | "autres" }) {
-  const r = t.result!;
+export function Detail({ r, section }: { r: TaxResult; section: "revenus" | "deductions" | "autres" }) {
   const lines = r.lines.filter((l) => l.section === section);
   return (
     <div className="space-y-8">

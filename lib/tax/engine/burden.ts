@@ -55,13 +55,16 @@ export function otherBurden(ctx: Ctx, pr: PersonResult[], v: { idx: { v: number 
   }
   // Taxe sur comptes-titres
   const tr = P.get("tct.rate"), tt = P.get("tct.threshold"), tc = P.get("tct.cap_pct");
-  if (app.securitiesAccountValue != null && tt.v != null && app.securitiesAccountValue >= tt.v && tr.v != null && tc.v != null) {
-    const v = Math.min(app.securitiesAccountValue * tr.v / 100, (app.securitiesAccountValue - tt.v) * tc.v / 100);
-    lines.push({ id: "tct", section: "placements", label: "Taxe annuelle sur les comptes-titres", amount: r2(v), status: "estime", treatment: "Valeur moyenne au-delà du seuil", source: "Calcul (valeur actuelle comme approximation de la moyenne)", rule: "min(valeur × taux, 10 % de l'excédent sur le seuil)", inputs: [{ label: "Valeur du portefeuille", value: r2(app.securitiesAccountValue), source: "Placements" }], params: ps(tr, tt, tc) });
-    addB("tct", "Taxe sur les comptes-titres", v, "estime");
-  } else if (app.securitiesAccountValue != null && tt.v != null) {
-    lines.push({ id: "tct", section: "placements", label: "Taxe annuelle sur les comptes-titres", amount: 0, status: "calcule", treatment: "Non due sous le seuil", source: "Calcul", rule: `Valeur du portefeuille sous le seuil de ${tt.v} € (appréciation par compte, approximation)`, inputs: [], params: ps(tt) });
-  }
+  // Compte à deux : un compte-titres par personne, le seuil s'applique à chacun
+  const accounts = app.securitiesAccounts ?? (app.securitiesAccountValue != null ? [{ label: "", value: app.securitiesAccountValue }] : []); let tct = 0;
+  accounts.forEach((acc, k) => {
+    if (tt.v == null) return; const id = k ? `tct${k}` : "tct"; const label = `Taxe annuelle sur les comptes-titres${acc.label ? ` — ${acc.label}` : ""}`;
+    if (acc.value >= tt.v && tr.v != null && tc.v != null) {
+      const v = Math.min(acc.value * tr.v / 100, (acc.value - tt.v) * tc.v / 100); tct += v;
+      lines.push({ id, section: "placements", label, amount: r2(v), status: "estime", treatment: "Valeur moyenne au-delà du seuil", source: "Calcul (valeur actuelle comme approximation de la moyenne)", rule: "min(valeur × taux, 10 % de l'excédent sur le seuil)", inputs: [{ label: "Valeur du portefeuille", value: r2(acc.value), source: "Placements" }], params: ps(tr, tt, tc) });
+    } else lines.push({ id, section: "placements", label, amount: 0, status: "calcule", treatment: "Non due sous le seuil", source: "Calcul", rule: `Valeur du portefeuille sous le seuil de ${tt.v} € (appréciation par compte, approximation)`, inputs: [], params: ps(tt) });
+  });
+  if (tct > 0) addB("tct", "Taxe sur les comptes-titres", tct, "estime");
   // Autres taxes saisies
   profile.otherLevies.forEach((o, k) => lines.push({ id: `lev${k}`, section: "autres", label: o.label || "Taxe", amount: o.amount, status: o.amount == null ? "manquant" : "saisi", treatment: "Taxe locale ou régionale", source: "Profil fiscal", rule: "Montant saisi", inputs: [], params: [] }));
   addB("other", "Autres taxes saisies", sum(profile.otherLevies.map((o) => o.amount)), "saisi");

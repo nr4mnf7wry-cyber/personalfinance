@@ -12,7 +12,7 @@ import { getJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { useCouple } from "@/lib/couple/client";
 import { bothSince, type EntryLike } from "@/lib/couple/coverage";
-import { planLineOwner } from "@/lib/couple/viewRows";
+import { COMMON_SHARE, planLineOwner } from "@/lib/couple/viewRows";
 import { debtRemaining } from "@/lib/finance/metrics";
 import type { DayRow } from "@/lib/fplan/adapters";
 import { planSettingsOf } from "@/lib/fplan/settings";
@@ -27,6 +27,7 @@ import { asOfFor, buildPlanInput, type PartnerPlan, type PlanInputRaw, type Plan
 export { buildPlanInput } from "@/lib/plan/buildPlanInput";
 export type { BuiltPlanInput, InputFlag, PlanInputRaw } from "@/lib/plan/buildPlanInput";
 
+type TaxRun = { last: { createdAt: string; summary: { result: number; complete?: boolean; people?: Record<string, number> } } | null; agreed?: boolean };
 type Loaded<T> = { status: "loading" } | { status: "ok"; value: T } | { status: "error" };
 const valueOf = <T,>(l: Loaded<T>): T | null => (l.status === "ok" ? l.value : null);
 function useLoad<T>(url: string | null): Loaded<T> {
@@ -45,9 +46,9 @@ const MC = { runs: 400, seed: 42 };
 export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull, "lines"> | null } = {}) {
   const s = useWealthSnapshot();
   const g = useGoalsDataFrom(s);
-  // Compte à deux : le plan est le même pour les deux. Fiches de paie et fiscalité, privées, n'y entrent pas : les revenus
+  // Compte à deux : le plan est le même pour les deux. Les fiches de paie, privées, n'y entrent pas : les revenus
   // viennent de la saisie, par prénom.
-  const { couple } = useCouple();
+  const { couple, view } = useCouple();
   const portfolio = useMemo(() => portfolioAllocation(g), [s.portfolio, s.instruments]); // eslint-disable-line react-hooks/exhaustive-deps
   const [today] = useState(() => { const d = new Date(); return { year: d.getFullYear(), month: d.getMonth() + 1 }; });
   const planYear = data.planYear; const N = planYear - 1;
@@ -55,8 +56,9 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
   const H = settings?.horizon ?? 5;
   const fixedCosts = useLoad<FixedCost[]>("/api/fixed-costs");
   const inputs = useLoad<{ days: DayRow[]; planned: PlannedRow[] }>(`/api/fplan/inputs?from=${N - 1}-01&to=${N + H}-12`);
-  const taxN = useLoad<{ last: { createdAt: string; summary: { result: number; complete?: boolean } } | null }>(`/api/tax/runs?annee=${N}`);
-  const taxN1 = useLoad<{ last: { createdAt: string; summary: { result: number; complete?: boolean } } | null }>(`/api/tax/runs?annee=${N + 1}`);
+  // Impôt du couple : seulement si les deux ont donné leur accord (`agreed` faux sinon) ; vue d'un prénom : sa déclaration, ou la moitié de la commune
+  const runs = (y: number) => `/api/tax/runs?annee=${y}${couple ? "&deux=1" : ""}`;
+  const taxN = useLoad<TaxRun>(runs(N)), taxN1 = useLoad<TaxRun>(runs(N + 1));
   const shared = useLoad<{ members: { id: string; name: string; data: { plan?: PartnerPlan["plan"] } }[] }>("/api/household/shared-data");
   const ledN1 = useSalaryLedger(N - 1), ledN = useSalaryLedger(N);
 
@@ -68,8 +70,8 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
   const built = useMemo(() => {
     if (!ready || !settings || !asOfFor(planYear, today)) return null;
     const tax: PlanInputRaw["taxResults"] = {};
-    if (!couple) for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); // seul un calcul complet sert d'hypothèse : un profil incomplet donne « 0 » qui n'est pas un résultat
-      if (v?.last) tax[y] = { value: v.last.summary.complete === true ? v.last.summary.result : null, date: String(v.last.createdAt).slice(0, 10) }; }
+    for (const [y, t] of [[N, taxN], [N + 1, taxN1]] as const) { const v = valueOf(t); // seul un calcul complet sert d'hypothèse : un profil incomplet donne « 0 » qui n'est pas un résultat
+      if (v?.last) tax[y] = { value: v.last.summary.complete === true ? (view ? v.last.summary.people?.[view] ?? v.last.summary.result * COMMON_SHARE : v.last.summary.result) : null, date: String(v.last.createdAt).slice(0, 10) }; }
     const member = valueOf(shared)?.members.find((m) => m.data?.plan);
     const pension = data.settings?.pension;
     const raw: PlanInputRaw = {
@@ -90,9 +92,9 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
       monteCarlo: MC,
     };
     const out = buildPlanInput(raw);
-    if (out && couple) out.flags.push({ code: "tax_private", label: "Régularisation d'impôt non comprise" });
+    if (out && couple && tax[N]?.value == null && !out.flags.some((f) => f.code === "tax_unknown")) out.flags.push({ code: "tax_private", label: "Régularisation d'impôt non comprise" });
     return out;
-  }, [couple, ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesCommon, s.balancesCapped, s.categories,
+  }, [couple, view, ready, settings, planYear, today, N, taxN, taxN1, shared, data.settings, data.drivers, data.events, s.error, s.entriesCommon, s.balancesCapped, s.categories,
     inputs, fixedCosts, ledN1.loadError, ledN.loadError, ledN1.ledger, ledN.ledger, g.error, g.plans, s.dividends, s.rates, version, g.assumptions.assets,
     g.assumptions.inflationPct, portfolio, s.liquidBalance, s.debts]);
 

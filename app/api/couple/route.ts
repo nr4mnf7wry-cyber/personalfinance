@@ -11,6 +11,7 @@ import { newInviteCode } from "@/lib/server/invite";
 import { logRouteError } from "@/lib/server/logError";
 import { safeGet, safeRoute } from "@/lib/server/readError";
 import { forgetSpace } from "@/lib/server/space";
+import { viewOf } from "@/lib/server/taxSharing";
 
 export const maxDuration = 60; // fusion programmée faite à l'ouverture
 
@@ -26,7 +27,7 @@ async function getHandler() {
   const merged = !!h?.spaceUserId && u?.spaceId === h.spaceUserId;
   if (merged && !h!.chargesAt && h!.mergeFrom) await completeCharges({ id: h!.id, spaceUserId: h!.spaceUserId!, from: h!.mergeFrom }, people, auth.userId).catch((err) => logRouteError("charges à deux", err));
   return NextResponse.json({ me: auth.userId, name: people.find((p) => p.id === auth.userId)?.name ?? "Moi", members: merged ? people : null, spaceId: u?.spaceId ?? null, since: merged ? h!.mergedAt : null,
-    from: merged ? h!.mergeFrom : null, toCheck: merged ? h!.mergeToCheck : null,
+    from: merged ? h!.mergeFrom : null, toCheck: merged ? h!.mergeToCheck : null, tax: merged ? viewOf(h!.taxSharing, people) : null,
     household: h ? { people, requestedBy: merged ? null : h.mergeRequestedBy, from: merged ? null : h.mergeFrom, confirmed: !merged && !!h.mergeConfirmedBy } : null });
 }
 

@@ -46,7 +46,9 @@ export function taxableAndQuotient(ctx: Ctx, pr: PersonResult[], maintDeduct: nu
     const qr = P.get("ipp.quotient.rate"), qm = P.get("ipp.quotient.max");
     const lo = pr[0].netProfessional <= pr[1].netProfessional ? 0 : 1, hi = 1 - lo;
     const total = pr[0].netProfessional + pr[1].netProfessional;
-    if (qr.v != null && qm.v != null && total > 0) {
+    if (ctx.noQuotient) {
+      if (qr.v != null && qm.v != null) lines.push({ id: "quotient", section: "calcul", label: "Quotient conjugal", amount: 0, status: statusOf(ps(qr, qm), "calcule"), treatment: "Non appliqué", source: "Calcul", rule: "Il augmenterait l'impôt du couple : la loi ne l'applique pas dans ce cas", inputs: [], params: ps(qr, qm) });
+    } else if (qr.v != null && qm.v != null && total > 0) {
       const q = Math.max(Math.min(total * qr.v / 100 - pr[lo].netProfessional, qm.v), 0);
       if (q > 0 && profile.persons[hi].employee == null && profile.persons[hi].selfEmployed == null) { /* pas de revenu professionnel : rien à transférer */ }
       else if (q > 0) {

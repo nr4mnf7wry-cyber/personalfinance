@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import Masked from "@/components/ui/Masked";
@@ -46,15 +45,14 @@ export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; c
   );
 }
 
-export default function TaxOpportunities({ t }: { t: TaxSheet; year: number }) {
-  const list = t.opportunities as Opp[];
+export default function TaxOpportunities({ list, onState }: { list: Opp[]; onState?: (key: string, s: "done" | "ignored" | null) => void }) {
   const total = list.filter((o) => !o.userStatus && o.status !== "used").reduce((a, o) => a + (o.saving ?? 0), 0);
   return (
     <div className="space-y-6">
       <p className="text-small">Estimation : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>
       {list.length ? (
         <div className="grid gap-4">
-          {list.map((o) => <OpportunityCard key={o.key} o={o} onState={(s) => t.setOppState(o.key, s)} />)}
+          {list.map((o) => <OpportunityCard key={o.key} o={o} onState={onState ? (s) => onState(o.key, s) : undefined} />)}
         </div>
       ) : null}
     </div>

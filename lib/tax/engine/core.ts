@@ -28,6 +28,9 @@ export const statusOf = (params: UsedParam[], base: LineStatus): LineStatus =>
   params.some((p) => p.value == null) ? "manquant" : params.some((p) => p.provisional) ? "provisoire" : params.some((p) => p.status !== "checked") && base === "calcule" ? "a_verifier" : base;
 export const sum = (xs: (number | null | undefined)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
 
+/** Versements d'épargne-pension repris de Placements, pour une personne du profil. */
+export const pensionOf = (app: AppTaxData, i: number): number | null => (app.pensionSavingsByPerson ? app.pensionSavingsByPerson[i] ?? null : i === 0 ? app.pensionSavingsFromInvestments : null);
+
 export function marginalBracket(amount: number, br: number[], rates: number[]): number {
   for (let i = 0; i < br.length; i++) if (amount <= br[i]) return rates[i];
   return rates[rates.length - 1];
@@ -46,4 +49,5 @@ export type Ctx = {
   profile: TaxProfile; params: TaxParam[]; incomeYear: number; app: AppTaxData;
   P: Params; lines: Line[]; warnings: { text: string; step?: string }[];
   region: string; isJointCalc: boolean;
+  /** quotient conjugal écarté : il augmenterait l'impôt */ noQuotient?: boolean;
 };

@@ -1,6 +1,5 @@
 // Compte à deux : une charge de même intitulé est comptée ensemble, quels que soient son groupe et la façon dont chacun la saisit.
 import { describe, expect, it } from "vitest";
-import { C, S, bal, cat, empty, entry, ids, NONE, seen, total } from "@/tests/couple-fixtures";
 import { sameNames } from "@/lib/budget/sameName";
 import { occurrencesIn } from "@/lib/calendar/fixedCosts";
 import { settleOccurrences } from "@/lib/calendar/month";
@@ -9,6 +8,7 @@ import { mergeDatasets, missingCharges, sameGroup, suggestPairs, type Choices, t
 import { landing } from "@/lib/fplan/landing";
 import { byName } from "@/lib/planner/model";
 import { uniteEntries } from "@/lib/server/categoryMove";
+import { C, S, bal, cat, empty, entry, ids, NONE, seen, total } from "@/tests/couple-fixtures";
 
 const fc = (id: string, category: string, amount: number, x = {}) => ({ id, name: category, category, amount, dayOfMonth: 5, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, debtId: null, autoPaid: false, provision: false, confirmed: true, archived: false, ...x });
 const months = [9, 10, 11];

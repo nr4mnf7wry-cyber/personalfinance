@@ -3,6 +3,7 @@
 // un montant générique. Une règle dont un paramètre manque n'affiche pas de montant.
 import { formatEur } from "@/lib/format";
 import { computeTax, type AppTaxData, type TaxResult } from "@/lib/tax/engine";
+import { pensionOf } from "@/lib/tax/engine/core";
 import type { TaxParam } from "@/lib/tax/params";
 import type { TaxProfile } from "@/lib/tax/profile";
 const E = (v: number) => formatEur(v, 0);
@@ -33,7 +34,7 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
 
   // 1. Épargne-pension : marge restante et comparaison des deux régimes
   profile.persons.forEach((person, i) => {
-    const paid = person.deductions.pensionSavings ?? (i === 0 ? app.pensionSavingsFromInvestments : null) ?? 0;
+    const paid = person.deductions.pensionSavings ?? pensionOf(app, i) ?? 0;
     const c30 = getV(params, "pension.ceiling_30", year), c25 = getV(params, "pension.ceiling_25", year);
     if (c30 == null || c25 == null) return;
     const regime = person.deductions.pensionRegime ?? "30";
