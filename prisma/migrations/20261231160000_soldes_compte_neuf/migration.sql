@@ -13,4 +13,4 @@ WHERE s."userId" = h."spaceUserId"
   AND NOT EXISTS (SELECT 1 FROM "BankAccount" a WHERE a."userId" = neuf.id)
   AND NOT EXISTS (SELECT 1 FROM "MonthBalance" b WHERE b."userId" = neuf.id AND (b."endBalance" IS NOT NULL OR jsonb_typeof(b."accountBalances") = 'object'))
   AND o."userId" = autre.id AND o.year = s.year AND o.month = s.month AND o."endBalance" IS NOT NULL
-  AND ABS(o."endBalance" - (SELECT COALESCE(SUM(v::numeric), 0) FROM jsonb_each_text(s."accountBalances") AS e(k, v) WHERE v ~ '^-?[0-9.]+$')) < 0.01;
+  AND ABS(o."endBalance" - (SELECT COALESCE(SUM(v::numeric), 0) FROM jsonb_each_text(CASE WHEN jsonb_typeof(s."accountBalances") = 'object' THEN s."accountBalances" ELSE '{}'::jsonb END) AS e(k, v) WHERE v ~ '^-?[0-9.]+$')) < 0.01;
