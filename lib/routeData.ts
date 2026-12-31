@@ -2,8 +2,7 @@
 // Données à précharger pour une page, au survol / focus / toucher de son lien : quand la page s'ouvre, ses requêtes
 // sont déjà en cours ou en cache (même cache que getJson, invalidé par toute écriture). Lecture seule.
 import { getJson } from "@/lib/api";
-import { previewOn } from "@/lib/couple/client";
-import { previewReady } from "@/lib/couple/preview";
+import { previewOn, previewVersion } from "@/lib/couple/client";
 
 const WEALTH = ["/api/entries", "/api/balances", "/api/investments", "/api/private-investments", "/api/debts", "/api/categories"];
 function urlsFor(path: string): string[] {
@@ -14,6 +13,6 @@ function urlsFor(path: string): string[] {
   return [];
 }
 export function preloadRouteData(path: string) {
-  if (previewOn(path) && !previewReady()) return; // aperçu pas encore préparé : la page le fera
+  if (previewOn(path) && !previewVersion()) return; // aperçu pas encore préparé : la page le fera
   for (const u of urlsFor(path)) getJson(u, undefined, path).catch(() => {});
 }

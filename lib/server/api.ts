@@ -17,6 +17,8 @@ export type Auth = {
   view: Member | null;
   /** compte à deux : premier mois commun (AAAA-MM) */
   from: string | null;
+  /** aperçu d'une fusion prévue : copie à lire seulement ; ses cours sont ceux de ces titres d'origine (null : les siens) */
+  preview?: { titles: Record<string, string[]> | null };
 };
 export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space", PREVIEW_HEADER = "x-preview";
 const READ_ONLY = (name: string) => NextResponse.json({ error: `Vue de ${name} : passez sur « À deux » pour modifier.` }, { status: 409 });
@@ -35,11 +37,13 @@ export async function requireUser(opts: { personal?: boolean; anyView?: boolean 
   if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null, from: null };
   const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
   // Aperçu d'une fusion prévue plus tard : la copie des deux comptes, à lire seulement
-  if (st?.req?.headers.get(PREVIEW_HEADER)) {
-    const p = await previewOf(actorId); if (!p) { st.spaceChanged = "apercu"; return CHANGED(); }
+  const shown = st?.req?.headers.get(PREVIEW_HEADER);
+  if (st && shown) {
+    const p = await previewOf(actorId, shown === "1" ? null : shown); if (!p) { st.spaceChanged = "apercu"; return CHANGED(); }
     if (write && !opts.anyView) return NextResponse.json({ error: "Aperçu : passez sur votre compte pour modifier." }, { status: 409 });
+    if (shown !== "1" && shown !== p.version) st.spaceChanged = `apercu:${p.version}`; // refait entre-temps : la page relit tout, sans mélanger les deux
     Object.assign(st, { actorId, spaceId: p.id, from: p.from, view: null });
-    return { userId: p.id, email, actorId, couple: p.members, view: null, from: p.from };
+    return { userId: p.id, email, actorId, couple: p.members, view: null, from: p.from, preview: { titles: p.titles } };
   }
   const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
   // Fusion ou séparation faite entre-temps par l'autre membre : la page est prévenue (en-tête x-space-changed, lib/api.ts) ;

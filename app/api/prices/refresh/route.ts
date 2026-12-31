@@ -13,6 +13,7 @@ import { readHistories } from "../histories";
 async function postHandler() {
   const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
+  if (auth.preview) return NextResponse.json({ histories: await readHistories(auth), errors: {}, refreshedAt: new Date().toISOString() }); // aperçu : jamais écrit, les cours sont mis à jour dans chaque compte
   const email = auth.email;
 
   const instruments = await prisma.instrument.findMany({
@@ -44,7 +45,7 @@ async function postHandler() {
     if (r.status === "rejected") { errors[instruments[k].id] = "Mise à jour du cours impossible (erreur technique) : dernier cours enregistré conservé."; console.error("Erreur mise à jour des cours (instrument)"); }
   });
 
-  const histories = await readHistories(userId);
+  const histories = await readHistories(auth);
   return NextResponse.json({ histories, errors, refreshedAt: new Date().toISOString() });
 }
 export const POST = safeRoute("/api/prices/refresh POST", postHandler);

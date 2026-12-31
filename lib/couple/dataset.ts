@@ -18,6 +18,7 @@ export type Dataset = {
   categories: Row[]; balances: Row[]; entries: Row[]; days: Row[]; planned: Row[]; fixedCosts: Row[];
   instruments: Row[]; prices: Row[]; transactions: Row[]; dividends: Row[]; assets: Row[]; debts: Row[]; accounts: Row[]; goals: Row[];
   monthFlows: Row[]; versions: Row[]; drivers: Row[]; events: Row[]; scenarios: Row[]; planSettings: Row | null; preferences: Row | null;
+  /** copie d'un compte : titre écrit → titres d'origine, dont il reprend les cours */ titles?: Record<string, string[]>;
 };
 export type PairKind = "asset" | "loan" | "account" | "goal" | "cost";
 /** `a` et `b` : identifiants (ou nom de charge pour « cost ») chez l'un et chez l'autre. */
@@ -168,11 +169,11 @@ export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, m
   }
 
   // Titres : un seul par ISIN ou symbole ; cours réunis
-  const instruments: Row[] = [];
+  const instruments: Row[] = []; const titles: Record<string, string[]> = {};
   for (const s of sides) for (const t of s.d.instruments) {
     const x = s.m === members[0] ? undefined : instruments.find((q) => (t.isin && q.isin === t.isin) || (t.ticker && q.ticker === t.ticker));
-    if (!x) { instruments.push({ ...t, id: nid(t.id) }); continue; }
-    id.set(t.id, x.id);
+    if (!x) { instruments.push({ ...t, id: nid(t.id) }); titles[nid(t.id)] = [t.id]; continue; }
+    id.set(t.id, x.id); titles[x.id].push(t.id);
     Object.assign(x, { isin: x.isin ?? (instruments.some((q) => q !== x && q.isin === t.isin) ? null : t.isin), ticker: x.ticker ?? (instruments.some((q) => q !== x && q.ticker === t.ticker) ? null : t.ticker), isEmployer: x.isEmployer || t.isEmployer, isPensionSavings: x.isPensionSavings || t.isPensionSavings, ter: x.ter ?? t.ter,
       assetClass: x.assetClass ?? t.assetClass, region: x.region ?? t.region, sector: x.sector ?? t.sector, tobClass: x.tobClass ?? t.tobClass, type: x.type === "unclassified" ? t.type : x.type });
   }
@@ -292,7 +293,7 @@ export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, m
   sides.forEach((s, i) => { for (const e of s.d.events) { if (events.some((x) => x.date === e.date && norm(x.label) === norm(e.label))) continue;
     events.push({ ...e, id: newId(), effects: (e.effects ?? []).map((f: Row) => (typeof f.line === "string" ? { ...f, line: lineKey(i, f.line) } : f)) }); } });
   const plans = [...((A.preferences?.employerPlans as Row[]) ?? []), ...((B.preferences?.employerPlans as Row[]) ?? [])].slice(0, 10);
-  const S: Dataset = { categories, balances, entries: Array.from(entries.values()), days, planned, fixedCosts, instruments, prices, transactions, dividends, assets, debts, accounts, goals, monthFlows, versions, drivers, events,
+  const S: Dataset = { categories, balances, entries: Array.from(entries.values()), days, planned, fixedCosts, instruments, titles, prices, transactions, dividends, assets, debts, accounts, goals, monthFlows, versions, drivers, events,
     scenarios: sides.flatMap((s) => s.d.scenarios.map((x) => ({ ...x, id: newId() }))), planSettings: A.planSettings ?? B.planSettings, preferences: { ...(A.preferences ?? B.preferences ?? {}), ...(plans.length ? { employerPlans: plans } : {}) } };
   if (from) S.fixedCosts.push(...missingCharges(S, members, from, sameCost).map((c) => ({ ...c, id: newId() })));
   return S;
@@ -345,7 +346,7 @@ export function splitDataset(S: Dataset, owner: Member, newId: () => string, fro
       return { ...b, accountBalances: plain ? Object.fromEntries(Object.entries(ab).map(([k, v]) => [id.get(k)!, v])) : null }; }),
     entries: take("MonthEntry", S.entries).map((e) => ({ ...e, id: newId(), projectId: ref(e.projectId), projectLineId: ref(e.projectLineId), transactionId: ref(e.transactionId) })),
     planned: take("PlannedItem", S.planned).map((p) => ({ ...p, id: newId(), projectId: ref(p.projectId), paidEntryId: ref(p.paidEntryId) })),
-    prices: S.prices.map((p) => ({ ...p, id: newId(), instrumentId: ref(p.instrumentId) })), dividends: take("Dividend", S.dividends).map((v) => ({ ...v, id: newId(), instrumentId: ref(v.instrumentId) })),
+    titles: Object.fromEntries(S.instruments.map((t) => [nid(t.id), [t.id]])), prices: S.prices.map((p) => ({ ...p, id: newId(), instrumentId: ref(p.instrumentId) })), dividends: take("Dividend", S.dividends).map((v) => ({ ...v, id: newId(), instrumentId: ref(v.instrumentId) })),
     monthFlows: take("MonthFlow", S.monthFlows),
     versions: take("PlanVersion", S.versions).map((v) => ({ ...v, id: newId(), lines: v.lines.map((l: Row) => ({ ...l, id: newId(), key: lineKey(l.key), parentKey: l.parentKey ? lineKey(l.parentKey) : null, sourceId: l.sourceId ? id.get(l.sourceId) ?? l.sourceId : null, person: l.person === owner.id ? "0" : l.person ?? null })) })),
     drivers: take("PlanDriver", S.drivers).map((d) => ({ ...d, id: newId(), target: d.target ? lineKey(d.target) : null })),

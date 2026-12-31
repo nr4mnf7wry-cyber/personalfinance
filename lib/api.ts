@@ -2,8 +2,8 @@
 // Couche de données côté client : un seul endroit pour appeler l'API, gérer les erreurs et
 // partager les réponses entre composants (cache mémoire, requêtes identiques dédoublonnées).
 
-import { lensOf, PREVIEW, previewOn, spaceId, viewIndex } from "@/lib/couple/client";
-import { ensurePreview } from "@/lib/couple/preview";
+import { lensOf, PREVIEW, previewOn, previewVersion, spaceId, viewIndex } from "@/lib/couple/client";
+import { adoptPreview, previewReady } from "@/lib/couple/preview";
 
 /** GET JSON ; `fallback` si la réponse n'est pas OK (jamais d'exception silencieuse côté appelant). */
 // Réponse JSON non typée par défaut (comme Response.json)
@@ -16,10 +16,12 @@ let dataVersion = 0;
 export const getDataVersion = () => dataVersion * 4 + viewIndex(lensOf());
 /** Toutes les données sont à relire (le compte à deux vient d'être créé ou séparé). */
 export const invalidateData = () => { dataVersion++; };
+/** Écritures seules, quelle que soit la vue affichée. */
+export const writeVersion = () => dataVersion;
 // Page d'aperçu affichée, données de son propre compte demandées (préchargement d'une autre page) : dit explicitement, sinon
 // la requête prendrait l'en-tête de la page affichée et les chiffres des deux seraient gardés comme les siens.
 /** En-têtes d'une requête vers l'API : vue affichée et espace attendu (rien pour un compte seul). */
-const viewHeaders = (view: string | null): Record<string, string> => (view === PREVIEW ? { "x-preview": "1" } : { ...(previewOn() ? { "x-preview": "" } : {}), ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
+const viewHeaders = (view: string | null): Record<string, string> => (view === PREVIEW ? { "x-preview": previewVersion() ?? "1" } : { ...(previewOn() ? { "x-preview": "" } : {}), ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
 // Toute écriture vers l'API (même par un fetch direct) fait avancer la version : les caches de données
 // et de résultats dérivés sont alors relus. La version avance au DÉBUT de l'écriture puis à nouveau à sa FIN :
 // une lecture partie pendant l'écriture (état d'avant) n'est jamais tenue pour fraîche ensuite.
@@ -28,13 +30,13 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
   (window as any).__ftWriteHook = true;
   const native = window.fetch.bind(window);
   // Fusion ou séparation faite par l'autre membre pendant que la page était ouverte : AppShell relit le compte
-  const orig = (input: RequestInfo | URL, init?: RequestInit) => native(input, init).then((r) => { const c = r.headers?.get("x-space-changed"); if (c && c !== (spaceId() ?? "-")) window.dispatchEvent(new Event("space-changed")); return r; });
+  const orig = (input: RequestInfo | URL, init?: RequestInit) => native(input, init).then((r) => { const c = r.headers?.get("x-space-changed"); if (c?.startsWith("apercu:")) adoptPreview(c.slice(7)); else if (c && c !== (spaceId() ?? "-")) window.dispatchEvent(new Event("space-changed")); return r; });
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
     // Requête directe (sans getJson) d'un compte à deux : même vue que la page
     if ((spaceId() || lensOf()) && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(lensOf()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h };
-      if (h.get("x-preview") === "1" && !u.startsWith("/api/couple")) { const go = init; return ensurePreview().then(() => orig(input, go)); } } // aperçu : jamais lu avant d'être à jour ; aucune écriture n'y est faite
+      if (h.get("x-preview") === "1" && !u.startsWith("/api/couple")) { const go = init; return previewReady().then(() => { h.set("x-preview", previewVersion() ?? "1"); return orig(input, go); }); } } // aperçu pas encore préparé : la lecture l'attend ; aucune écriture n'y est faite
     if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/couple/apercu") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
       dataVersion++;
       return orig(input, init).finally(() => { dataVersion++; });

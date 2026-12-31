@@ -12,6 +12,7 @@ const MAX_ROWS = 200;
 async function postHandler() {
   const auth = await requireUser({ anyView: true }); if (auth instanceof NextResponse) return auth;
   const { userId } = auth;
+  if (auth.preview) return NextResponse.json({ scanned: 0, updated: { transactions: 0, dividends: 0 }, notFound: 0, remaining: 0 }); // aperçu : complété dans chaque compte
   // colonne de la migration 20261225000000_fx_rate_to_eur : client Prisma à régénérer (typage souple d'ici là)
   // dates futures exclues (pas encore de cours) : elles ne bloquent pas le rattrapage des suivantes
   const where = { userId, fxRateToEur: null, date: { lte: new Date() } } as any;

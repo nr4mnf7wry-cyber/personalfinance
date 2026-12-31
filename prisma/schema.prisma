@@ -59,6 +59,8 @@ model User {
   planDrivers    PlanDriver[]
   lifeEvents     LifeEvent[]
   planSettings   PlanSettings?
+
+  @@index([householdId])
 }
 
 // Un foyer regroupe plusieurs comptes (ex: un couple) sans fusionner leurs données
@@ -82,6 +84,7 @@ model Household {
   chargesAt        DateTime? // charges de même intitulé, planifiées par l'un et saisies par l'autre : complétées (une fois)
   previewUserId    String?   // fusion prévue plus tard : copie jetable montrée en aperçu (lib/server/couplePreview)
   previewHash      String?   // empreinte des deux comptes copiés : l'aperçu est refait s'ils changent
+  previewTitles    Json?     // titre de l'aperçu → titres d'origine : ses cours se lisent dans les deux comptes, sans copie
   taxSharing       Json?     // impôts à deux : accord de chacun { agreed: { membre: date }, mode: "joint" | "separate" }
 }
 
@@ -288,6 +291,7 @@ model Transaction {
   createdAt   DateTime   @default(now())
 
   @@index([userId, ticker])
+  @@index([instrumentId])
 }
 
 // Investissement non coté (immobilier, prêt privé, parts d'entreprise, crypto non
@@ -592,6 +596,7 @@ model Dividend {
   createdAt      DateTime   @default(now())
 
   @@index([userId, date])
+  @@index([instrumentId])
 }
 
 // Paramètres fiscaux belges — jamais codés en dur dans la logique.

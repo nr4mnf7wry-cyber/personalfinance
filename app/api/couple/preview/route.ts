@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { suggestPairs, type Dataset, type Row } from "@/lib/couple/dataset";
 import { assetValueAt } from "@/lib/finance/assets";
 import { debtRemaining } from "@/lib/finance/metrics";
-import { prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { pendingMerge } from "@/lib/server/coupleAccess";
 import { readDataset } from "@/lib/server/coupleStore";
@@ -28,7 +27,7 @@ function items(d: Dataset, owner: string): Item[] {
 async function getHandler() {
   const auth = await requireUser({ personal: true }); if (auth instanceof NextResponse) return auth;
   const m = await pendingMerge(auth.userId); if (m instanceof NextResponse) return m;
-  const A = await readDataset(prismaBase, m.sources[0]), B = await readDataset(prismaBase, m.sources[1]);
+  const [A, B] = await Promise.all(m.sources.map(readDataset));
   const list = [...items(A, m.members[0].id), ...items(B, m.members[1].id)];
   const pairs = suggestPairs(A, B).map((p) => p.kind === "cost" ? { ...p, va: lastCost(A, p.a), vb: lastCost(B, p.b) } : p).filter((p) => p.kind === "cost" || (list.some((i) => i.id === p.a) && list.some((i) => i.id === p.b)));
   return NextResponse.json({ people: m.people, members: m.members, items: list, pairs, from: m.from });

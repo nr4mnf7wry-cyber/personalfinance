@@ -6,6 +6,7 @@ import { isYm, ymLabel } from "@/lib/couple/period";
 import { prisma, prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { currentYm, runDueMerge } from "@/lib/server/coupleAccess";
+import { previewVersion } from "@/lib/server/couplePreview";
 import { completeCharges, dropPreview } from "@/lib/server/coupleStore";
 import { newInviteCode } from "@/lib/server/invite";
 import { logRouteError } from "@/lib/server/logError";
@@ -16,7 +17,7 @@ import { viewOf } from "@/lib/server/taxSharing";
 export const maxDuration = 60; // fusion programmée faite à l'ouverture
 
 const load = (id: string) => prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, spaceId: true,
-  household: { select: { id: true, spaceUserId: true, mergedAt: true, mergeRequestedBy: true, mergeFrom: true, mergeConfirmedBy: true, mergeToCheck: true, chargesAt: true, taxSharing: true, members: { select: { id: true, name: true, email: true, spaceId: true }, orderBy: { createdAt: "asc" } } } } } });
+  household: { select: { id: true, spaceUserId: true, mergedAt: true, mergeRequestedBy: true, mergeFrom: true, mergeConfirmedBy: true, mergeToCheck: true, chargesAt: true, taxSharing: true, previewUserId: true, previewHash: true, members: { select: { id: true, name: true, email: true, spaceId: true }, orderBy: { createdAt: "asc" } } } } } });
 
 // GET /api/couple → compte à deux (membres, espace) ou proposition en attente
 async function getHandler() {
@@ -28,7 +29,8 @@ async function getHandler() {
   if (merged && !h!.chargesAt && h!.mergeFrom) await completeCharges({ id: h!.id, spaceUserId: h!.spaceUserId!, from: h!.mergeFrom }, people, auth.userId).catch((err) => logRouteError("charges à deux", err));
   return NextResponse.json({ me: auth.userId, name: people.find((p) => p.id === auth.userId)?.name ?? "Moi", members: merged ? people : null, spaceId: u?.spaceId ?? null, since: merged ? h!.mergedAt : null,
     from: merged ? h!.mergeFrom : null, toCheck: merged ? h!.mergeToCheck : null, tax: merged ? viewOf(h!.taxSharing, people) : null,
-    household: h ? { people, requestedBy: merged ? null : h.mergeRequestedBy, from: merged ? null : h.mergeFrom, confirmed: !merged && !!h.mergeConfirmedBy } : null });
+    household: h ? { people, requestedBy: merged ? null : h.mergeRequestedBy, from: merged ? null : h.mergeFrom, confirmed: !merged && !!h.mergeConfirmedBy, preview: !merged && h.previewUserId && h.previewHash ? previewVersion(h.previewHash) : null,
+      /** date passée, fusion pas encore faite : en cours ailleurs, ou à réessayer */ due: !merged && !!h.mergeConfirmedBy && !!h.mergeFrom && h.mergeFrom <= currentYm() } : null });
 }
 
 // POST { action } : « start » propose la fusion à partir d'un mois (crée le foyer et un code si vous êtes seul) ; « cancel » la

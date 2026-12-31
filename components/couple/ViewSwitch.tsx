@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Rings, useRing } from "@/components/couple/Rings";
 import { canPreview, chooseLens, chooseView, isMonthPage, previewOn, scopeOf, useCouple } from "@/lib/couple/client";
 import { ymLabel } from "@/lib/couple/period";
+import { refreshPreview } from "@/lib/couple/preview";
 import { openMonth } from "@/lib/hooks/usePeriod";
 
 export default function ViewSwitch({ path, wide = false }: { path: string; wide?: boolean }) {
@@ -18,7 +19,7 @@ export default function ViewSwitch({ path, wide = false }: { path: string; wide?
     return (
       <div role="radiogroup" aria-label="Compte affiché" className={clsx("view-switch is-two", wide && "is-wide")}>
         <button type="button" role="radio" aria-checked={!both} onClick={() => { if (both) chooseLens("own"); }}><Rings kind={pending.members[0].id === mine.id ? "a" : "b"} size={17} /><span className="side-label truncate">{mine.name}</span></button>
-        <button type="button" role="radio" aria-checked={both} onClick={toBoth}><Rings kind="both" size={17} /><span className="side-label truncate">À deux<small>dès {ymLabel(from)}</small></span></button>
+        <button type="button" role="radio" aria-checked={both} onClick={toBoth} onPointerEnter={() => { refreshPreview().catch(() => {}); }}><Rings kind="both" size={17} /><span className="side-label truncate">À deux<small>dès {ymLabel(from)}</small></span></button>
       </div>
     );
   }
