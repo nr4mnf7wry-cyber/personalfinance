@@ -72,3 +72,12 @@ la projection au-delà d'aujourd'hui, où le rendement attendu dépend de la com
 - **Exonérations personnelles** (dividendes, plus-values, épargne réglementée, épargne-pension) et seuil de la taxe sur les comptes-titres : calculés par personne, puis additionnés.
 - **Quotient conjugal** : jamais appliqué s'il augmente l'impôt (SPF Finances). Paramètre `ipp.quotient.max` : 11 780 € pour les revenus 2026 (aussi Securex, 18/11/2026). Couples dont les deux ont l'âge de la pension : montant distinct, non paramétré.
 - **Plan** : la régularisation retenue est toujours celle que prévoit la loi, et seulement si elle est complète.
+
+## Fusion prévue plus tard : aperçu
+
+- **Quand** : dès que les deux l'ont confirmée. Annulée, l'aperçu disparaît. Le jour venu, la vraie fusion repart des deux comptes d'origine.
+- **Saisie et Ce mois** : à partir du premier mois commun, le mois s'affiche à deux. Avant, son propre compte. « Mon compte » montre et modifie le sien, ce mois-là aussi.
+- **Patrimoine, Placements, Plan annuel, Projection** : à deux si on le choisit dans le menu. **Impôts, Vue d'ensemble, réglages** : toujours son compte.
+- **Comment** (`lib/server/couplePreview.ts`) : une copie réunie, mêmes règles que la fusion (`mergeDatasets`), dans un espace jetable (`Household.previewUserId`). Refaite si l'un des deux comptes a changé (`previewHash`). Lecture seule : toute écriture est refusée par le serveur. Les comptes d'origine ne sont jamais modifiés.
+- **Requêtes** : en-tête `x-preview`. Aucune ne part avant que la copie soit à jour (`lib/couple/preview.ts`). L'aperçu et son compte ont des caches séparés.
+- **Montants habituels d'un mois lointain** (`lib/calendar/usual.ts`) : tirés des derniers mois connus. Avant, un mois à plus de six mois n'avait aucune estimation, compte seul compris.

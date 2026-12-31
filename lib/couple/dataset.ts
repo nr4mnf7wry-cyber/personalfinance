@@ -11,6 +11,7 @@ import { usualLines } from "@/lib/calendar/usual";
 import { shortRevenue, withName, type Member, type Owner } from "@/lib/couple/names";
 import { ymKey } from "@/lib/couple/period";
 import { datedBefore, viewRow, type ViewContext } from "@/lib/couple/viewRows";
+import { localToday } from "@/lib/dates";
 
 export type Row = Record<string, any>;
 export type Dataset = {
@@ -300,17 +301,18 @@ export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, m
 // ---------- Même charge, planifiée par l'un et saisie par l'autre ----------
 /** Chacun paie son loyer ; l'un l'a planifié, l'autre le saisit chaque mois. Réunis sous le même intitulé, la charge planifiée
  *  dirait à elle seule ce qui est dû : le montant de l'autre disparaîtrait du mois et du plan. Sa part est donc planifiée aussi,
- *  à son montant habituel (lib/calendar/usual, sur ses propres mois), le même jour, à partir du premier mois commun. */
-export function missingCharges(S: Dataset, members: Member[], from: string, once: Set<string> = new Set()): Row[] {
-  const [y, m] = from.split("-").map(Number); const at = { year: y, month: m }; const out: Row[] = [];
+ *  à son montant habituel (lib/calendar/usual, sur ses propres mois), le même jour, à partir du premier mois commun (aperçu d'une fusion prévue : dès maintenant, sinon le plan perdrait
+ *  les mois d'ici là). */
+export function missingCharges(S: Dataset, members: Member[], from: string, once: Set<string> = new Set(), /** mois en cours (AAAA-MM) */ now = localToday().slice(0, 7)): Row[] {
+  const [y, m] = from.split("-").map(Number); const at = { year: y, month: m }; const out: Row[] = []; const [ny, nm] = (from < now ? from : now).split("-").map(Number);
   const live = S.fixedCosts.filter((f) => f.confirmed && !f.archived && f.frequency === "monthly" && !(f.endDate && f.endDate < `${from}-01`));
   for (const p of members) {
     const c = viewContext(p, S, from); const mine = S.entries.filter((e) => e.group === "fixes" && ymKey(e as { year: number; month: number }) < from).map((e) => viewRow("MonthEntry", e, c)).filter((e): e is Row => e != null);
-    for (const u of usualLines(mine as any[], at, at)) {
+    for (const u of usualLines(mine as any[], at, { year: ny, month: nm })) {
       if (u.group !== "fixes" || once.has(norm(u.category))) continue;
       const theirs = live.filter((f) => f.category === u.category); const twin = theirs.find((f) => f.pastOwnerId !== p.id && f.pastOwnerId != null);
       if (!twin || S.fixedCosts.some((f) => f.category === u.category && f.pastOwnerId === p.id)) continue;
-      out.push({ name: u.category, category: u.category, amount: u.amount, dayOfMonth: twin.dayOfMonth, frequency: "monthly", startYear: y, startMonth: m, endDate: null, debtId: null, autoPaid: false, provision: false, confirmed: true, archived: false, pastOwnerId: p.id });
+      out.push({ name: u.category, category: u.category, amount: u.amount, dayOfMonth: twin.dayOfMonth, frequency: "monthly", startYear: ny, startMonth: nm, endDate: null, debtId: null, autoPaid: false, provision: false, confirmed: true, archived: false, pastOwnerId: p.id });
     }
   }
   return out;

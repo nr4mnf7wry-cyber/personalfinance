@@ -6,7 +6,7 @@ import { isYm, ymLabel } from "@/lib/couple/period";
 import { prisma, prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { currentYm, runDueMerge } from "@/lib/server/coupleAccess";
-import { completeCharges } from "@/lib/server/coupleStore";
+import { completeCharges, dropPreview } from "@/lib/server/coupleStore";
 import { newInviteCode } from "@/lib/server/invite";
 import { logRouteError } from "@/lib/server/logError";
 import { safeGet, safeRoute } from "@/lib/server/readError";
@@ -52,6 +52,7 @@ async function postHandler(req: Request) {
   if (u.household?.spaceUserId) return NextResponse.json({ error: "Vous avez déjà un compte à deux" }, { status: 409 });
   if (p.data.action === "cancel") {
     if (u.household) await prisma.household.update({ where: { id: u.household.id }, data: { mergeRequestedBy: null, mergeRequestedAt: null, mergeFrom: null, mergeConfirmedBy: null, mergeChoices: Prisma.DbNull } });
+    if (u.household) await dropPreview(prismaBase, u.household.id);
     return NextResponse.json({ ok: true });
   }
   if ((u.household?.members.length ?? 0) > 2) return NextResponse.json({ error: "Un compte à deux réunit deux personnes : votre foyer en compte davantage" }, { status: 409 });

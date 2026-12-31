@@ -80,6 +80,8 @@ model Household {
   mergeConfirmedBy String?
   mergeToCheck     Json?     // doublons possibles apparus entre la confirmation et la fusion
   chargesAt        DateTime? // charges de même intitulé, planifiées par l'un et saisies par l'autre : complétées (une fois)
+  previewUserId    String?   // fusion prévue plus tard : copie jetable montrée en aperçu (lib/server/couplePreview)
+  previewHash      String?   // empreinte des deux comptes copiés : l'aperçu est refait s'ils changent
   taxSharing       Json?     // impôts à deux : accord de chacun { agreed: { membre: date }, mode: "joint" | "separate" }
 }
 

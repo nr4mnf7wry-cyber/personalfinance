@@ -67,7 +67,7 @@ export default function PlanAnnuelClient() {
     return () => { live = false; };
   }, [currentSummary, loadVersion]);
   useEffect(() => { if (data.versions) setAuto(early && !currentSummary ? Y : Y + 1); }, [data.versions, currentSummary, early, Y]);
-  const [tab, setTab] = useState<View | null>(null); const { view } = useCouple(); // vue d'un prénom : consultation
+  const [tab, setTab] = useState<View | null>(null); const { locked } = useCouple(); // vue d'un prénom, aperçu : consultation
   useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setTab("plan"); }, []);
   const shown: View = P === Y ? "plan" : currentSummary ? tab ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
 
@@ -91,13 +91,13 @@ export default function PlanAnnuelClient() {
 
   const { overrides, setOverrides, patchLine } = draft;
   const onInput = useCallback((key: string, year: number, text: string): string | null => {
-    if (!result || view || pin.readOnly.includes(key)) return "Lecture seule";
+    if (!result || locked || pin.readOnly.includes(key)) return "Lecture seule";
     const r = result.lines[key]; if (!r || r.isAggregate) return "Ligne de regroupement : modifiez ses sous-lignes";
     // Année de base (réel écrit à la main) : la référence est le montant calculé d'après les saisies
     const res = applyCellInput(overrides, { line: key, year, ref: cellRef(r, { key: year === result.baseYear ? "landing" : "plan", year }), nMinus1: r.actualN1.value }, text);
     if ("error" in res) return res.error;
     setOverrides(res.overrides, [key]); return null;
-  }, [result, view, pin.readOnly, overrides, setOverrides]);
+  }, [result, locked, pin.readOnly, overrides, setOverrides]);
   const onNote = useCallback((key: string, year: number, note: string) => {
     const r = result?.lines[key]; if (!r) return;
     setOverrides((o) => setNote(o, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, note), [key]);
@@ -125,11 +125,11 @@ export default function PlanAnnuelClient() {
   const header = (
     <PageHeader title="Plan annuel"
       menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, { label: showEvents ? "Masquer les événements de vie" : "Événements de vie", onClick: () => setShowEvents((s) => !s) },
-        ...(currentSummary && P !== Y && !view ? [{ label: `Modifier le plan ${Y}`, onClick: () => setPicked(Y) }] : []),
+        ...(currentSummary && P !== Y && !locked ? [{ label: `Modifier le plan ${Y}`, onClick: () => setPicked(Y) }] : []),
         ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
       {(currentSummary || early || P === Y) && <Segmented label="Vue" value={shown === "suivi" ? "suivi" : String(P)} onChange={(v) => { if (v === "suivi") { setPicked(null); setTab("suivi"); } else { setPicked(Number(v)); setTab("plan"); } }}
         items={[...(currentSummary ? [{ id: "suivi", label: `Suivi ${Y}` }] : []), ...(!currentSummary || P === Y ? [span(Y)] : []), span(Y + 1)]} />}
-      {shown === "plan" && !view && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
+      {shown === "plan" && !locked && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
     </PageHeader>
   );
   if (shown === "suivi") return <div className="space-y-6">{header}{track ? <TrackView track={track} /> : <PageSkeleton rows={8} />}</div>;
@@ -148,14 +148,14 @@ export default function PlanAnnuelClient() {
       {header}
       <PlanSummary result={result} events={events} status={status} busy={busy} />
       <Suspense fallback={null}><GoalsPanel d={pin.goals} plan={planGoals} /></Suspense>
-      {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={!!view}
+      {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={locked}
         onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
       {wide === false
         ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} owners={owners} />
-        : wide && <PlanGrid result={result} overrides={overrides} readOnly={!!view} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
+        : wide && <PlanGrid result={result} overrides={overrides} readOnly={locked} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
             cols={cols} flat previous={previous} onRemove={draft.removeLine} owners={owners} focusLine={added} />}
-      {!view && <AddLine lines={draft.input.lines} known={known} owners={owners} onAdd={(l) => { draft.addLine(l); setAdded(l.key); }} />}
-      <CellDrawer result={result} target={drawer} readOnly={!!view || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
+      {!locked && <AddLine lines={draft.input.lines} known={known} owners={owners} onAdd={(l) => { draft.addLine(l); setAdded(l.key); }} />}
+      <CellDrawer result={result} target={drawer} readOnly={locked || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />
     </div>
   );

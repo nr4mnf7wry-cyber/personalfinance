@@ -52,7 +52,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   const [f, setF] = useState<Form>(empty);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { view } = useCouple(); const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
+  const { locked } = useCouple(); const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
   const inst = instruments.find((i) => i.id === f.instrumentId);
   const isInsurance = inst?.type === "pension_insurance";
   const acq = (f.acquisitionType || "purchase") as AcquisitionType;
@@ -136,7 +136,7 @@ export default function TransactionsPanel({ instruments, transactions, onChanged
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        {!view && <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setOwner(undefined); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "Ajouter une opération"}</Button>}
+        {!locked && <Button variant="primary" onClick={() => { setOpen((o) => !o); setEditingId(null); setF(empty); setOwner(undefined); setError(null); }} aria-expanded={open}>{open ? "Fermer" : "Ajouter une opération"}</Button>}
       </div>
       {open && (
         <form onSubmit={submit} className="card p-5 space-y-4" aria-label={msg("investments.transactionsPanel.transaction")}>

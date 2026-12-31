@@ -566,6 +566,7 @@ html .hero .seg-indicator, html[data-theme] .hero .seg-indicator { background: r
 .ring-a { stroke: rgb(var(--own-a)); } .ring-b { stroke: rgb(var(--own-b)); }
 /* Vue d'un prénom : consultation, les commandes de modification sont retirées */
 html.is-consulting [data-edit] { display: none !important; }
+html.is-consulting .planner-row > :is(.planner-handle, .planner-check)[data-edit] { display: inline-block !important; visibility: hidden; } /* consultation : la place reste, les lignes s'alignent */
 .owner-mark { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); vertical-align: middle; }
 .panel-owner { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 0.9375rem; font-weight: 500; color: rgb(var(--c-ink)); }
 .owner-group + .owner-group, .owner-group + .own-list:not(:empty) { margin-top: 28px; }
@@ -578,6 +579,7 @@ html.is-consulting [data-edit] { display: none !important; }
 .owner-picker > button:hover, .view-switch > button:not(:disabled):hover { color: rgb(var(--c-ink)); }
 .owner-picker > [aria-checked="true"], .view-switch > [aria-checked="true"] { background: rgb(var(--c-surface)); color: rgb(var(--c-ink)); font-weight: 600; box-shadow: var(--elev-1); }
 .view-switch > button:disabled { opacity: 0.4; }
+.view-switch.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .view-switch small { display: block; font-size: 0.6875rem; font-weight: 400; opacity: 0.75; }
 .side .view-switch { background: rgb(var(--c-ink) / 0.06); }
 .side .view-switch > button { flex-direction: column; gap: 4px; min-height: 52px; padding: 6px 2px; font-size: 0.75rem; }
 .side .view-switch > button > .side-label { max-width: 100%; }

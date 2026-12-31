@@ -34,7 +34,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
   const q = useSearchParams(); const query = q?.toString() ?? "";
   const root = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const [adding, setAdding] = useState(false); const { view } = useCouple(); // vue d'un prénom : consultation
+  const [adding, setAdding] = useState(false); const { locked } = useCouple(); // vue d'un prénom : consultation
   // Ouverture par l'adresse (recherche, alertes, Vue d'ensemble, Ce mois)
   useEffect(() => {
     const p = new URLSearchParams(query);
@@ -56,7 +56,7 @@ export default function GoalsPanel({ d, plan }: { d: GoalsData; plan: PlanGoals 
     <section ref={root} aria-label="Objectifs" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-h2 text-ink">Objectifs</h2>
-        {!adding && !view && <Button size="sm" onClick={() => setAdding(true)}>Ajouter un objectif</Button>}
+        {!adding && !locked && <Button size="sm" onClick={() => setAdding(true)}>Ajouter un objectif</Button>}
       </div>
       {adding && <QuickAdd d={d} priority={Math.min(5, live.length + 1)} onClose={() => setAdding(false)} onMore={() => { setAdding(false); setPanel({ kind: "wizard" }); }} />}
       {live.length > 0 && (

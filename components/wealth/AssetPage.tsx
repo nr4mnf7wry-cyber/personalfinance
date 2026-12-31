@@ -34,7 +34,7 @@ import { useWealthSnapshot } from "@/lib/hooks/useWealthSnapshot";
 export default function AssetPage({ id }: { id: string }) {
   const s = useWealthSnapshot(); const router = useRouter(); const confirm = useConfirm(); const toast = useToast();
   const [form, setForm] = useState<"edit" | "estimate" | "close" | null>(null);
-  const { view, members, nameOf } = useCouple(); // vue d'un prénom : consultation
+  const { view, locked, members, nameOf } = useCouple(); // vue d'un prénom : consultation
   const a = (s.privateInvestments as Asset[]).find((x) => x.id === id);
   const loans = useMemo(() => (s.debts as Loan[]).filter((l) => l.assetId === id), [s.debts, id]);
   const rate = a ? rateOf(s.rates, a.currency) : 0;
@@ -71,8 +71,8 @@ export default function AssetPage({ id }: { id: string }) {
   return (
     <div className="rise space-y-9">
       <PageHeader title={a.name} back={{ href: "/patrimoine", label: "Patrimoine" }}>
-        {!a.closedAt && !view && <Button variant="primary" onClick={() => setForm("estimate")}>Nouvelle estimation</Button>}
-        {!view && <RowMenu label="Autres actions" actions={[
+        {!a.closedAt && !locked && <Button variant="primary" onClick={() => setForm("estimate")}>Nouvelle estimation</Button>}
+        {!locked && <RowMenu label="Autres actions" actions={[
           { label: "Modifier", icon: "edit", onClick: () => setForm("edit") },
           a.closedAt ? { label: "Rouvrir", icon: "view", onClick: () => act(sendJson(`/api/private-investments/${id}`, "PATCH", { closedAt: null, closedAmount: null }), "Actif rouvert") }
             : { label: "Vendu", icon: "hide", onClick: () => setForm("close") },

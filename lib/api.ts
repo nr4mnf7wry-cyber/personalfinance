@@ -2,7 +2,8 @@
 // Couche de données côté client : un seul endroit pour appeler l'API, gérer les erreurs et
 // partager les réponses entre composants (cache mémoire, requêtes identiques dédoublonnées).
 
-import { activeView, spaceId, viewIndex } from "@/lib/couple/client";
+import { lensOf, PREVIEW, previewOn, spaceId, viewIndex } from "@/lib/couple/client";
+import { ensurePreview } from "@/lib/couple/preview";
 
 /** GET JSON ; `fallback` si la réponse n'est pas OK (jamais d'exception silencieuse côté appelant). */
 // Réponse JSON non typée par défaut (comme Response.json)
@@ -12,11 +13,13 @@ const pendingGets = new Map<string, { v: number; p: Promise<{ ok: boolean; statu
 let dataVersion = 0;
 /** Version des données : augmente à chaque écriture (sendJson) ; sert de clé aux caches de résultats dérivés. */
 // Compte à deux : la vue affichée (ensemble ou un prénom) fait partie de la clé — changer de vue ne montre jamais les chiffres d'une autre.
-export const getDataVersion = () => dataVersion * 4 + viewIndex(activeView());
+export const getDataVersion = () => dataVersion * 4 + viewIndex(lensOf());
 /** Toutes les données sont à relire (le compte à deux vient d'être créé ou séparé). */
 export const invalidateData = () => { dataVersion++; };
+// Page d'aperçu affichée, données de son propre compte demandées (préchargement d'une autre page) : dit explicitement, sinon
+// la requête prendrait l'en-tête de la page affichée et les chiffres des deux seraient gardés comme les siens.
 /** En-têtes d'une requête vers l'API : vue affichée et espace attendu (rien pour un compte seul). */
-const viewHeaders = (view: string | null): Record<string, string> => ({ ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
+const viewHeaders = (view: string | null): Record<string, string> => (view === PREVIEW ? { "x-preview": "1" } : { ...(previewOn() ? { "x-preview": "" } : {}), ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
 // Toute écriture vers l'API (même par un fetch direct) fait avancer la version : les caches de données
 // et de résultats dérivés sont alors relus. La version avance au DÉBUT de l'écriture puis à nouveau à sa FIN :
 // une lecture partie pendant l'écriture (état d'avant) n'est jamais tenue pour fraîche ensuite.
@@ -30,8 +33,9 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
     // Requête directe (sans getJson) d'un compte à deux : même vue que la page
-    if (spaceId() && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(activeView()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h }; }
-    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
+    if ((spaceId() || lensOf()) && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(lensOf()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h };
+      if (h.get("x-preview") === "1" && !u.startsWith("/api/couple")) { const go = init; return ensurePreview().then(() => orig(input, go)); } } // aperçu : jamais lu avant d'être à jour ; aucune écriture n'y est faite
+    if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/couple/apercu") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
       dataVersion++;
       return orig(input, init).finally(() => { dataVersion++; });
     }
@@ -52,7 +56,7 @@ function load(url: string, view: string | null) {
   if (cur && cur.v === dataVersion) return cur.p;
   const v = dataVersion;
   const headers = viewHeaders(view);
-  const once = () => (Object.keys(headers).length ? fetch(url, { headers: { ...headers, "x-view": view ?? "" } }) : fetch(url)).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
+  const once = () => (Object.keys(headers).length ? fetch(url, { headers: { ...headers, ...(view === PREVIEW ? {} : { "x-view": view ?? "" }) } }) : fetch(url)).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => null) }));
   // Une lecture qui échoue côté serveur (5xx : base momentanément saturée, fonction froide…) ou réseau est
   // retentée une fois après une courte pause avant d'être signalée. Les 4xx ne sont jamais retentées.
   const p = once().then((r) => (r.status >= 500 ? wait(600).then(once) : r), () => wait(600).then(once));
@@ -74,7 +78,7 @@ export function errorDetail(e: unknown): string | null {
 }
 /** `path` : page qui affichera la réponse (préchargement) ; par défaut la page affichée. */
 export async function getJson<T = any>(url: string, fallback?: T, path?: string): Promise<T> {
-  const view = activeView(path); const c = responses.get(view ? `${view} ${url}` : url);
+  const view = lensOf(path); const c = responses.get(view ? `${view} ${url}` : url);
   if (c && c.v === dataVersion && Date.now() - c.at < MAX_AGE) {
     if (Date.now() - c.at > FRESH) load(url, view);
     return c.r.body as T;

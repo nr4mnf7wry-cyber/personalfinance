@@ -12,6 +12,7 @@ import { inputClass } from "@/components/ui/Field";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { errorOf, getJson, sendJson } from "@/lib/api";
+import { chooseLens } from "@/lib/couple/client";
 import type { Member } from "@/lib/couple/names";
 import { ymLabel } from "@/lib/couple/period";
 
@@ -66,7 +67,7 @@ export default function CoupleSettings({ onChange }: { onChange?: (s: CoupleStat
     <section aria-label="Compte à deux" className="couple-card">
       <div className="flex items-center gap-4"><Rings kind="both" size={44} /><div><h2 className="text-h2 text-ink">{s.household.people.map((m) => m.name).join(" et ")}</h2>
         <p className="text-small text-muted">{s.household.from > thisMonth() ? `À deux à partir du 1er ${ymLabel(s.household.from)}` : <span className="text-warning">La fusion n&apos;a pas pu se faire</span>}</p></div></div>
-      <div className="flex flex-wrap gap-3">{s.household.from <= thisMonth() && <Button variant="primary" onClick={() => restart("/parametres/foyer")}>Réessayer</Button>}<Button disabled={busy} onClick={cancel}>Annuler la fusion</Button></div>{alert}
+      <div className="flex flex-wrap gap-3">{s.household.from <= thisMonth() && <Button variant="primary" onClick={() => restart("/parametres/foyer")}>Réessayer</Button>}{s.household.from > thisMonth() && <Link href={`/plan?periode=${s.household.from}`} onClick={() => chooseLens("both")} className={buttonClass("primary")}>Voir l&apos;aperçu</Link>}<Button disabled={busy} onClick={cancel}>Annuler la fusion</Button></div>{alert}
     </section>
   );
   const asked = s.household?.requestedBy ?? null, start0 = s.household?.from ? ymLabel(s.household.from) : null, partner = s.household?.people.find((p) => p.id !== s.me) ?? null;
@@ -84,6 +85,7 @@ export default function CoupleSettings({ onChange }: { onChange?: (s: CoupleStat
           <div className="flex flex-wrap items-center gap-3"><strong className="couple-code">{invite.match(/.{1,4}/g)!.join(" ")}</strong><Button onClick={() => navigator.clipboard?.writeText(invite).then(() => toast("Code copié"), () => {})}>Copier</Button></div></div>
       ) : <p className="text-small text-muted">Code expiré</p> : null}
       {!asked && <MonthSelect id="couple-from" label="À partir de" value={from} onChange={setFrom} future />}
+      {!asked && from > thisMonth() && <p className="text-small text-muted">Aperçu visible par vous deux dès l&apos;accord</p>}
       <div className="flex flex-wrap gap-3">
         {(!asked || (!partner && !invite)) && <Button variant="primary" disabled={busy} onClick={start}>{partner ? `Fusionner avec ${partner.name}` : asked ? "Nouveau code" : "Créer un compte à deux"}</Button>}
         {asked && <Button disabled={busy} onClick={cancel}>Annuler</Button>}
