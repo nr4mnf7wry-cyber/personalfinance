@@ -65,9 +65,14 @@ export async function writeDataset(db: Db, userId: string, d: Dataset): Promise<
   if (d.preferences) await db.user.update({ where: { id: userId }, data: { preferences: d.preferences } });
 }
 
-const newSpace = (db: Db, name: string): Promise<{ id: string }> => db.user.create({ data: { email: spaceEmail(), passwordHash: "!", name, isSpace: true }, select: { id: true } });
+export const newSpace = (db: Db, name: string): Promise<{ id: string }> => db.user.create({ data: { email: spaceEmail(), passwordHash: "!", name, isSpace: true }, select: { id: true } });
 
 export const pairKey = (p: { kind: string; a: string; b: string }) => `${p.kind}|${p.a}|${p.b}`;
+/** Aperçu d'une fusion prévue (lib/server/couplePreview) : effacé quand elle a lieu, est annulée, ou quand l'un quitte le foyer. */
+export async function dropPreview(db: Db, householdId: string): Promise<void> {
+  const h = await db.household.findUnique({ where: { id: householdId }, select: { previewUserId: true } }); if (!h?.previewUserId) return;
+  await db.household.update({ where: { id: householdId }, data: { previewUserId: null, previewHash: null } }); await db.user.deleteMany({ where: { id: h.previewUserId, isSpace: true } });
+}
 /** Fusion : `members[0]` a proposé, `members[1]` confirme. Tout est écrit d'un bloc ou pas du tout. */
 export async function mergeAccounts(householdId: string, members: [Member, Member], choices: Choices, from: string, /** fusion programmée : doublons déjà proposés quand elle a été confirmée */ seen?: string[]): Promise<string> {
   return prismaBase.$transaction(async (tx) => {
@@ -84,6 +89,7 @@ export async function mergeAccounts(householdId: string, members: [Member, Membe
     const toCheck = !seen ? [] : suggestPairs(A, B).filter((p) => !known.has(pairKey(p))).map((p) => ({ kind: p.kind, a: name(A, p.kind, p.a), b: name(B, p.kind, p.b) }));
     await tx.household.update({ where: { id: householdId }, data: { spaceUserId: space.id, mergedAt: new Date(), chargesAt: new Date(), taxSharing: Prisma.DbNull, mergeFrom: from, mergeChoices: Prisma.DbNull, mergeConfirmedBy: null, mergeToCheck: toCheck.length ? toCheck : Prisma.DbNull, mergeRequestedBy: null, mergeRequestedAt: null } });
     await tx.user.updateMany({ where: { id: { in: members.map((m) => m.id) } }, data: { spaceId: space.id } });
+    await dropPreview(tx, householdId);
     return space.id;
   }, TX);
 }

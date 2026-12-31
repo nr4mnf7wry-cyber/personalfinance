@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlur } from "@/components/layout/BlurToggle";
 import { getJson } from "@/lib/api";
 import { displayCategory } from "@/lib/budget/categoryNames";
-import { activeView, spaceId } from "@/lib/couple/client";
+import { lensOf, spaceId } from "@/lib/couple/client";
 import { formatDate } from "@/lib/format";
 import { CONCEPTS } from "@/lib/help/concepts";
 import { msg } from "@/lib/i18n/layout";
@@ -29,7 +29,7 @@ const TAX_VIEWS: [string, string, string][] = [
 type SearchData = { categories: any[]; accounts: any[]; instruments: any[]; transactions: any[]; goals: any[] };
 // Gardé par vue (compte à deux : les deux ensemble, ou un prénom)
 let dataCache: { key: string; data: SearchData } | null = null;
-const cacheKey = () => `${spaceId() ?? ""}|${activeView() ?? ""}`;
+const cacheKey = () => `${spaceId() ?? ""}|${lensOf() ?? ""}`;
 const cached = () => (dataCache?.key === cacheKey() ? dataCache.data : null);
 async function loadData(): Promise<SearchData> {
   const key = cacheKey(), hit = cached(); if (hit) return hit;

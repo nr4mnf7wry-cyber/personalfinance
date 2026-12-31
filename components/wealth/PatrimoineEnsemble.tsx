@@ -41,7 +41,7 @@ export default function PatrimoineEnsemble() {
   const [span, setSpan] = useState<"1" | "5">("5"); const [adding, setAdding] = useState<Adding | null>(null);
   const employerIds: Set<string> = s.employer.instrumentIds;
   // Compte à deux, vue commune : mêmes lignes, rangées par propriétaire
-  const { members, view } = useCouple(); const ring = useRing(); const grouped = !!members && !view; const mark = useCommonMark("stock");
+  const { members, view, locked } = useCouple(); const ring = useRing(); const grouped = !!members && !view; const mark = useCommonMark("stock");
   const [accounts, setAccounts] = useState<{ id: string; ownerId?: Owner }[] | null>(null);
   useEffect(() => { if (!grouped) return; let live = true; getJson<{ id: string; ownerId?: Owner }[]>("/api/accounts", []).then((a) => { if (live) setAccounts(a); }); return () => { live = false; }; }, [grouped]);
 
@@ -84,7 +84,7 @@ export default function PatrimoineEnsemble() {
   const total = lines.reduce((a, l) => a + (l.value ?? 0), 0) + s.unvestedIncluded; const debts = lines.reduce((a, l) => a + l.debt, 0);
   const max = Math.max(1, ...lines.map((l) => Math.max(l.value ?? 0, l.debt)));
   const row = (l: WealthLine, was: number | undefined) => <Row key={l.key} l={l} max={max} move={l.value != null && was != null ? l.value - l.debt - was : null}
-    onAddAsset={l.kind === "loan" && !view ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />;
+    onAddAsset={l.kind === "loan" && !locked ? () => setAdding({ type: "asset", loan: loans.find((x) => x.id === l.loanIds[0]) }) : undefined} />;
   const shown = evolution.slice(span === "1" ? -13 : -61);
   const mv = s.marketValueInfo;
   const status = [
@@ -101,7 +101,7 @@ export default function PatrimoineEnsemble() {
 
   return (
     <div className="rise space-y-9">
-      <PageHeader title="Patrimoine">{!view && <Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button>}</PageHeader>
+      <PageHeader title="Patrimoine">{!locked && <Button variant="primary" onClick={() => setAdding({ type: "choose" })}>Ajouter</Button>}</PageHeader>
       <Statement label={`Patrimoine net${s.liquidBalance != null ? ` au ${formatDate(s.wealthAsOf)}` : ""}`} value={s.totalWealth}
         explain={move ? <><Signed value={move.net} /> depuis fin {MONTH_SHORT[move.from.month - 1]}{move.from.year !== move.to.year ? ` ${move.from.year}` : ""}</> : undefined}
         aside={[{ label: "Actifs", value: total }, { label: "Dettes", value: debts }]} status={status}>

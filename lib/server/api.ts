@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import type { Member } from "@/lib/couple/names";
 import { currentRequest } from "@/lib/server/context";
+import { previewOf } from "@/lib/server/couplePreview";
 import { spaceOf } from "@/lib/server/space";
 
 export type Auth = {
@@ -17,7 +18,7 @@ export type Auth = {
   /** compte à deux : premier mois commun (AAAA-MM) */
   from: string | null;
 };
-export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space";
+export const VIEW_HEADER = "x-view", SPACE_HEADER = "x-space", PREVIEW_HEADER = "x-preview";
 const READ_ONLY = (name: string) => NextResponse.json({ error: `Vue de ${name} : passez sur « À deux » pour modifier.` }, { status: 409 });
 
 const CHANGED = () => NextResponse.json({ error: "Le compte vient de changer. Vérifiez, puis recommencez." }, { status: 409 });
@@ -33,6 +34,13 @@ export async function requireUser(opts: { personal?: boolean; anyView?: boolean 
   const actorId = (session.user as { id: string }).id, email = session.user.email ?? null;
   if (opts.personal) return { userId: actorId, email, actorId, couple: null, view: null, from: null };
   const st = currentRequest(); const method = st?.req?.method ?? "GET"; const write = method !== "GET" && method !== "HEAD";
+  // Aperçu d'une fusion prévue plus tard : la copie des deux comptes, à lire seulement
+  if (st?.req?.headers.get(PREVIEW_HEADER)) {
+    const p = await previewOf(actorId); if (!p) { st.spaceChanged = "apercu"; return CHANGED(); }
+    if (write && !opts.anyView) return NextResponse.json({ error: "Aperçu : passez sur votre compte pour modifier." }, { status: 409 });
+    Object.assign(st, { actorId, spaceId: p.id, from: p.from, view: null });
+    return { userId: p.id, email, actorId, couple: p.members, view: null, from: p.from };
+  }
   const space = await spaceOf(actorId, { write, expected: st?.req?.headers.get(SPACE_HEADER) ?? null });
   // Fusion ou séparation faite entre-temps par l'autre membre : la page est prévenue (en-tête x-space-changed, lib/api.ts) ;
   // une écriture partie d'une page qui montrait d'autres données est refusée.

@@ -17,7 +17,7 @@ import { ErrorState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
-import { activeView } from "@/lib/couple/client";
+import { activeView, previewOn } from "@/lib/couple/client";
 import type { Owner } from "@/lib/couple/names";
 import { fetchMonth } from "@/lib/hooks/useCalendarMonth";
 import type { Planner as P, Scope } from "@/lib/hooks/usePlanner";
@@ -62,7 +62,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
     if (!empty && window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
   }, [focus, p.model, p.today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView(); // vue d'un prénom : consultation
+  const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView() || previewOn(); // vue d'un prénom, aperçu : consultation
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
   // Compte à deux : un revenu porte la couleur de la personne
   const people = useMemo(() => (revenue && p.model ? revenue.group(p.model.panel.revenus.filter((i) => i.kind !== "info"), (i) => i.category).map((g) => {

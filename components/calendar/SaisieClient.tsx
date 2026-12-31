@@ -34,7 +34,8 @@ export default function SaisieClient() {
   const [vue, setVue] = useState<"calendrier" | "totaux">("calendrier");
   useEffect(() => { if (new URLSearchParams(window.location.search).get("vue") === "totaux") setVue("totaux"); }, []);
   const choose = (v: "calendrier" | "totaux") => { setVue(v); const u = new URL(window.location.href); if (v === "totaux") u.searchParams.set("vue", v); else u.searchParams.delete("vue"); window.history.replaceState(window.history.state, "", u.toString()); };
-  if (vue === "totaux") return (
+  const { preview } = useCouple();
+  if (vue === "totaux" && !preview) return (
     <div className="space-y-4">
       <PageHeader title="Totaux du mois"><Button onClick={() => choose("calendrier")}>← Planificateur</Button></PageHeader>
       <InputClient />
@@ -54,15 +55,15 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
   // « + Saisie » : toujours sur aujourd'hui
   useEffect(() => { if (new URLSearchParams(window.location.search).get("ajouter") === "1") { const t = new Date(); setPeriod(t.getFullYear(), t.getMonth() + 1); } }, [setPeriod]);
   const [params, setParams] = useState<TaxParam[]>([]);
-  const { me } = useCouple(); const owners = useRevenueOwners(ctx.cats);
+  const { me, preview } = useCouple(); const owners = useRevenueOwners(ctx.cats);
   // Compte à deux : ses fiches de paie, sous ses revenus seulement
   const salaryOf = (cat: { name: string; group: string }) => (cat.group !== "revenus" || !salary.ledger || (owners && owners.ownerOf(cat.name) !== me) ? null : salaryPersonOf(salary.ledger, owners ? owners.short(cat.name) : cat.name));
   // Lecture en échec : « paramètres fiscaux indisponibles » (erreur technique), pas « paramètre absent » pour l'année
   useEffect(() => { getJson<TaxParam[]>("/api/tax-parameters").then(setParams).catch(() => toast(TAX_PARAMS_UNAVAILABLE, "error")); }, [toast]);
   return (
     <div className="space-y-6">
-      <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
-      <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
+      <PageHeader title="Saisie" menu={[...(preview ? [] : [{ label: "Totaux du mois (par catégorie)", onClick: onTotals }]), { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
+      {!preview && <MissingBalances onPick={(y, m) => setPeriod(y, m)} />}
       <Doubles onFixed={() => c.reload()} />
       <SameName cats={ctx.cats} onDone={() => { ctx.reload(); c.reload(); }} />
       <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod} intro={monthStart(c, { complete: year * 12 + month < new Date().getFullYear() * 12 + new Date().getMonth() + 1, open: false })}

@@ -3,12 +3,25 @@
 // Pas encore à deux (proposition reçue ou envoyée, fusion prévue plus tard) : l'état, à la même place, avec le lien pour y répondre.
 import clsx from "clsx";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Rings, useRing } from "@/components/couple/Rings";
-import { chooseView, scopeOf, useCouple } from "@/lib/couple/client";
+import { canPreview, chooseLens, chooseView, isMonthPage, previewOn, scopeOf, useCouple } from "@/lib/couple/client";
 import { ymLabel } from "@/lib/couple/period";
+import { openMonth } from "@/lib/hooks/usePeriod";
 
 export default function ViewSwitch({ path, wide = false }: { path: string; wide?: boolean }) {
-  const { members, me, view, pending, tax } = useCouple(); const ring = useRing();
+  const { members, me, view, pending, tax } = useCouple(); const ring = useRing(); const router = useRouter();
+  // Fusion prévue plus tard : son compte, ou déjà les mois à deux (sur une page qui ne peut pas les montrer : le premier mois commun)
+  if (pending?.kind === "scheduled" && pending.from && pending.members?.length === 2 && (!wide || canPreview(path) || path === "/dashboard")) {
+    const both = previewOn(path), from = pending.from, mine = pending.members.find((m) => m.id === pending.me)!;
+    const toBoth = () => { chooseLens("both"); if (!canPreview(path)) router.push(`/plan?periode=${from}`); else if (isMonthPage(path) && !previewOn(path)) openMonth(from); };
+    return (
+      <div role="radiogroup" aria-label="Compte affiché" className={clsx("view-switch is-two", wide && "is-wide")}>
+        <button type="button" role="radio" aria-checked={!both} onClick={() => { if (both) chooseLens("own"); }}><Rings kind={pending.members[0].id === mine.id ? "a" : "b"} size={17} /><span className="side-label truncate">{mine.name}</span></button>
+        <button type="button" role="radio" aria-checked={both} onClick={() => { if (!both) toBoth(); }}><Rings kind="both" size={17} /><span className="side-label truncate">À deux<small>dès {ymLabel(from)}</small></span></button>
+      </div>
+    );
+  }
   if (!members) return pending && <Link href="/parametres/foyer" className={clsx("view-pending", wide && "is-wide", pending.kind === "invited" && "is-ask")}><Rings kind="both" size={20} />
     <span className="side-label min-w-0">{pending.kind === "scheduled" ? `À deux dès ${pending.from ? ymLabel(pending.from) : "bientôt"}` : pending.kind === "invited" ? `${pending.name ?? "Votre partenaire"} vous propose un compte à deux` : pending.name ? `En attente de ${pending.name}` : "Compte à deux : code à donner"}</span></Link>;
   const scope = scopeOf(path); const shown = scope === "me" ? me : scope === "both" ? null : view;

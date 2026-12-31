@@ -82,6 +82,7 @@ export default function MergeWizard({ onDone }: { onDone: (scheduled: boolean) =
           </div>
         );
       })}
+      {d.from > thisMonth() && <p className="text-small text-muted">Vous verrez dès maintenant, tous les deux, l&apos;aperçu à deux.</p>}
       {foot(busy ? "Un instant…" : d.from > thisMonth() ? `Fusionner le 1er ${ymLabel(d.from)}` : "Fusionner", busy, merge, d.pairs.length ? () => setStep("pairs") : undefined)}
     </section>
   );

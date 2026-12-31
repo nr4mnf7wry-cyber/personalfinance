@@ -13,7 +13,7 @@ import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { GROUP_LABELS, MONTH_LABELS } from "@/lib/budget/categories";
-import { activeView } from "@/lib/couple/client";
+import { lensOf } from "@/lib/couple/client";
 import type { Owner } from "@/lib/couple/names";
 import { Entry, MonthTotals } from "@/lib/finance/aggregate";
 import { msg } from "@/lib/i18n/budget";
@@ -324,7 +324,7 @@ export default function AccountsClient({
                 </td>
                 <td className="px-4 py-2 text-right">
                   <input
-                    type="number" step="0.01" defaultValue={a.balance} readOnly={!!activeView()}
+                    type="number" step="0.01" defaultValue={a.balance} readOnly={!!lensOf()}
                     onBlur={(e) => handleQuickBalance(a, e.target.value)}
                     className="border border-transparent hover:border-gray-200 focus:border-gray-300 rounded px-2 py-1 w-28 text-right focus:outline-none"
                   />

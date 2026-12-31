@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 export async function usualOf(userId: string, year: number, month: number): Promise<UsualLine[]> {
   const [ty, tm] = localToday().split("-").map(Number); const T = monthIndex(year, month);
   if (T < monthIndex(ty, tm)) return []; // mois terminé : seulement ce qui est saisi
-  const years = Array.from(new Set([fromIndex(T - USUAL_WINDOW).year, fromIndex(T - 1).year]));
+  const R = Math.min(T, monthIndex(ty, tm) + 1); const years = Array.from(new Set([fromIndex(R - USUAL_WINDOW).year, fromIndex(R - 1).year]));
   const [rows, cats, planned, debts] = await Promise.all([
     prisma.monthEntry.findMany({ where: { userId, group: { in: ["revenus", "fixes"] }, year: { in: years } }, select: { year: true, month: true, group: true, category: true, subCategory: true, amount: true, undated: true, pastShare: true } }),
     prisma.category.findMany({ where: { userId, group: { in: ["revenus", "fixes"] } } }),

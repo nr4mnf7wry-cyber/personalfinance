@@ -1,6 +1,7 @@
 // Montants habituels d'un mois (pur, testé : tests/usual.test.ts) : ce qui revient chaque mois et n'est pas encore saisi.
 // Une estimation, toujours affichée comme telle (« estimés », « ≈ »), remplacée dès qu'un montant est saisi ou confirmé.
-//  • Mois regardés : les 3 derniers mois terminés où le groupe (revenus, charges fixes) a des montants, 6 mois en arrière au plus.
+//  • Mois regardés : les 3 derniers mois terminés où le groupe (revenus, charges fixes) a des montants, 6 mois en arrière au plus
+//    (à partir d'aujourd'hui pour un mois à venir).
 //    Aucun mois terminé (compte neuf) : le mois en cours sert d'exemple pour le suivant.
 //  • Une catégorie revient si elle est présente dans plus de la moitié de ces mois : une prime ou un 13e mois isolé n'en fait pas partie.
 //  • Montant : la valeur du milieu parmi celles reçues ou payées (la plus basse des deux pour 2 mois) — un montant qui a vraiment
@@ -14,7 +15,8 @@ type Row = { year: number; month: number; group: string; category: string; amoun
 export const USUAL_MONTHS = 3, USUAL_WINDOW = 6;
 
 export function usualLines(entries: Row[], target: { year: number; month: number }, today: { year: number; month: number }, skip: (group: string, category: string) => boolean = () => false): UsualLine[] {
-  const T = monthIndex(target.year, target.month), now = monthIndex(today.year, today.month); const out: UsualLine[] = [];
+  // Mois lointain (ex. juin vu depuis décembre) : les derniers mois connus servent, pas les 6 qui le précèdent, encore vides
+  const now = monthIndex(today.year, today.month), T = Math.min(monthIndex(target.year, target.month), now + 1); const out: UsualLine[] = [];
   for (const group of ["revenus", "fixes"] as const) {
     const byMonth = new Map<number, Map<string, number>>();
     for (const e of entries) {

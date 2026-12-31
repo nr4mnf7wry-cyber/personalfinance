@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import Preview from "@/components/couple/Preview";
 import ViewSwitch from "@/components/couple/ViewSwitch";
 import { BlurProvider } from "@/components/layout/BlurToggle";
 import Nav from "@/components/layout/Nav";
@@ -25,7 +26,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Compte à deux : la vue de la page (ensemble, un prénom, ou fixe) est connue avant le rendu du contenu ; en changer
   // remonte la page, qui relit ses données pour cette vue.
   setViewPath(path ?? "/");
-  const { couple } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
+  const { couple, preview } = useCouple(); const shown = `${couple?.spaceId ?? ""}|${couple ? activeView(path ?? "/") ?? "" : ""}`;
   useEffect(() => {
     let busy = false, at = 0;
     const read = () => { if (busy) return; busy = true; at = Date.now(); fetch("/api/couple").then((r) => (r.ok ? r.json() : Promise.reject())).then((c) => { if (applyCouple(c)) invalidateData(); }).catch(() => {}).finally(() => { busy = false; }); };
@@ -34,7 +35,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     read(); window.addEventListener("space-changed", read); document.addEventListener("visibilitychange", back);
     return () => { window.removeEventListener("space-changed", read); document.removeEventListener("visibilitychange", back); };
   }, []);
-  const consulting = !!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/");
+  const consulting = preview || (!!couple && scopeOf(path ?? "/") === "choice" && !!activeView(path ?? "/"));
   useEffect(() => { document.documentElement.classList.toggle("is-consulting", consulting); return () => document.documentElement.classList.remove("is-consulting"); }, [consulting]);
   useRevealAll(main, [path, shown]);
   useEffect(() => {
@@ -123,7 +124,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* Mobile : compte affiché, en haut de la page (il défile avec elle) ; sur ordinateur il est dans le menu */}
         <div className="lg:hidden empty:hidden mb-6"><ViewSwitch path={target ?? path ?? "/"} wide /></div>
         {/* L'ancienne page reste montée mais masquée pendant le chargement : rien à démonter avant l'arrivée de la suivante */}
-        <div key={shown} hidden={skeleton}>{children}</div>
+        <div key={shown} hidden={skeleton}>{preview ? <Preview>{children}</Preview> : children}</div>
         {skeleton && <div><span className="sr-only">Chargement…</span><PageSkeleton rows={4} /></div>}
       </main>
       </div>

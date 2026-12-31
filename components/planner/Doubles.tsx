@@ -10,10 +10,10 @@ import type { Double } from "@/lib/calendar/consistency";
 import { useCouple } from "@/lib/couple/client";
 
 export default function Doubles({ onFixed }: { onFixed: () => void }) {
-  const [list, setList] = useState<Double[]>([]); const [busy, setBusy] = useState(false); const toast = useToast(); const { view } = useCouple();
+  const [list, setList] = useState<Double[]>([]); const [busy, setBusy] = useState(false); const toast = useToast(); const { locked } = useCouple();
   const load = useCallback(() => getJson<Double[]>("/api/days/doubles", []).then(setList).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
-  if (view || !list.length) return null;
+  if (locked || !list.length) return null;
   async function fix(d: Double) {
     setBusy(true); const r = await sendJson("/api/days/doubles", "POST", { year: d.year, month: d.month, category: d.category }).catch(() => null); setBusy(false);
     if (!r?.ok) { toast(await errorOf(r, "Correction impossible"), "error"); return; }

@@ -8,23 +8,45 @@ import type { Member, Owner } from "@/lib/couple/names";
 export type CoupleInfo = { me: string; members: Member[]; spaceId: string; /** premier mois commun (AAAA-MM) */ from: string | null; /** impôts à deux : accords donnés, calcul retenu (null = la loi) */ tax?: TaxSharingView | null };
 export type TaxSharingView = { agreed: string[]; mode: "joint" | "separate" | null };
 /** Pas encore à deux : proposition reçue, envoyée, ou fusion confirmée pour plus tard. */
-export type Pending = { kind: "invited" | "waiting" | "scheduled"; name: string | null; from: string | null };
-type State = { couple: CoupleInfo | null; view: string | null; pending: Pending | null };
-const KEY = "compte-a-deux", VIEW = "compte-a-deux-vue", WAIT = "compte-a-deux-attente";
+export type Pending = { kind: "invited" | "waiting" | "scheduled"; name: string | null; from: string | null; /** fusion prévue : de quoi afficher l'aperçu */ me?: string; members?: Member[] };
+/** `lens` : aperçu d'une fusion prévue. null = les mois à deux seulement ; « both » = demandé partout ; « own » = rester dans son compte. */
+type State = { couple: CoupleInfo | null; view: string | null; pending: Pending | null; lens: "own" | "both" | null };
+const KEY = "compte-a-deux", VIEW = "compte-a-deux-vue", WAIT = "compte-a-deux-attente", LENS = "compte-a-deux-apercu";
 const read = <T,>(s: () => Storage, k: string): T | null => { try { return JSON.parse(s().getItem(k) ?? "null") as T | null; } catch { return null; } };
 const write = (s: () => Storage, k: string, v: unknown) => { try { if (v == null) s().removeItem(k); else s().setItem(k, JSON.stringify(v)); } catch { /* stockage indisponible */ } };
 
-const SERVER: State = { couple: null, view: null, pending: null };
+const SERVER: State = { couple: null, view: null, pending: null, lens: null };
 let state: State = SERVER;
 if (typeof window !== "undefined") {
   const couple = read<CoupleInfo>(() => localStorage, KEY); const view = read<string>(() => sessionStorage, VIEW);
-  state = { couple, view: couple?.members.some((m) => m.id === view) ? view : null, pending: couple ? null : read<Pending>(() => localStorage, WAIT) };
+  state = { couple, view: couple?.members.some((m) => m.id === view) ? view : null, pending: couple ? null : read<Pending>(() => localStorage, WAIT), lens: read<State["lens"]>(() => sessionStorage, LENS) };
 }
 let path = typeof window === "undefined" ? "/" : window.location?.pathname ?? "/";
 const subs = new Set<() => void>();
 const set = (s: State) => { state = s; subs.forEach((f) => f()); };
 /** Page affichée (AppShell, avant le rendu du contenu) : la Saisie et la Fiscalité ont leur propre vue. */
 export const setViewPath = (p: string) => { path = p; };
+
+// ---------- Fusion prévue plus tard : les mois à deux se voient déjà (lecture seule, lib/server/couplePreview) ----------
+export const PREVIEW = "apercu";
+let month: string | null = null; // mois affiché (AAAA-MM), donné par lib/hooks/usePeriod
+export const isMonthPage = (p: string) => /^\/(input|plan)\/?$/.test(p);
+/** Pages qui ne montrent pas un mois, mais ce que sera le compte à deux. */
+const isWholePage = (p: string) => /^\/(patrimoine(?!\/fiscalite)|plan\/(annuel|projection))/.test(p);
+const planned = () => { const p = state.pending; return !state.couple && p?.kind === "scheduled" && p.from && p.me && p.members?.length === 2 ? { from: p.from, me: p.me, members: p.members } : null; };
+let info: { of: Pending; couple: CoupleInfo } | null = null; // même objet d'un rendu à l'autre
+function previewInfo(): CoupleInfo | null { const p = planned(); if (!p) return null; if (info?.of !== state.pending) info = { of: state.pending!, couple: { ...p, spaceId: PREVIEW, tax: null } }; return info.couple; }
+/** La page montre l'aperçu : un mois à partir du premier mois commun, ou une page d'ensemble si on l'a demandé. */
+export function previewOn(p: string = path): boolean {
+  const c = planned(); if (!c || state.lens === "own") return false;
+  return isMonthPage(p) ? month != null && month >= c.from : state.lens === "both" && isWholePage(p);
+}
+export const canPreview = (p: string) => isMonthPage(p) || isWholePage(p);
+/** Mois affiché ; passer dans un mois à deux (ou en sortir) change de compte affiché. */
+export function setViewMonth(ym: string) { const before = previewOn(); month = ym; if (previewOn() !== before) set({ ...state }); }
+export function chooseLens(l: State["lens"]) { write(() => sessionStorage, LENS, l); set({ ...state, lens: l }); }
+/** Ce que montre la page, pour les caches et les en-têtes : l'aperçu, un membre, ou null. */
+export const lensOf = (p: string = path): string | null => (previewOn(p) ? PREVIEW : activeView(p));
 
 export type Scope = "choice" | "both" | "me";
 /** Les deux ont accepté de montrer leur fiche d'impôt à l'autre. */
@@ -35,7 +57,7 @@ export function activeView(p: string = path): string | null {
   if (!state.couple) return null;
   const s = scopeOf(p); return s === "me" ? state.couple.me : s === "both" ? null : state.view;
 }
-export const viewIndex = (v: string | null) => (v == null ? 0 : 1 + (state.couple?.members.findIndex((m) => m.id === v) ?? 0));
+export const viewIndex = (v: string | null) => (v == null ? 0 : v === PREVIEW ? 3 : 1 + (state.couple?.members.findIndex((m) => m.id === v) ?? 0));
 export const spaceId = () => state.couple?.spaceId ?? null;
 
 type Answer = { me: string; members: Member[] | null; spaceId: string | null; from?: string | null; tax?: TaxSharingView | null;
@@ -43,27 +65,29 @@ type Answer = { me: string; members: Member[] | null; spaceId: string | null; fr
 export function pendingOf(info: Answer): Pending | null {
   const h = info.household; if (info.members || !h?.requestedBy) return null;
   const name = h.people.find((p) => p.id !== info.me)?.name ?? null;
-  return { kind: h.confirmed ? "scheduled" : h.requestedBy === info.me ? "waiting" : "invited", name, from: h.from };
+  return { kind: h.confirmed ? "scheduled" : h.requestedBy === info.me ? "waiting" : "invited", name, from: h.from, ...(h.confirmed ? { me: info.me, members: h.people } : {}) };
 }
 /** Réponse de /api/couple : retenue sur cet appareil pour que la bonne vue parte dès la première requête. */
 export function applyCouple(info: Answer): boolean {
   const next = info.members && info.spaceId ? { me: info.me, members: info.members, spaceId: info.spaceId, from: info.from ?? null, tax: info.tax ?? null } : null;
   const pending = pendingOf(info); const same = JSON.stringify(next) === JSON.stringify(state.couple);
   if (same && JSON.stringify(pending) === JSON.stringify(state.pending)) return false;
-  write(() => localStorage, WAIT, pending); if (same) { set({ ...state, pending }); return false; }
+  const lens = pending?.kind === "scheduled" ? state.lens : null; if (!lens) write(() => sessionStorage, LENS, null);
+  write(() => localStorage, WAIT, pending); if (same) { set({ ...state, pending, lens }); return false; }
   write(() => localStorage, KEY, next); if (!next) write(() => sessionStorage, VIEW, null);
-  set({ couple: next, view: next?.members.some((m) => m.id === state.view) ? state.view : null, pending });
+  set({ couple: next, view: next?.members.some((m) => m.id === state.view) ? state.view : null, pending, lens });
   return true;
 }
 /** Accord ou calcul modifié ici : appliqué tout de suite, sans attendre la prochaine lecture du compte. */
 export function setTaxSharing(tax: TaxSharingView) { if (!state.couple) return; const couple = { ...state.couple, tax }; write(() => localStorage, KEY, couple); set({ ...state, couple }); }
 export function chooseView(v: string | null) { write(() => sessionStorage, VIEW, v); set({ ...state, view: v }); }
 /** Déconnexion : rien du compte à deux ne reste sur l'appareil. */
-export const forgetCouple = () => { write(() => localStorage, KEY, null); write(() => localStorage, WAIT, null); write(() => sessionStorage, VIEW, null); state = SERVER; };
+export const forgetCouple = () => { write(() => localStorage, KEY, null); write(() => localStorage, WAIT, null); write(() => sessionStorage, VIEW, null); write(() => sessionStorage, LENS, null); state = SERVER; };
 
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export function useCouple() {
   const s = useSyncExternalStore(subscribe, () => state, () => SERVER);
-  const members = s.couple?.members ?? null;
-  return { couple: s.couple, members, me: s.couple?.me ?? null, view: s.view, from: s.couple?.from ?? null, tax: s.couple?.tax ?? null, pending: s.pending, nameOf: (id: Owner | undefined) => (id == null ? "À deux" : members?.find((m) => m.id === id)?.name ?? null) };
+  const preview = s !== SERVER && previewOn(); const couple = preview ? previewInfo() : s.couple;
+  const members = couple?.members ?? null; const view = preview ? null : s.view;
+  return { couple, members, me: couple?.me ?? null, view, /** consultation : vue d'un prénom, ou aperçu */ locked: !!view || preview, preview, from: couple?.from ?? null, tax: s.couple?.tax ?? null, pending: s.pending, nameOf: (id: Owner | undefined) => (id == null ? "À deux" : members?.find((m) => m.id === id)?.name ?? null) };
 }
