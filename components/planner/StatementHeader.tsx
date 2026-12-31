@@ -35,19 +35,21 @@ function Term({ id, label, value, sign, focus, onFocus, sub, still }: { id: Excl
   );
 }
 
-// Invitation à confirmer le mois : ouverte sur ordinateur ; repliée sur une ligne sur mobile (le premier écran montre le reste et la semaine)
-function IntroFold({ children }: { children: React.ReactNode }) {
+/** Début de mois, sous l'équation : ouvert d'office, ou replié sur son titre. */
+export type Intro = { title: string; open: boolean; node: React.ReactNode };
+// Repliée sur mobile dans tous les cas (le premier écran montre le reste et la semaine)
+function IntroFold({ title, open: initial, node }: Intro) {
   // décidé dès le premier rendu (rendu côté client, après les données) : aucun décalage de mise en page
-  const [open, setOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
+  const [open, setOpen] = useState(() => initial && (typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches));
   return (
-    <details className="statement-fold" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="statement-fold-summary">Confirmer le mois</summary>
-      {children}
+    <details className={`statement-fold ${initial ? "" : "is-folded"}`} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="statement-fold-summary">{title}</summary>
+      {node}
     </details>
   );
 }
 
-function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["totals"]; focus: Focus; onFocus: (f: Focus) => void; intro?: React.ReactNode }) {
+function StatementHeader({ t, focus, onFocus, intro, onIncome }: { t: CalendarMonth["totals"]; focus: Focus; onFocus: (f: Focus) => void; intro?: Intro; /** ajouter un revenu (aucun n'est connu) */ onIncome?: () => void }) {
   const reste = useTween(t.reste);
   const budget = t.income != null ? t.income - t.fixed - (t.savingsGoal ?? 0) - t.plannedScheduled : null;
   const used = budget && budget > 0 ? Math.min(1, t.variables / budget) : null;
@@ -59,7 +61,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
           <PanelOwner />
           <p className="statement-label">Reste à dépenser</p>
           {reste.shown == null
-            ? <p className="statement-figure is-unknown" aria-live="polite">Revenus à compléter</p>
+            ? <p className="statement-figure is-unknown" aria-live="polite">{onIncome ? <button type="button" className="underline decoration-1 underline-offset-4" onClick={onIncome}>Revenus à compléter</button> : "Revenus à compléter"}</p>
             : <p className={`statement-figure ${negative ? "text-negative" : ""}`} aria-live="polite"><Amount value={reste.shown} digits={0} subtle /></p>}
         </div>
         <div className="statement-perday">
@@ -69,8 +71,8 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
         </div>
       </div>
       <div className="statement-equation" role="group" aria-label="Calcul du reste à dépenser">
-        <Term id="revenus" label={t.incomeSource === "reçu" ? "Revenus reçus" : "Revenus"} value={t.income} focus={focus} onFocus={onFocus} sub={t.incomeSource ?? undefined} />
-        <Term id="fixes" sign="−" label="Charges fixes" value={t.fixed} focus={focus} onFocus={onFocus} />
+        <Term id="revenus" label={t.incomeSource === "reçu" ? "Revenus reçus" : t.incomeSource === "estimé" ? "Revenus · estimés" : "Revenus"} value={t.income} focus={focus} onFocus={onFocus} sub={t.incomeSource ?? undefined} />
+        <Term id="fixes" sign="−" label="Charges fixes" value={t.fixedKnown ? t.fixed : null} focus={focus} onFocus={onFocus} sub={t.fixedUsual > 0 ? "en partie estimées" : undefined} />
         <Term id="epargne" sign="−" label={t.savingsGoalSource === "plan" ? "Épargne visée · plan" : "Épargne visée"} value={t.savingsGoal} focus={focus} onFocus={onFocus} still
           sub={t.savingsGoalSource === "estimé" ? "d'après vos objectifs" : t.savingsGoalSource === "plan" ? "capacité d'épargne du mois selon le plan actif" : undefined} />
         <Term id="variables" sign="−" label="Variables" value={t.variables} focus={focus} onFocus={onFocus} />
@@ -79,7 +81,7 @@ function StatementHeader({ t, focus, onFocus, intro }: { t: CalendarMonth["total
       <div className="statement-pace" role="meter" aria-label="Dépenses variables par rapport au disponible" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used == null ? undefined : Math.round(used * 100)}>
         {used != null && <div className={`h-full w-full origin-left ${PACE[t.pace]} transition-transform duration-300`} style={{ transform: `scaleX(${used})` }} />}
       </div>
-      {intro && <IntroFold>{intro}</IntroFold>}
+      {intro && <IntroFold key={intro.title} {...intro} />}
     </div></section>
   );
 }

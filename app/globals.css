@@ -342,6 +342,9 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 .planner-chip .amt-sym { margin-left: 0.12em; }
 .planner-mark.is-overdue { border-color: rgb(var(--c-warning)); background: rgb(var(--c-warning) / 0.18); }
 .statement-fold > .statement-fold-summary { display: none; }
+.statement-fold.is-folded > .statement-fold-summary { display: block; width: fit-content; margin-top: 14px; list-style: none; cursor: pointer; font-size: 0.8125rem; font-weight: 500; color: rgb(var(--c-accent-strong)); }
+.statement-fold.is-folded > .statement-fold-summary::-webkit-details-marker { display: none; }
+.statement-fold.is-folded > .statement-fold-summary::after { content: " ›"; }
 @media (max-width: 639px) {
   .statement-fold > .statement-fold-summary { display: block; margin-top: 16px; list-style: none; cursor: pointer; font-size: 0.875rem; font-weight: 500; color: rgb(var(--c-accent-strong)); }
   .statement-fold > .statement-fold-summary::-webkit-details-marker { display: none; }
@@ -606,3 +609,10 @@ html.is-consulting [data-edit] { display: none !important; }
   .compare th, .compare td { padding-left: 8px; } .compare tbody th { padding-left: 0; } .compare th.is-sub { padding-left: 6px; }
   .compare { font-size: 0.8125rem; } .compare thead th { font-size: 0.8125rem; } .compare thead small { font-size: 0.6875rem; letter-spacing: -0.01em; } .compare th.is-sub { font-size: 0.8125rem; }
 }
+
+/* Postes : ajout dans chaque groupe, montants habituels (estimés) */
+.planner-addrow { display: block; padding: 6px 8px 8px 36px; font-size: 0.8125rem; color: rgb(var(--c-muted)); text-align: left; }
+.planner-addrow:hover, .planner-addrow:focus-visible { color: rgb(var(--c-ink)); }
+.revenue-group .planner-addrow { padding: 4px 0 6px 24px; }
+.planner-usual { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.planner-skip { padding: 0 6px; min-height: 24px; }

@@ -6,12 +6,13 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { errorOf, getDataVersion, getJson, sendJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { computeCalendarMonth, type DayEntry, type MonthLine } from "@/lib/calendar/month";
+import type { UsualLine } from "@/lib/calendar/usual";
 import type { Contribution, PlannedRow } from "@/lib/planner/model";
 
 export type MonthData = { days: (DayEntry & { year: number; month: number })[]; lines: (MonthLine & { projectId?: string | null })[]; fixedCosts: FixedCost[];
   flow: { expectedIncome: number | null; savingsGoal: number | null; startConfirmedAt: string | null; reflection: any; distributedAt?: string | null } | null;
   balance: { endBalance: number | null; startBalance: number | null; accountBalances: Record<string, number> | null; confirmedAt: string | null } | null;
-  planned?: PlannedRow[]; contributions?: Contribution[] };
+  planned?: PlannedRow[]; contributions?: Contribution[]; usual?: UsualLine[] };
 
 const cache = new Map<string, { v: number; data: MonthData }>();
 const inflight = new Map<string, { v: number; p: Promise<MonthData> }>();
@@ -63,7 +64,7 @@ export function useCalendarMonth(year: number, month: number, opts: { plannedSav
     return () => { live = false; };
   }, [year, month]);
 
-  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings, planSavings: opts.planSavings ?? null, plannedItems: data.planned ?? [] }) : null),
+  const cal = useMemo(() => (data ? computeCalendarMonth({ year, month, dayEntries: data.days as DayEntry[], monthLines: data.lines, fixedCosts: data.fixedCosts, flow: data.flow, plannedSavings: opts.plannedSavings, planSavings: opts.planSavings ?? null, plannedItems: data.planned ?? [], usual: data.usual ?? [] }) : null),
     [data, year, month, opts.plannedSavings, opts.planSavings]);
 
   /** Ajout optimiste : visible tout de suite, enregistré ensuite. Renvoie l'erreur éventuelle. */

@@ -1,34 +1,49 @@
 "use client";
 // Feuille de saisie rapide : montant (calcul permis « 12,5+8 »), catégorie (les plus utilisées en premier), pilier,
-// note, projet, compte. « Ajouter » ou « Ajouter et suivant » pour les séries.
+// note, projet, compte. « Ajouter » ou « Ajouter et suivant » pour les séries. Une catégorie peut être créée sur place :
+// noms proposés tant que le groupe en a peu, ou nom libre ; à deux, chaque prénom a sa propre ligne d'ajout de revenu.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RevenueHead, useRevenueOwners } from "@/components/couple/revenue";
 import Button from "@/components/ui/Button";
 import { fieldBase } from "@/components/ui/Field";
+import { starterNames } from "@/lib/budget/starter";
 import { PILLAR_LABEL, parseAmountExpr, type DayEntry } from "@/lib/calendar/month";
+import type { Owner } from "@/lib/couple/names";
 import { formatEur } from "@/lib/format";
 
 export type Cat = { id: string; name: string; group: string; ownerId?: string | null; pillar?: string | null; archived?: boolean };
 export type SheetGoal = { id: string; name: string; lines: { id: string; name: string }[] };
 const field = `${fieldBase} w-full px-3 py-2`;
 
-export default function EntrySheet({ open, date, initial, cats, usage, projects, accounts, onClose, onSubmit, children }: {
-  open: boolean; date: string; initial?: DayEntry | null; cats: Cat[]; usage: Record<string, number>; projects: SheetGoal[]; accounts: { id: string; name: string }[];
+export type EntryGroup = "variables" | "revenus" | "fixes";
+const chip = "rounded-full px-3 py-1 text-small border", dashed = `${chip} border-dashed border-gray-300 text-muted hover:text-ink hover:border-gray-500`;
+
+/** « + Nouvelle » : devient un champ ; Entrée crée la catégorie. */
+function NewName({ label, onAdd }: { label: string; onAdd: (name: string) => void }) {
+  const [v, setV] = useState<string | null>(null); const add = () => { if (v?.trim()) onAdd(v.trim()); setV(null); };
+  if (v == null) return <button type="button" aria-label={label} className={dashed} onClick={() => setV("")}>+ Nouvelle</button>;
+  return <input autoFocus value={v} maxLength={120} aria-label={label} placeholder="Nom" className={`${fieldBase} w-36 rounded-full px-3 py-1 text-small`} onChange={(e) => setV(e.target.value)} onBlur={add}
+    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setV(null); } }} />;
+}
+
+export default function EntrySheet({ open, date, initial, start, today, cats, usage, projects, accounts, onClose, onSubmit, onCreate, children }: {
+  open: boolean; date: string; initial?: DayEntry | null; /** type ouvert d'office (« + Revenu », « + Charge fixe ») */ start?: EntryGroup; /** AAAA-MM-JJ */ today?: string; cats: Cat[]; usage: Record<string, number>; projects: SheetGoal[]; accounts: { id: string; name: string }[];
+  /** crée une catégorie ; renvoie la catégorie ou un message d'erreur */ onCreate?: (group: string, name: string, owner?: Owner) => Promise<Cat | string>;
   onClose: () => void; onSubmit: (e: Omit<DayEntry, "id"> & { projectLineId?: string | null }, next: boolean) => Promise<string | null>;
   children?: (category: Cat | null, amount: number | null) => React.ReactNode;
 }) {
-  const [group, setGroup] = useState<"variables" | "revenus" | "fixes">("variables");
+  const [group, setGroup] = useState<EntryGroup>("variables");
   const [expr, setExpr] = useState(""); const [cat, setCat] = useState<string>(""); const [q, setQ] = useState("");
   const [note, setNote] = useState(""); const [project, setProject] = useState(""); const [account, setAccount] = useState(""); const [day, setDay] = useState(date);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [more, setMore] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
-    setDay(initial?.date ?? date); setGroup((initial?.group as any) ?? "variables"); setExpr(initial ? String(initial.amount).replace(".", ",") : ""); setCat(initial?.category ?? "");
+    setDay(initial?.date ?? date); setGroup((initial?.group as any) ?? start ?? "variables"); setExpr(initial ? String(initial.amount).replace(".", ",") : ""); setCat(initial?.category ?? "");
     setNote(initial?.note ?? ""); setProject(initial?.projectId ? `${initial.projectId}|${(initial as any).projectLineId ?? ""}` : ""); setAccount(initial?.accountId ?? ""); setErr(null); setQ("");
     setTimeout(() => amountRef.current?.focus(), 30);
-  }, [open, initial, date]);
+  }, [open, initial, date, start]);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [open, onClose]);
   const amount = parseAmountExpr(expr);
   const owners = useRevenueOwners(cats); const byPerson = group === "revenus" ? owners : null; // compte à deux : revenus par prénom
@@ -36,6 +51,14 @@ export default function EntrySheet({ open, date, initial, cats, usage, projects,
   const chips = list.slice(0, 8); const found = q ? list.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())) : [];
   const selected = cats.find((c) => c.name === cat && c.group === group) ?? null;
   if (!open) return null;
+  const names = list.map((c) => c.name); const later = !initial && !!today && day > today; // jour à venir : prévu, pas encore fait
+  async function create(name: string, owner?: Owner) {
+    if (!onCreate) return; const have = byPerson ? [] : list; const same = have.find((c) => c.name.toLowerCase() === name.toLowerCase()); if (same) { setCat(same.name); return; }
+    const c = await onCreate(group, name, owner); if (typeof c === "string") setErr(c); else { setCat(c.name); setErr(null); }
+  }
+  const adders = (have: string[], owner?: Owner, who?: string) => onCreate && !initial && <>
+    {starterNames(group, have).map((n) => <button key={n} type="button" className={dashed} aria-label={`Créer ${n}${who ? `, ${who}` : ""}`} onClick={() => create(n, owner)}>+ {n}</button>)}
+    <NewName label={`Nouvelle catégorie${who ? `, ${who}` : ""}`} onAdd={(n) => create(n, owner)} /></>;
   async function submit(next: boolean) {
     if (amount == null || amount <= 0) { setErr("Montant invalide"); amountRef.current?.focus(); return; }
     if (!selected) { setErr("Choisissez une catégorie"); return; }
@@ -71,14 +94,16 @@ export default function EntrySheet({ open, date, initial, cats, usage, projects,
               <RevenueHead owner={g.owner} name={g.name} />
               <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Revenus, ${g.name}`}>
                 {g.items.map((c) => <button key={c.id} type="button" role="radio" aria-checked={cat === c.name} onClick={() => setCat(c.name)}
-                  className={`rounded-full px-3 py-1 text-small border ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{byPerson.short(c.name)}</button>)}
+                  className={`${chip} ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{byPerson.short(c.name)}</button>)}
+                {g.owner && adders(g.items.map((c) => byPerson.short(c.name)), g.owner, g.name)}
               </div>
             </div>
           ))}
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Catégorie" hidden={!!byPerson}>
             {!byPerson && chips.map((c) => (
               <button key={c.id} type="button" role="radio" aria-checked={cat === c.name} onClick={() => setCat(c.name)}
-                className={`rounded-full px-3 py-1 text-small border ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{c.name}</button>))}
+                className={`${chip} ${cat === c.name ? "bg-ink text-surface border-ink" : "border-line text-ink hover:bg-gray-50"}`}>{c.name}</button>))}
+            {!byPerson && adders(names)}
           </div>
           {!byPerson && list.length > chips.length && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher une catégorie" aria-label="Rechercher une catégorie" className={`${field} mt-2 text-small`} />}
           {found.length > 0 && <div className="mt-1 flex flex-wrap gap-1.5">{found.slice(0, 10).map((c) => <button key={c.id} type="button" onClick={() => { setCat(c.name); setQ(""); }} className="rounded-full px-3 py-1 text-small border border-line">{c.name}</button>)}</div>}
@@ -96,7 +121,7 @@ export default function EntrySheet({ open, date, initial, cats, usage, projects,
         )}
         {err && <p role="alert" className="text-small text-negative">{err}</p>}
         <div className="flex gap-2">
-          <Button type="submit" variant="primary" className="flex-1" disabled={busy}>{initial ? "Enregistrer" : "Ajouter"}</Button>
+          <Button type="submit" variant="primary" className="flex-1" disabled={busy}>{initial ? "Enregistrer" : later ? "Prévoir" : "Ajouter"}</Button>
           {!initial && <Button type="button" onClick={() => submit(true)} disabled={busy}>Ajouter et suivant</Button>}
         </div>
       </form>
