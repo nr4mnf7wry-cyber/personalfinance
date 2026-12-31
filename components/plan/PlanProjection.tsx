@@ -113,11 +113,11 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
       <table className="w-full text-sm proj-table">
         <thead><tr className="text-caption text-muted"><th className="text-left font-normal">&nbsp;</th><th className="text-right font-normal">Aujourd&apos;hui</th><th className="text-right font-normal">Fin {end}</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Comptes et placements</th><td><Amount value={financial0} digits={0} /></td><td>{financialN == null ? "…" : <Amount value={financialN} digits={0} />}</td></tr>
+          <tr><th scope="row">Comptes et placements</th><td>{s.nothingYet ? "—" : <Amount value={financial0} digits={0} />}</td><td>{financialN == null ? "…" : <Amount value={financialN} digits={0} />}</td></tr>
           {rows.assets.map((a) => <tr key={a.id}><th scope="row"><Link href={`/patrimoine/actifs/${a.id}`} className="hover:underline underline-offset-2">{a.name}</Link></th><td><Amount value={a.v[0]} digits={0} /></td><td><Amount value={a.v[n]} digits={0} /></td></tr>)}
           {rows.loans.map((l) => <tr key={l.id}><th scope="row"><Link href={`/patrimoine/prets/${l.id}`} className="hover:underline underline-offset-2">{l.name}</Link></th><td>−<Amount value={l.v[0]} digits={0} /></td><td>{l.v[n] > 0.5 ? <>−<Amount value={l.v[n]} digits={0} /></> : <Amount value={0} digits={0} />}</td></tr>)}
         </tbody>
-        <tfoot><tr><th scope="row">Patrimoine net</th><td><Amount value={start} digits={0} /></td><td>{net ? <Amount value={net.p50[n]} digits={0} /> : "…"}</td></tr></tfoot>
+        <tfoot><tr><th scope="row">Patrimoine net</th><td>{s.nothingYet ? "—" : <Amount value={start} digits={0} />}</td><td>{net ? <Amount value={net.p50[n]} digits={0} /> : "…"}</td></tr></tfoot>
       </table>
     </div>
   );

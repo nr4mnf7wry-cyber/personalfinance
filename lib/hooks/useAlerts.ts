@@ -43,7 +43,7 @@ export function useAlerts(s: any, prefs: Preferences, prefsReady: boolean, gd?: 
           required: v?.perMonth != null && inc && inc.kind === "increase" ? Math.round((v.perMonth + inc.perMonth) * 100) / 100 : v?.perMonth ?? null, planned: v?.perMonth ?? null };
       }),
       avgFixed: gd?.sources.avgFixed ?? null,
-      closedMonths: closed, brandNew: s.entriesAll.length === 0 && s.balances.length === 0,
+      closedMonths: closed, brandNew: closed.length === 0,
       holdings: s.portfolio.items.map((i: any) => ({ name: s.instruments.find((x: any) => x.id === i.key)?.name ?? i.key, status: i.status, priceDate: i.price?.date ?? null })),
       drift: Object.keys(targets).length ? driftFromTarget(classRows, targets) : [],
       pension: ps && ps.ok ? { remaining: ps.remaining, deadline: deadline(s.taxParams, "pension.deadline_mmdd", y) } : null,
