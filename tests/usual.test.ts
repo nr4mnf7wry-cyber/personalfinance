@@ -145,10 +145,17 @@ describe("Totaux du mois : report des charges fixes", async () => {
 });
 
 describe("double déjà enregistré", async () => {
-  const { absorbed, doubledFixedCosts } = await import("@/lib/calendar/consistency");
+  const { doubledFixedCosts } = await import("@/lib/calendar/consistency");
   it("même montant sans date et payé dans le calendrier : signalé ; montants différents : non", () => {
     const l = (category: string, undated: number | null, month = 11) => ({ year: 2026, month, group: "fixes", category, undated }); const d = (category: string, amount: number, fixedCostId: string | null = "f", month = 11) => ({ year: 2026, month, group: "fixes", category, amount, fixedCostId });
     expect(doubledFixedCosts([l("Loyer", 900), l("Loyer", 900, 12), l("Eau", 40), l("Internet", 45), l("Gaz", null)], [d("Loyer", 900), d("Loyer", 850, "f", 12), d("Eau", 40, null), d("Gaz", 80)])).toEqual([{ year: 2026, month: 11, category: "Loyer", amount: 900 }]);
   });
-  it("payer une charge déjà comprise dans le total du mois lui donne une date, sans l'ajouter", () => { expect([absorbed(900, 900), absorbed(880, 900), absorbed(940, 900)]).toEqual([0, 0, 40]); });
+  it("payer une charge déjà comprise dans le total du mois lui donne une date, sans l'ajouter", async () => {
+    const { undatedKept } = await import("@/lib/calendar/month"); const { occurrencesIn } = await import("@/lib/calendar/fixedCosts");
+    const fc = (id: string, amount: number, dayOfMonth: number) => ({ id, name: "Loyer", category: "Loyer", amount, dayOfMonth, frequency: "monthly", startYear: 2026, startMonth: 1, endDate: null, autoPaid: false, provision: false, confirmed: true }) as any;
+    const kept = (costs: any[], undated: number, id: string, paid: number) => undatedKept(occurrencesIn(costs, 2026, 12), [], [{ group: "fixes", category: "Loyer", subCategory: "", amount: undated, undated } as any], id, "Loyer", paid);
+    expect([kept([fc("a", 900, 1)], 900, "a", 900), kept([fc("a", 900, 1)], 880, "a", 900), kept([fc("a", 900, 1)], 940, "a", 900)]).toEqual([0, 0, 40]);
+    // Loyer de chacun : payer celui de l'un ne retire pas celui de l'autre, déjà dans le total du mois
+    const two = [fc("a", 900, 1), fc("b", 400, 5)]; expect(kept(two, 900, "b", 400)).toBe(900); expect(kept(two, 1300, "b", 400)).toBe(900); expect(kept(two, 400, "a", 900)).toBe(400);
+  });
 });

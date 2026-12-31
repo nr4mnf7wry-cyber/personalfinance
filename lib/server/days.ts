@@ -1,5 +1,7 @@
 // Écriture des montants datés : maintient l'invariant « total du mois = sans date + somme des datées ».
-import { absorbed, monthTotal } from "@/lib/calendar/consistency";
+import { monthTotal } from "@/lib/calendar/consistency";
+import { occurrencesIn } from "@/lib/calendar/fixedCosts";
+import { undatedKept } from "@/lib/calendar/month";
 
 type Key = { userId: string; year: number; month: number; group: string; category: string; subCategory: string };
 
@@ -15,8 +17,12 @@ export async function recomputeLine(db: any, k: Key) {
     create: { ...k, amount: t.amount, undated: t.undated, tags: [] } });
 }
 
-/** Paiement d'une charge dont le montant est déjà dans le total sans date de sa catégorie : cette part devient datée. */
-export async function absorbUndated(db: any, k: Key, amount: number) {
+/** Paiement d'une charge dont le montant est déjà dans le total sans date de sa catégorie : cette part devient datée.
+ *  À appeler AVANT d'enregistrer la ligne datée. */
+export async function absorbUndated(db: any, k: Key, fixedCostId: string, amount: number) {
   const line = await db.monthEntry.findUnique({ where: { userId_year_month_group_category_subCategory: k } }); if (!line) return;
-  const undated = absorbed(line.undated ?? line.amount, amount); if (undated !== (line.undated ?? line.amount)) await db.monthEntry.update({ where: { id: line.id }, data: { undated } });
+  
+  const at = { userId: k.userId, year: k.year, month: k.month, group: "fixes", category: k.category };
+  const [costs, days] = await Promise.all([db.fixedCost.findMany({ where: { userId: k.userId, category: k.category, archived: false } }), db.dayEntry.findMany({ where: at })]);
+  const undated = undatedKept(occurrencesIn(costs, k.year, k.month), days, [{ ...line, undated: line.undated ?? line.amount }], fixedCostId, k.category, amount); if (undated !== (line.undated ?? line.amount)) await db.monthEntry.update({ where: { id: line.id }, data: { undated } });
 }

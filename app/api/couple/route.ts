@@ -6,14 +6,16 @@ import { isYm, ymLabel } from "@/lib/couple/period";
 import { prisma, prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/server/api";
 import { currentYm, runDueMerge } from "@/lib/server/coupleAccess";
+import { completeCharges } from "@/lib/server/coupleStore";
 import { newInviteCode } from "@/lib/server/invite";
+import { logRouteError } from "@/lib/server/logError";
 import { safeGet, safeRoute } from "@/lib/server/readError";
 import { forgetSpace } from "@/lib/server/space";
 
 export const maxDuration = 60; // fusion programmée faite à l'ouverture
 
 const load = (id: string) => prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, spaceId: true,
-  household: { select: { id: true, spaceUserId: true, mergedAt: true, mergeRequestedBy: true, mergeFrom: true, mergeConfirmedBy: true, mergeToCheck: true, members: { select: { id: true, name: true, email: true, spaceId: true }, orderBy: { createdAt: "asc" } } } } } });
+  household: { select: { id: true, spaceUserId: true, mergedAt: true, mergeRequestedBy: true, mergeFrom: true, mergeConfirmedBy: true, mergeToCheck: true, chargesAt: true, taxSharing: true, members: { select: { id: true, name: true, email: true, spaceId: true }, orderBy: { createdAt: "asc" } } } } } });
 
 // GET /api/couple → compte à deux (membres, espace) ou proposition en attente
 async function getHandler() {
@@ -22,6 +24,7 @@ async function getHandler() {
   const u = await load(auth.userId); const h = u?.household ?? null;
   const people = distinctNames(h?.members ?? (u ? [u] : []));
   const merged = !!h?.spaceUserId && u?.spaceId === h.spaceUserId;
+  if (merged && !h!.chargesAt && h!.mergeFrom) await completeCharges({ id: h!.id, spaceUserId: h!.spaceUserId!, from: h!.mergeFrom }, people, auth.userId).catch((err) => logRouteError("charges à deux", err));
   return NextResponse.json({ me: auth.userId, name: people.find((p) => p.id === auth.userId)?.name ?? "Moi", members: merged ? people : null, spaceId: u?.spaceId ?? null, since: merged ? h!.mergedAt : null,
     from: merged ? h!.mergeFrom : null, toCheck: merged ? h!.mergeToCheck : null,
     household: h ? { people, requestedBy: merged ? null : h.mergeRequestedBy, from: merged ? null : h.mergeFrom, confirmed: !merged && !!h.mergeConfirmedBy } : null });

@@ -73,6 +73,14 @@ export function settleOccurrences(occ: Occurrence[], days: DayEntry[], lines: Mo
   return out;
 }
 
+/** Part sans date gardée quand une charge planifiée reçoit son paiement daté : ce qui paie déjà une AUTRE charge de la catégorie
+ *  (le loyer de l'un, saisi dans le total du mois) n'est jamais repris. Avant ce paiement : `days` et `lines` du mois. */
+export function undatedKept(occ: Occurrence[], days: DayEntry[], lines: MonthLine[], fixedCostId: string, category: string, amount: number): number {
+  const pool = r2(lines.filter((l) => l.group === "fixes" && l.category === category).reduce((a, l) => a + undatedOf(l, days), 0));
+  const others = settleOccurrences(occ, days, lines).filter((o) => o.category === category && o.fixedCostId !== fixedCostId).reduce((a, o) => a + o.covered, 0);
+  return r2(Math.max(Math.min(others, pool), pool - amount));
+}
+
 export function computeCalendarMonth(input: { year: number; month: number; dayEntries: DayEntry[]; monthLines: MonthLine[]; fixedCosts: FixedCost[]; flow: FlowRow;
   plannedSavings: number | null; /** capacité d'épargne du mois selon le plan actif (null/absent = pas de plan) */ planSavings?: number | null;
   today?: Date; plannedItems?: { group: string; category?: string; amount: number; paidEntryId?: string | null }[];

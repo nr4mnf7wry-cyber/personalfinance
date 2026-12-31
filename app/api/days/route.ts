@@ -62,12 +62,12 @@ async function postHandler(req: Request) {
   // Projet, ligne de projet, compte et charge fixe : uniquement ceux de l'utilisateur
   const foreign = await foreignIdProblem(userId, { projectId: d.projectId, projectLineId: d.projectId ? d.projectLineId : null, accountId: d.accountId, fixedCostId: d.fixedCostId });
   if (foreign) return NextResponse.json({ error: foreign }, { status: 404 });
+  const key = { userId, year: y, month: m, group: d.group, category: d.category, subCategory: d.subCategory ?? "" };
   const out = await prisma.$transaction(async (tx) => {
+    // Charge fixe déjà comprise dans le total du mois : elle reçoit une date, elle ne s'ajoute pas
+    if (d.fixedCostId) await absorbUndated(tx, key, d.fixedCostId, d.amount);
     const e = await tx.dayEntry.create({ data: { userId, year: y, month: m, date: d.date, group: d.group, category: d.category, subCategory: d.subCategory ?? "", amount: d.amount, note: d.note ?? null,
       projectId: d.projectId ?? null, projectLineId: d.projectId ? d.projectLineId ?? null : null, accountId: d.accountId ?? null, fixedCostId: d.fixedCostId ?? null } });
-    const key = { userId, year: y, month: m, group: d.group, category: d.category, subCategory: d.subCategory ?? "" };
-    // Charge fixe déjà comprise dans le total du mois : elle reçoit une date, elle ne s'ajoute pas
-    if (d.fixedCostId) await absorbUndated(tx, key, d.amount);
     await recomputeLine(tx, key);
     return e;
   });

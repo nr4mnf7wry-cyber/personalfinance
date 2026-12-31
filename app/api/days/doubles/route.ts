@@ -8,7 +8,8 @@ import { safeGet, safeRoute } from "@/lib/server/readError";
 
 const read = async (userId: string, where: { year?: number; month?: number; category?: string } = {}) => doubledFixedCosts(
   await prisma.monthEntry.findMany({ where: { userId, group: "fixes", subCategory: "", undated: { gt: 0 }, ...where } }),
-  await prisma.dayEntry.findMany({ where: { userId, group: "fixes", subCategory: "", fixedCostId: { not: null }, ...where } }));
+  await prisma.dayEntry.findMany({ where: { userId, group: "fixes", subCategory: "", fixedCostId: { not: null }, ...where } }),
+  await prisma.fixedCost.findMany({ where: { userId, archived: false, ...(where.category ? { category: where.category } : {}) } }) as any);
 
 // GET /api/days/doubles → charges fixes à la fois dans le total du mois et payées dans le calendrier (rien n'est modifié)
 async function getHandler() {

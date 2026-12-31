@@ -7,7 +7,9 @@
 //  • Chaque ligne garde à qui elle était avant (pastOwnerId, pastShare, past) : avant le premier mois commun, chacun retrouve
 //    ses propres dépenses, biens, prêts et comptes (lib/couple/viewRows).
 //  • Solde de fin de mois commun connu seulement si les deux soldes le sont (jamais 0 à la place d'un solde manquant).
+import { usualLines } from "@/lib/calendar/usual";
 import { shortRevenue, withName, type Member, type Owner } from "@/lib/couple/names";
+import { ymKey } from "@/lib/couple/period";
 import { datedBefore, viewRow, type ViewContext } from "@/lib/couple/viewRows";
 
 export type Row = Record<string, any>;
@@ -83,7 +85,7 @@ export const joinCategory = (x: Row, c: Row, once = false): Row => {
 };
 
 // ---------- Fusion ----------
-export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, members: [Member, Member], newId: () => string): Dataset {
+export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, members: [Member, Member], newId: () => string, from: string | null = null): Dataset {
   const [A, B] = sameGroup(left, right);
   const sides = [{ d: A, m: members[0] }, { d: B, m: members[1] }] as const;
   const id = new Map<string, string>(); // ancien identifiant → nouveau
@@ -289,8 +291,29 @@ export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, m
   sides.forEach((s, i) => { for (const e of s.d.events) { if (events.some((x) => x.date === e.date && norm(x.label) === norm(e.label))) continue;
     events.push({ ...e, id: newId(), effects: (e.effects ?? []).map((f: Row) => (typeof f.line === "string" ? { ...f, line: lineKey(i, f.line) } : f)) }); } });
   const plans = [...((A.preferences?.employerPlans as Row[]) ?? []), ...((B.preferences?.employerPlans as Row[]) ?? [])].slice(0, 10);
-  return { categories, balances, entries: Array.from(entries.values()), days, planned, fixedCosts, instruments, prices, transactions, dividends, assets, debts, accounts, goals, monthFlows, versions, drivers, events,
+  const S: Dataset = { categories, balances, entries: Array.from(entries.values()), days, planned, fixedCosts, instruments, prices, transactions, dividends, assets, debts, accounts, goals, monthFlows, versions, drivers, events,
     scenarios: sides.flatMap((s) => s.d.scenarios.map((x) => ({ ...x, id: newId() }))), planSettings: A.planSettings ?? B.planSettings, preferences: { ...(A.preferences ?? B.preferences ?? {}), ...(plans.length ? { employerPlans: plans } : {}) } };
+  if (from) S.fixedCosts.push(...missingCharges(S, members, from, sameCost).map((c) => ({ ...c, id: newId() })));
+  return S;
+}
+
+// ---------- Même charge, planifiée par l'un et saisie par l'autre ----------
+/** Chacun paie son loyer ; l'un l'a planifié, l'autre le saisit chaque mois. Réunis sous le même intitulé, la charge planifiée
+ *  dirait à elle seule ce qui est dû : le montant de l'autre disparaîtrait du mois et du plan. Sa part est donc planifiée aussi,
+ *  à son montant habituel (lib/calendar/usual, sur ses propres mois), le même jour, à partir du premier mois commun. */
+export function missingCharges(S: Dataset, members: Member[], from: string, once: Set<string> = new Set()): Row[] {
+  const [y, m] = from.split("-").map(Number); const at = { year: y, month: m }; const out: Row[] = [];
+  const live = S.fixedCosts.filter((f) => f.confirmed && !f.archived && f.frequency === "monthly" && !(f.endDate && f.endDate < `${from}-01`));
+  for (const p of members) {
+    const c = viewContext(p, S, from); const mine = S.entries.filter((e) => e.group === "fixes" && ymKey(e as { year: number; month: number }) < from).map((e) => viewRow("MonthEntry", e, c)).filter((e): e is Row => e != null);
+    for (const u of usualLines(mine as any[], at, at)) {
+      if (u.group !== "fixes" || once.has(norm(u.category))) continue;
+      const theirs = live.filter((f) => f.category === u.category); const twin = theirs.find((f) => f.pastOwnerId !== p.id && f.pastOwnerId != null);
+      if (!twin || S.fixedCosts.some((f) => f.category === u.category && f.pastOwnerId === p.id)) continue;
+      out.push({ name: u.category, category: u.category, amount: u.amount, dayOfMonth: twin.dayOfMonth, frequency: "monthly", startYear: y, startMonth: m, endDate: null, debtId: null, autoPaid: false, provision: false, confirmed: true, archived: false, pastOwnerId: p.id });
+    }
+  }
+  return out;
 }
 
 // ---------- Vue par personne : contexte, et séparation ----------
