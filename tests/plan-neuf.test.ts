@@ -28,6 +28,8 @@ describe("compte neuf", () => {
     const { r } = planOf({ categories: CATS });
     expect(r.order.filter((k) => !k.startsWith("var:pillar"))).toEqual([S, L, V]);
     for (const k of [S, L, V]) { expect(r.lines[k].landing.landing).toBeNull(); expect(r.lines[k].years[2027].value).toBeNull(); }
+    // premier mois en cours : saisi, mais pas terminé, il ne fait pas encore une année
+    expect(planOf({ categories: CATS, entries: [{ year: 2026, month: 12, group: "revenus", category: "Salaire", amount: 2400 }] }).r.order).toContain(L);
   });
   it("des charges sans aucun revenu : capacité inconnue, pas « moins les charges »", () => {
     const { r } = planOf({ categories: CATS.slice(1) }, [typed(L, 9600), typed(V, 4800)]);

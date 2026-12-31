@@ -169,9 +169,9 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   if (raw.partner?.plan && !ledgerHasPartner) { parts.push(partnerParts(raw.partner, years, drivers, flags)); readOnly.push(PARTNER_LINE); }
   else if (raw.partner?.plan) flags.push({ code: "partner_in_ledger", label: `Salaire de ${raw.partner.name} : repris de votre registre (plan partagé ignoré)` });
 
-  // Compte neuf (aucune saisie sur N-1 et N) : ses catégories sont déjà des lignes, au montant inconnu, à écrire à la main.
+  // Compte neuf (aucun mois terminé saisi sur N-1 et N) : ses catégories sont déjà des lignes, au montant inconnu, à écrire à la main.
   // Même clé que plus tard avec des saisies : ce qui a été écrit suit la ligne.
-  if (raw.entries && !raw.entries.some((e) => (e.year === N || e.year === N - 1) && ["revenus", "fixes", "variables"].includes(e.group))) parts.push(blankCategoryLines(raw.categories ?? [], excluded));
+  if (raw.entries && !raw.entries.some((e) => (e.year === N - 1 || (e.year === N && e.month <= asOf.month)) && ["revenus", "fixes", "variables"].includes(e.group))) parts.push(blankCategoryLines(raw.categories ?? [], excluded));
 
   // Une seule ligne par nom (charge fixe + catégorie de même nom, etc.)
   const merged = mergeSameName(mergeParts(...parts));
