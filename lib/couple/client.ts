@@ -29,7 +29,12 @@ export const setViewPath = (p: string) => { path = p; };
 
 // ---------- Fusion prévue plus tard : les mois à deux se voient déjà (lecture seule, lib/server/couplePreview) ----------
 export const PREVIEW = "apercu";
-let month: string | null = null; // mois affiché (AAAA-MM), donné par lib/hooks/usePeriod
+/** Mois affiché (AAAA-MM), donné par lib/hooks/usePeriod ; au premier affichage, celui que la page va ouvrir : le bon compte est lu d'emblée. */
+let month: string | null = typeof window === "undefined" ? null : firstMonth();
+function firstMonth(): string | null {
+  const ok = (v: string | null | undefined) => (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : null);
+  try { return ok(new URLSearchParams(window.location?.search).get("periode")) ?? ok(sessionStorage.getItem("periode")); } catch { return null; }
+}
 export const isMonthPage = (p: string) => /^\/(input|plan)\/?$/.test(p);
 /** Pages qui ne montrent pas un mois, mais ce que sera le compte à deux. */
 const isWholePage = (p: string) => /^\/(patrimoine(?!\/fiscalite)|plan\/(annuel|projection))/.test(p);
@@ -62,6 +67,8 @@ export function activeView(p: string = path): string | null {
 }
 export const viewIndex = (v: string | null) => (v == null ? 0 : v === PREVIEW ? 3 : 1 + (state.couple?.members.findIndex((m) => m.id === v) ?? 0));
 export const spaceId = () => state.couple?.spaceId ?? null;
+/** Compte dont la page montre les données : le sien (""), le compte à deux, ou son aperçu. */
+export const accountKey = () => (previewOn() ? PREVIEW : spaceId() ?? "");
 
 type Answer = { me: string; members: Member[] | null; spaceId: string | null; from?: string | null; tax?: TaxSharingView | null;
   household?: { people: Member[]; requestedBy: string | null; from: string | null; confirmed: boolean; preview?: string | null } | null };
