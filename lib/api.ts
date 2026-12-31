@@ -3,6 +3,7 @@
 // partager les réponses entre composants (cache mémoire, requêtes identiques dédoublonnées).
 
 import { lensOf, PREVIEW, previewOn, spaceId, viewIndex } from "@/lib/couple/client";
+import { ensurePreview } from "@/lib/couple/preview";
 
 /** GET JSON ; `fallback` si la réponse n'est pas OK (jamais d'exception silencieuse côté appelant). */
 // Réponse JSON non typée par défaut (comme Response.json)
@@ -32,7 +33,8 @@ if (typeof window !== "undefined" && !(window as any).__ftWriteHook) {
     const m = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const u = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
     // Requête directe (sans getJson) d'un compte à deux : même vue que la page
-    if ((spaceId() || lensOf()) && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(lensOf()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h }; }
+    if ((spaceId() || lensOf()) && u.startsWith("/api/") && !(input instanceof Request)) { const h = new Headers(init?.headers); for (const [k, v] of Object.entries(viewHeaders(lensOf()))) if (!h.has(k)) h.set(k, v); init = { ...init, headers: h };
+      if (h.get("x-preview") === "1" && !u.startsWith("/api/couple")) { const go = init; return ensurePreview().then(() => orig(input, go)); } } // aperçu : jamais lu avant d'être à jour ; aucune écriture n'y est faite
     if (m !== "GET" && m !== "HEAD" && u.includes("/api/") && !u.includes("/api/prices/refresh") && !u.includes("/api/tax/runs") && !u.includes("/api/couple/apercu") && !u.includes("/api/reviews") && !u.includes("/api/transactions/fx-backfill")) {
       dataVersion++;
       return orig(input, init).finally(() => { dataVersion++; });

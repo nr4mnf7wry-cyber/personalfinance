@@ -29,12 +29,14 @@ describe("requêtes", () => {
   const seen: { url: string; preview: string | null }[] = [];
   beforeEach(() => { seen.length = 0; vi.unstubAllGlobals(); });
   it("depuis un mois en aperçu, précharger une page de son compte demande bien son compte", async () => {
-    vi.resetModules(); const native = vi.fn(async (u: string, init?: RequestInit) => { seen.push({ url: u, preview: new Headers(init?.headers).get("x-preview") }); return new Response("[]", { status: 200 }); });
+    vi.resetModules(); const native = vi.fn(async (u: string, init?: RequestInit) => { seen.push({ url: u, preview: new Headers(init?.headers).get("x-preview") }); return new Response(u.endsWith("apercu") ? '{"version":"v1"}' : "[]", { status: 200 }); });
     const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
     const win = { fetch: native, dispatchEvent: () => true, location: { pathname: "/plan" } }; vi.stubGlobal("window", win); vi.stubGlobal("localStorage", store()); vi.stubGlobal("sessionStorage", store());
     const c = await import("@/lib/couple/client"); const api = await import("@/lib/api"); vi.stubGlobal("fetch", win.fetch); c.applyCouple(scheduled); c.setViewPath("/plan"); c.setViewMonth("2027-06");
     await api.getJson("/api/entries"); await api.getJson("/api/entries", undefined, "/dashboard"); await fetch("/api/categories");
-    expect(seen).toEqual([{ url: "/api/entries", preview: "1" }, { url: "/api/entries", preview: "" }, { url: "/api/categories", preview: "1" }]);
+    // L'aperçu est préparé avant la première lecture, une seule fois
+    expect(seen[0].url).toBe("/api/couple/apercu"); expect(seen.filter((x) => x.url.endsWith("apercu")).length).toBe(1);
+    expect(seen.slice(1)).toEqual([{ url: "/api/entries", preview: "1" }, { url: "/api/entries", preview: "" }, { url: "/api/categories", preview: "1" }]);
   });
 });
 
