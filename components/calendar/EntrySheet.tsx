@@ -27,8 +27,8 @@ function NewName({ label, onAdd }: { label: string; onAdd: (name: string) => voi
     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setV(null); } }} />;
 }
 
-export default function EntrySheet({ open, date, initial, start, today, cats, usage, projects, accounts, onClose, onSubmit, onCreate, children }: {
-  open: boolean; date: string; initial?: DayEntry | null; /** type ouvert d'office (« + Revenu », « + Charge fixe ») */ start?: EntryGroup; /** AAAA-MM-JJ */ today?: string; cats: Cat[]; usage: Record<string, number>; projects: SheetGoal[]; accounts: { id: string; name: string }[];
+export default function EntrySheet({ open, date, initial, start, owner, today, cats, usage, projects, accounts, onClose, onSubmit, onCreate, children }: {
+  open: boolean; date: string; initial?: DayEntry | null; /** type ouvert d'office (« + Revenu », « + Charge fixe ») */ start?: EntryGroup; /** revenu d'un prénom : seul le sien est proposé */ owner?: Owner; /** AAAA-MM-JJ */ today?: string; cats: Cat[]; usage: Record<string, number>; projects: SheetGoal[]; accounts: { id: string; name: string }[];
   /** crée une catégorie ; renvoie la catégorie ou un message d'erreur */ onCreate?: (group: string, name: string, owner?: Owner) => Promise<Cat | string>;
   onClose: () => void; onSubmit: (e: Omit<DayEntry, "id"> & { projectLineId?: string | null }, next: boolean) => Promise<string | null>;
   children?: (category: Cat | null, amount: number | null) => React.ReactNode;
@@ -89,7 +89,7 @@ export default function EntrySheet({ open, date, initial, start, today, cats, us
           {expr && /[+\-]/.test(expr.slice(1)) && <span className="text-caption text-muted">= {amount == null ? "?" : <span className="money">{formatEur(amount)}</span>}</span>}
         </label>
         <div>
-          {byPerson?.group(list, (c) => c.name).map((g) => (
+          {byPerson?.group(list, (c) => c.name).filter((g) => !owner || g.owner === owner).map((g) => (
             <div key={g.owner ?? "both"} className="mb-3">
               <RevenueHead owner={g.owner} name={g.name} />
               <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Revenus, ${g.name}`}>

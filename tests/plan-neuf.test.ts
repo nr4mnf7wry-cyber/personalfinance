@@ -77,6 +77,13 @@ describe("compte avec des saisies", () => {
     const l = planOf(o, [typed(S, 41000)]).r.lines[S];
     expect(l.landing).toMatchObject({ landing: 41000, estimate: 36000, ytd: 33000, remaining: 8000 }); expect(cellRef(l, { key: "landing", year: 2026 })).toBe(36000); expect(l.years[2027].value).toBe(41000);
   });
+  it("à deux avec une personne qui commence : son revenu est une ligne à écrire, le total est signalé incomplet, jamais compté 0", () => {
+    const duo = { ...o, categories: [{ name: "Salaire", group: "revenus", ownerId: "camille" }, { name: "Salaire Léa", group: "revenus", ownerId: "lea" }, ...CATS.slice(1)] }; const K = "rev:cat:Salaire Léa";
+    const { r } = planOf({ ...duo, entries: [...o.entries, { year: 2026, month: 12, group: "revenus", category: "Salaire Léa", amount: 2100 }] });
+    expect(r.lines[K].landing.landing).toBeNull(); expect(r.totals.landing).toMatchObject({ revenus: 36000 }); expect(r.totals.landing.missing).toContain(K);
+    expect(planOf(duo, [typed(K, 25200)]).r.totals.plan[2027].revenus).toBe(61200);
+    expect(planOf({ ...duo, entries: [...o.entries, ...months("revenus", "Salaire Léa", 2000)] }).r.lines[K].landing.landing).toBe(24000);
+  });
   it("une ligne du plan retrouve ses saisies : même nom, une seule ligne, montant écrit conservé", () => {
     const version = { lines: [{ key: "man:fixes:x", label: "loyer ", group: "fixes" as const, method: "manual" as const, phasing: { kind: "even" as const }, cells: [{ year: 2027, refValue: 0, userValue: 9900, overridden: true }] }] };
     const { r } = planOf({ ...o, version }); expect(r.order.filter((k) => r.lines[k].line.label.trim().toLowerCase() === "loyer")).toEqual([L]); expect(r.lines[L].years[2027].value).toBe(9900);
@@ -89,5 +96,5 @@ it("début d'année sans plan : celui de l'année en cours peut encore être pr�
   const r = computePlan(buildPlanInput(raw({ today: { year: 2027, month: 1 } }))!.input); expect(simpleCols(r).map((c) => c.label)).toEqual(["Réel 2026", "Plan 2027", "Plan 2028", "Plan 2029"]);
 });
 it("noms proposés : seulement au démarrage, jamais un nom déjà pris", () => {
-  expect(starterNames("revenus", ["salaire"])).not.toContain("Salaire"); expect(starterNames("fixes", ["a", "b", "c", "d"])).toEqual([]); expect(starterNames("epargne", [])).toEqual([]);
+  expect(starterNames("revenus", ["salaire"])).not.toContain("Salaire"); expect(starterNames("fixes", ["a", "b", "c", "d"])).toEqual([]); expect(starterNames("revenus", ["Salaire", "Prime"])).toEqual([]); expect(starterNames("epargne", [])).toEqual([]);
 });

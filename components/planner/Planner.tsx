@@ -15,6 +15,7 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import type { Owner } from "@/lib/couple/names";
 import { MONTH_LABELS } from "@/lib/budget/categories";
 import type { DayEntry, Pillar } from "@/lib/calendar/month";
 import { activeView } from "@/lib/couple/client";
@@ -44,7 +45,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const [quick, setQuick] = useState<{ date: string; category?: string; group?: "revenus" | "fixes" | "variables"; amount?: number | null } | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [scope, setScope] = useState<{ keys: string[]; date: string; at: { x: number; y: number } } | null>(null);
-  const [sheet, setSheet] = useState<{ open: boolean; initial: DayEntry | null; start?: EntryGroup }>({ open: false, initial: null });
+  const [sheet, setSheet] = useState<{ open: boolean; initial: DayEntry | null; start?: EntryGroup; owner?: Owner }>({ open: false, initial: null });
   const [postes, setPostes] = useState(false); // tiroir (tablette) / feuille du bas (mobile)
   const [filter, setFilter] = useState<Filter>("tout");
 
@@ -73,7 +74,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const selected = useMemo(() => sel.map((k) => byKey.get(k)).filter(Boolean) as Item[], [sel, byKey]);
 
   const report = useCallback((err: string | null | undefined) => { if (err) toast(err, "error"); }, [toast]);
-  const addTo = useCallback((start?: EntryGroup) => { setQuick(null); setPostes(false); setSheet({ open: true, initial: null, start }); }, []);
+  const addTo = useCallback((start?: EntryGroup, owner?: Owner) => { setQuick(null); setPostes(false); setSheet({ open: true, initial: null, start, owner }); }, []);
   // Aucune catégorie : la saisie complète s'ouvre (la saisie rapide n'aurait rien à proposer)
   const empty = p.ctx.ready && !p.ctx.cats.some((c) => !c.archived && c.group !== "epargne");
   const openDay = useCallback((q: NonNullable<typeof quick>) => { if (empty) addTo(); else setQuick(q); }, [empty, addTo]);
@@ -150,7 +151,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   return (
     <RevenueContext.Provider value={revenue}>
     <div className="planner space-y-4" data-focus={focus}>
-      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} people={people} onPerson={locked ? undefined : () => addTo("revenus")} onIncome={locked ? undefined : () => addTo("revenus")} />
+      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} people={people} onPerson={locked ? undefined : (o) => addTo("revenus", o)} onIncome={locked ? undefined : () => addTo("revenus")} />
 
       <div className="planner-toolbar">
         <div className="flex items-center gap-1">
@@ -229,7 +230,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
           {drag.label}{drag.target?.kind === "day" ? ` → ${dayNum(drag.target.date)}` : drag.target?.kind === "list" ? " → à planifier" : ""}
         </div>, document.body)}
 
-      <EntrySheet open={sheet.open} date={selDay} initial={sheet.initial} start={sheet.start} today={p.today} onCreate={p.ctx.createCategory} cats={p.ctx.cats} usage={{}} projects={p.ctx.projects} accounts={p.ctx.accounts}
+      <EntrySheet open={sheet.open} date={selDay} initial={sheet.initial} start={sheet.start} owner={sheet.owner} today={p.today} onCreate={p.ctx.createCategory} cats={p.ctx.cats} usage={{}} projects={p.ctx.projects} accounts={p.ctx.accounts}
         onClose={() => setSheet({ open: false, initial: null })}
         onSubmit={async (e, next) => {
           if (sheet.initial) { const err = await p.update(sheet.initial, e); if (err) return err; setSheet({ open: false, initial: null }); return null; }
@@ -247,7 +248,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
 const ADD_LABEL: Partial<Record<Section, string>> = { revenus: "Revenu", fixes: "Charge fixe", variables: "Dépense" };
 function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDragStart, drop, onFix, onAdd, onAddPlanned }: {
   m: NonNullable<P["model"]>; revenue: RevenueOwners | null; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
-  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup) => void; onAddPlanned: () => void;
+  onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void; drop: boolean; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup, owner?: Owner) => void; onAddPlanned: () => void;
 }) {
   return (
     <div data-drop-list className={`planner-panel ${drop ? "is-drop-zone" : ""}`}>
@@ -258,7 +259,7 @@ function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDrag
   );
 }
 const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart, onFix, onAdd }: {
-  s: Section; /** chiffre de la synthèse */ total: number | null; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup) => void; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
+  s: Section; /** chiffre de la synthèse */ total: number | null; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup, owner?: Owner) => void; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
   onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
 }) {
   // Catégories sans montant : regroupées sur une ligne (rien n'est caché, la liste reste lisible)
@@ -268,7 +269,7 @@ const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel,
     : it.kind === "category" && it.usual != null && it.amount === 0 ? <Button variant="ghost" size="sm" className="planner-skip" aria-label={`${it.name} : pas ce mois-ci`} title="Pas ce mois-ci" onClick={() => onFix(it)}>×</Button> : undefined);
   const row = (it: Item) => <ItemRow key={it.key} it={it.double != null ? { ...it, name: `${it.name} · compté deux fois` } : it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} trailing={trail(it)} />;
   const sum = (l: Item[]) => l.reduce((a, i) => a + (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.paidAmount ?? i.amount), 0);
-  const add = ADD_LABEL[s] && onAdd ? (who?: string) => <button type="button" data-edit className="planner-addrow" aria-label={`Ajouter : ${ADD_LABEL[s]!.toLowerCase()}${who ? `, ${who}` : ""}`} onClick={() => onAdd(s as EntryGroup)}>+ {ADD_LABEL[s]}</button> : null;
+  const add = ADD_LABEL[s] && onAdd ? (who?: string, owner?: Owner) => <button type="button" data-edit className="planner-addrow" aria-label={`Ajouter : ${ADD_LABEL[s]!.toLowerCase()}${who ? `, ${who}` : ""}`} onClick={() => onAdd(s as EntryGroup, owner)}>+ {ADD_LABEL[s]}</button> : null;
   if (!items.length && !add) return null; // « Planifiées », « À planifier » : seulement s'il y en a
   return (
     <details open className="planner-section">
@@ -277,7 +278,7 @@ const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel,
         <section key={g.owner ?? "both"} aria-label={`Revenus, ${g.name}`} className="revenue-group">
           <RevenueHead owner={g.owner} name={g.name} total={g.items.length ? sum(g.items) : undefined} />
           {g.items.length > 0 && <ul>{g.items.map((it) => row(it.kind === "category" ? { ...it, name: revenue.short(it.category) } : it))}</ul>}
-          {g.owner && add?.(g.name)}
+          {g.owner && add?.(g.name, g.owner)}
         </section>
       )) : (
         <>

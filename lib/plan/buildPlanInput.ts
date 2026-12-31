@@ -171,7 +171,12 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
 
   // Compte neuf (aucun mois terminé saisi sur N-1 et N) : ses catégories sont déjà des lignes, au montant inconnu, à écrire à la main.
   // Même clé que plus tard avec des saisies : ce qui a été écrit suit la ligne.
-  if (raw.entries && !raw.entries.some((e) => (e.year === N - 1 || (e.year === N && e.month <= asOf.month)) && ["revenus", "fixes", "variables"].includes(e.group))) parts.push(blankCategoryLines(raw.categories ?? [], excluded));
+  // Compte à deux : pareil pour les revenus de la personne qui commence.
+  const inRange = (raw.entries ?? []).filter((e) => e.year === N - 1 || (e.year === N && e.month <= asOf.month));
+  const ownerOf = new Map((raw.categories ?? []).filter((c) => c.group === "revenus" && c.ownerId).map((c) => [c.name, c.ownerId!])); const started = new Set(inRange.filter((e) => e.group === "revenus" && e.amount !== 0).map((e) => ownerOf.get(e.category)));
+  const newcomers = (raw.categories ?? []).filter((c) => c.group === "revenus" && c.ownerId && !started.has(c.ownerId));
+  if (raw.entries && !inRange.some((e) => ["revenus", "fixes", "variables"].includes(e.group))) parts.push(blankCategoryLines(raw.categories ?? [], excluded));
+  else if (raw.entries && newcomers.length) { const have = new Set(parts.flatMap((p) => p.lines.map((l) => l.key))); const b = blankCategoryLines(newcomers, excluded); parts.push({ ...b, lines: b.lines.filter((l) => !have.has(l.key)) }); }
 
   // Une seule ligne par nom (charge fixe + catégorie de même nom, etc.)
   const merged = mergeSameName(mergeParts(...parts));
