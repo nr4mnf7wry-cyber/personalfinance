@@ -2,7 +2,7 @@
 // Couche de données côté client : un seul endroit pour appeler l'API, gérer les erreurs et
 // partager les réponses entre composants (cache mémoire, requêtes identiques dédoublonnées).
 
-import { lensOf, PREVIEW, spaceId, viewIndex } from "@/lib/couple/client";
+import { lensOf, PREVIEW, previewOn, spaceId, viewIndex } from "@/lib/couple/client";
 
 /** GET JSON ; `fallback` si la réponse n'est pas OK (jamais d'exception silencieuse côté appelant). */
 // Réponse JSON non typée par défaut (comme Response.json)
@@ -15,8 +15,10 @@ let dataVersion = 0;
 export const getDataVersion = () => dataVersion * 4 + viewIndex(lensOf());
 /** Toutes les données sont à relire (le compte à deux vient d'être créé ou séparé). */
 export const invalidateData = () => { dataVersion++; };
+// Page d'aperçu affichée, données de son propre compte demandées (préchargement d'une autre page) : dit explicitement, sinon
+// la requête prendrait l'en-tête de la page affichée et les chiffres des deux seraient gardés comme les siens.
 /** En-têtes d'une requête vers l'API : vue affichée et espace attendu (rien pour un compte seul). */
-const viewHeaders = (view: string | null): Record<string, string> => (view === PREVIEW ? { "x-preview": "1" } : { ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
+const viewHeaders = (view: string | null): Record<string, string> => (view === PREVIEW ? { "x-preview": "1" } : { ...(previewOn() ? { "x-preview": "" } : {}), ...(view ? { "x-view": view } : {}), ...(spaceId() ? { "x-space": spaceId()! } : {}) });
 // Toute écriture vers l'API (même par un fetch direct) fait avancer la version : les caches de données
 // et de résultats dérivés sont alors relus. La version avance au DÉBUT de l'écriture puis à nouveau à sa FIN :
 // une lecture partie pendant l'écriture (état d'avant) n'est jamais tenue pour fraîche ensuite.

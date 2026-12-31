@@ -151,7 +151,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   return (
     <RevenueContext.Provider value={revenue}>
     <div className="planner space-y-4" data-focus={focus}>
-      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} people={people} onPerson={locked ? undefined : (o) => addTo("revenus", o)} onIncome={locked ? undefined : () => addTo("revenus")} />
+      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={locked ? undefined : intro} people={people} onPerson={locked ? undefined : (o) => addTo("revenus", o)} onIncome={locked ? undefined : () => addTo("revenus")} />
 
       <div className="planner-toolbar">
         <div className="flex items-center gap-1">

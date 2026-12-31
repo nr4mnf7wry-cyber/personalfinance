@@ -45,7 +45,7 @@ export default function FluxClient() {
   const ctx = c.ctx;
   const s = useWealthSnapshot();
   const { prefs, update } = usePreferences();
-  const now = new Date(); const { view, from } = useCouple();
+  const now = new Date(); const { view, from, locked } = useCouple();
   const complete = year * 12 + month < now.getFullYear() * 12 + now.getMonth() + 1;
   const cats = ctx.cats;
   const pillarOf = (name: string) => (cats.find((x) => x.name === name && x.group === "variables")?.pillar as Pillar) ?? null;
@@ -56,7 +56,7 @@ export default function FluxClient() {
     return pillarBreakdown(c.data.lines, pillarOf, prev);
   }, [c.data, s.entriesAll, cats, year, month]); // eslint-disable-line react-hooks/exhaustive-deps
   const limits = useMemo(() => softLimitStatus(s.entriesAll as any[], s.categories as any[], year, month), [s.entriesAll, s.categories, year, month]);
-  const suggestions = useMemo(() => suggestedProjects(cats, ctx.goals as any, prefs.dismissedProjectSuggestions ?? []), [cats, ctx.goals, prefs.dismissedProjectSuggestions]);
+  const suggestions = useMemo(() => (locked ? [] : suggestedProjects(cats, ctx.goals as any, prefs.dismissedProjectSuggestions ?? [])), [cats, ctx.goals, prefs.dismissedProjectSuggestions, locked]);
   const savings = useMemo(() => {
     if (s.loading) return null;
     const t = (s.monthTotals as any[]).find((x) => x.year === year && x.month === month);

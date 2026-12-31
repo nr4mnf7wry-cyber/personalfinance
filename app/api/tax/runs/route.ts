@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/server/api";
+import { PREVIEW_HEADER, requireUser } from "@/lib/server/api";
 import { encrypt, decrypt } from "@/lib/server/crypto";
 import { safeGet, safeRoute } from "@/lib/server/readError";
 import { NO_KEY, yearOf, encryptionAvailable } from "@/lib/server/taxAuth";
@@ -22,7 +22,7 @@ async function holder(req: Request): Promise<{ userId: string } | NextResponse> 
 
 async function getHandler(req: Request) {
   const u = await holder(req);
-  if (u instanceof NextResponse) return u.status === 403 ? NextResponse.json({ last: null, agreed: false }) : u; // pas d'accord : le plan le signale
+  if (u instanceof NextResponse) return u.status === 403 || req.headers.get(PREVIEW_HEADER) ? NextResponse.json({ last: null, agreed: false }) : u; // pas d'accord, ou simple aperçu : le plan le signale
   const year = yearOf(new URL(req.url).searchParams.get("annee"));
   if (!year) return NextResponse.json({ error: "Année invalide" }, { status: 400 });
   if (!encryptionAvailable()) return NextResponse.json({ last: null });
