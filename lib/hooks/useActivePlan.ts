@@ -3,12 +3,13 @@
 // (lignes, cellules et répartition mensuelle enregistrées). Léger : aucune donnée de calcul du plan n'est chargée.
 // Lecture en échec ou aucun plan actif → version null : les écrans gardent leur comportement sans plan.
 import { useEffect, useMemo, useState } from "react";
-import { getJson } from "@/lib/api";
+import { getJson, peekJson } from "@/lib/api";
 import { activeVersion, type VersionFull, type VersionSummary } from "@/lib/hooks/usePlanData";
 
+const url = (id: string) => `/api/fplan/versions/${encodeURIComponent(id)}`;
 export function useActivePlan(year: number) {
-  const [versions, setVersions] = useState<VersionSummary[] | null>(null);
-  const [full, setFull] = useState<VersionFull | null>(null);
+  const [versions, setVersions] = useState<VersionSummary[] | null>(() => peekJson<{ versions: VersionSummary[] }>("/api/fplan/versions")?.versions ?? null);
+  const [full, setFull] = useState<VersionFull | null>(() => { const v = versions && activeVersion(versions, year); return v ? peekJson<VersionFull>(url(v.id)) ?? null : null; });
   const [error, setError] = useState(false);
   useEffect(() => {
     let live = true;
@@ -20,7 +21,7 @@ export function useActivePlan(year: number) {
   useEffect(() => {
     if (!id) { setFull(null); return; }
     let live = true;
-    getJson<VersionFull>(`/api/fplan/versions/${encodeURIComponent(id)}`).then((v) => { if (live) setFull(v); }).catch(() => { if (live) { setFull(null); setError(true); } });
+    getJson<VersionFull>(url(id)).then((v) => { if (live) setFull(v); }).catch(() => { if (live) { setFull(null); setError(true); } });
     return () => { live = false; };
   }, [id]);
   const version = full && full.id === id ? full : null;

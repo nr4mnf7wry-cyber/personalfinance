@@ -58,9 +58,10 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   useEffect(() => {
     if (focus !== "entry" || opened.current || !p.model) return;
     if (new URLSearchParams(window.location.search).get("ajouter") !== "1") return;
+    if (!p.today.startsWith(prefix)) return; // un autre mois était ouvert : la page passe d'abord sur aujourd'hui
     opened.current = true; const u = new URL(window.location.href); u.searchParams.delete("ajouter"); window.history.replaceState(window.history.state, "", u.toString());
     if (!empty && window.matchMedia("(min-width: 768px)").matches) setQuick({ date: p.today }); else setSheet({ open: true, initial: null });
-  }, [focus, p.model, p.today]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus, p.model, p.today, prefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView() || previewOn(); // vue d'un prénom, aperçu : consultation
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);

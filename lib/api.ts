@@ -78,6 +78,11 @@ export const codeLabel = (code?: string | null) => (code === "QUOTA" ? "limite m
 export function errorDetail(e: unknown): string | null {
   return e instanceof ApiError ? [e.url, String(e.status), e.code && codeLabel(e.code)].filter(Boolean).join(" · ") : null;
 }
+/** Réponse déjà en mémoire pour le compte affiché, sans requête : une page rouverte est complète dès son premier rendu. */
+export function peekJson<T = any>(url: string): T | undefined {
+  const view = lensOf(); const c = responses.get(view ? `${view} ${url}` : url);
+  return c && c.v === dataVersion && Date.now() - c.at < MAX_AGE ? (c.r.body as T) : undefined;
+}
 /** `path` : page qui affichera la réponse (préchargement) ; par défaut la page affichée. */
 export async function getJson<T = any>(url: string, fallback?: T, path?: string): Promise<T> {
   const view = lensOf(path); const c = responses.get(view ? `${view} ${url}` : url);

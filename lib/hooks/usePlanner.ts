@@ -247,6 +247,8 @@ export function usePlanner(year: number, month: number, notify: (text: string, t
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [undo]);
 
-  return { ...c, ctx, plan, model, today, schedule, unschedule, pay, unpay, skipUsual, fixDouble, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
+  // Rien n'est montré avant l'épargne prévue (plan, objectifs) : sans elle, le reste à dépenser serait trop haut, puis corrigé sous les yeux
+  const known = plan.ready && ctx.ready;
+  return { ...c, ctx, plan, cal: known ? c.cal : null, model: known ? model : null, today, schedule, unschedule, pay, unpay, skipUsual, fixDouble, setAmount, quickAdd, addEntry, createPlanned, removeItem, undo };
 }
 export type Planner = ReturnType<typeof usePlanner>;
