@@ -21,7 +21,7 @@ export default function Preview({ children }: { children: React.ReactNode }) {
   useEffect(() => load(), [load, path, version]);
   return (<>
     <div role="status" className="tax-ask is-ask mb-6" aria-busy={busy || undefined}><span className={busy ? "animate-pulse" : undefined}><Rings kind="both" size={20} /></span>
-      <p className="min-w-0 flex-1">{version ? <>Aperçu à deux{from && `, à partir de ${ymLabel(from)}`}</> : "Aperçu à deux, en préparation"}{busy && version && <span className="sr-only">, mise à jour</span>}
+      <p className="min-w-0 flex-1">{version ? <>Aperçu à deux{from && `, à partir de ${ymLabel(from)}`}</> : err ? "Aperçu à deux" : "Aperçu à deux, en préparation"}{busy && version && <span className="sr-only">, mise à jour</span>}
         {version && err && <span className="block text-small text-warning">Pas à jour. <button type="button" className="underline underline-offset-2" onClick={load}>Réessayer</button></span>}</p>
       <Button size="sm" onClick={() => chooseLens("own")}>Mon compte</Button></div>
     {version ? <Fragment key={version}>{children}</Fragment> : err ? <ErrorState message={err} onRetry={load} /> : <PageSkeleton rows={5} />}

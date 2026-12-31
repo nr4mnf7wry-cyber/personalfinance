@@ -16,6 +16,7 @@ async function prepare(): Promise<void> {
   const stop = new AbortController(); const t = setTimeout(() => stop.abort(), LIMIT); const data = writeVersion();
   try {
     const r = await fetch("/api/couple/apercu", { method: "POST", signal: stop.signal }).catch(() => null);
+    if (r?.status === 409) window.dispatchEvent(new Event("space-changed")); // fusion faite ou annulée entre-temps : AppShell relit le compte
     if (!r?.ok) throw new Error(stop.signal.aborted ? "Aperçu trop long à préparer" : await errorOf(r, "Aperçu indisponible"));
     const kept = data === writeVersion(); adoptPreview(((await r.json()) as { version: string }).version);
     last = kept ? { at: Date.now(), data: writeVersion() } : null; // modifié pendant la vérification : elle est à refaire
