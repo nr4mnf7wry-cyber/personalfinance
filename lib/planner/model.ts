@@ -3,6 +3,7 @@
 // Les totaux affichés viennent TOUS de computeCalendarMonth (lib/calendar/month.ts) : ce module ne fait que
 // ranger et étiqueter ; les sous-totaux de la vue Liste sont construits pour égaler la barre de synthèse.
 import type { CalendarMonth, DayEntry, MonthLine } from "@/lib/calendar/month";
+import { sameNameKey } from "@/lib/fplan/adapters";
 import { r2 } from "@/lib/num";
 
 export type PlannedRow = { id: string; year: number; month: number; date: string | null; name: string; group: string; category: string; amount: number; projectId?: string | null; paidEntryId?: string | null; pending?: boolean };
@@ -112,6 +113,16 @@ export function buildPlanner(input: { year: number; month: number; cal: Calendar
 }
 /** Revenus de la synthèse qui ne viennent ni d'un montant reçu, ni d'une rentrée prévue, ni d'un montant habituel. */
 const incomeRest = (cal: CalendarMonth) => (cal.totals.income == null || cal.totals.incomeSource === "reçu" ? 0 : r2(cal.totals.income - cal.totals.incomeReceived - cal.totals.incomePlanned - cal.usual.filter((u) => u.group === "revenus").reduce((a, u) => a + u.amount, 0)));
+
+/** Postes de même intitulé (le loyer de l'un et de l'autre, deux assurances) : une ligne au montant total, les paiements dessous. */
+export type NameGroup<T> = { key: string; name: string; items: T[] };
+export function byName<T extends { key: string; name: string }>(items: T[]): NameGroup<T>[] {
+  const out = new Map<string, NameGroup<T>>();
+  for (const it of items) { const k = sameNameKey(it.name); const g = out.get(k); if (g) g.items.push(it); else out.set(k, { key: `nom:${k}`, name: it.name, items: [it] }); }
+  return Array.from(out.values());
+}
+/** Montant affiché d'un poste : payé s'il l'est, sinon prévu (habituel compris). */
+export const shownAmount = (i: Item) => (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.paidAmount ?? i.amount);
 
 export function addDays(iso: string, n: number) { const [y, m, d] = iso.split("-").map(Number); const t = new Date(y, m - 1, d + n); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; }
 

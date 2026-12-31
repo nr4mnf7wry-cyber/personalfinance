@@ -16,7 +16,7 @@ export type PlanLine = {
   source: { kind: "category" | "fixed_cost" | "salary" | "tax" | "investment_income" | "project" | "manual"; id?: string };
 };
 /** Réel d'un mois pour une ligne. amount null = inconnu (jamais 0). complete = soldes de fin de mois confirmés. */
-export type MonthActual = { year: number; month: number; amount: number | null; complete: boolean };
+export type MonthActual = { year: number; month: number; amount: number | null; complete: boolean; /** compte à deux : une seule personne avait commencé ses saisies */ partial?: boolean };
 /** Montant futur connu (charge fixe : fréquence, fin ; salaire ; dépense prévue ; projet).
  *  kind (facultatif) : « recurring » = montant récurrent connu (suivi par la méthode « schedule ») ;
  *  « one_off » (défaut) = ponctuel : toujours ajouté en plus, jamais moyenné. */

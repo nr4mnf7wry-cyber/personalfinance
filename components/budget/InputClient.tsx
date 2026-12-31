@@ -16,6 +16,7 @@ import { useMonthAutosave } from "@/components/budget/input/useMonthAutosave";
 import { useRevenueOwners } from "@/components/couple/revenue";
 import { useConfirm } from "@/components/ui/Dialog";
 import { ErrorState } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
 import { getJson, sendJson } from "@/lib/api";
 import { Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { adjustmentOf, monthCheck, saveOutcome, type MonthFlows } from "@/lib/budget/monthInput";
@@ -33,6 +34,7 @@ const EMPTY_LINE = lineState({});
 const balanceState = (start?: number | null, end?: number | null) => JSON.stringify([start ?? null, end ?? null]);
 
 export default function InputClient() {
+  const toast = useToast();
   const confirmDialog = useConfirm();
   // Période partagée avec les autres pages (et visible dans l'adresse)
   const { year, month, setPeriod } = usePeriod();
@@ -186,7 +188,7 @@ export default function InputClient() {
   const { saveStatus, saveError } = useMonthAutosave(saveNow, [amounts, tags, projects, startBalance, endBalance, adjustmentAmount], ready, loadError);
 
   const { handleAddCategory, handleRenameCategory, handleDeleteCategory, handleStopCategory, handleToggleFlag, handleSetParentGroup, handleSwitchFixedVariable } =
-    useCategoryActions({ confirmDialog, refetchCategories, newCatName, setNewCatName, newCatExpiry, setNewCatExpiry, setAmounts, setStoppingCategoryId, setMenuOpenId });
+    useCategoryActions({ confirmDialog, refetchCategories, newCatName, setNewCatName, newCatExpiry, setNewCatExpiry, setAmounts, setStoppingCategoryId, setMenuOpenId, report: (e) => { if (e) toast(e, "error"); } });
 
   // ---- Contrôle mensuel : même équation que l'ajustement (lib/budget/monthInput.ts) ----
   const depensesThisMonth = totals.fixes + totals.variables;

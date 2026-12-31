@@ -11,10 +11,10 @@ type Goal = CtxGoal;
 
 export function useCalendarContext() {
   const [cats, setCats] = useState<Cat[]>([]); const [goals, setGoals] = useState<Goal[] | null>(null); const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
+  const load = useCallback(() =>
     Promise.all([getJson<Cat[]>("/api/categories", []), getJson<Goal[]>("/api/goals", []), getJson<{ id: string; name: string }[]>("/api/accounts", [])])
-      .then(([c, g, a]) => { setCats(c); setGoals(g); setAccounts(a); }).catch(() => setGoals([]));
-  }, []);
+      .then(([c, g, a]) => { setCats(c); setGoals(g); setAccounts(a); }).catch(() => setGoals([])), []);
+  useEffect(() => { load(); }, [load]);
   /** Nouvelle catégorie depuis la saisie ; `ownerId` : à qui est ce revenu (compte à deux). */
   const createCategory = useCallback(async (group: string, name: string, ownerId?: string | null): Promise<Cat | string> => {
     const r = await sendJson("/api/categories", "POST", { group, name, ...(ownerId !== undefined ? { ownerId } : {}) }).catch(() => null);
@@ -29,5 +29,5 @@ export function useCalendarContext() {
     return all.length ? Math.round(all.reduce((a, g) => a + (g.monthlyPlanned ?? 0), 0) * 100) / 100 : null;
   }, [goals]);
   const activeGoals = useMemo(() => plannedAllocations((goals ?? []).map((g) => ({ ...g, monthlyPlanned: g.monthlyPlanned }))), [goals]);
-  return { cats, createCategory, goals: goals ?? [], setGoals, projects, accounts, plannedSavings, activeGoals, ready: goals != null };
+  return { cats, createCategory, goals: goals ?? [], setGoals, projects, accounts, plannedSavings, activeGoals, ready: goals != null, reload: load };
 }

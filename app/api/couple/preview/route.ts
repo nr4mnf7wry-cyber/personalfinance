@@ -12,7 +12,7 @@ export const maxDuration = 60;
 type Item = { id: string; kind: "asset" | "loan" | "account" | "goal"; name: string; value: number | null; currency: string; owner: string; pct: number | null };
 
 /** Dernier montant connu d'une charge (null si jamais saisie). */
-const lastCost = (d: Dataset, name: string) => [...d.entries].filter((e) => e.group === "fixes" && e.category === name).sort((x, y) => y.year * 12 + y.month - x.year * 12 - x.month)[0]?.amount ?? null;
+const lastCost = (d: Dataset, name: string) => [...d.entries].filter((e) => e.group !== "revenus" && e.category === name).sort((x, y) => y.year * 12 + y.month - x.year * 12 - x.month)[0]?.amount ?? null;
 function items(d: Dataset, owner: string): Item[] {
   const now = new Date(); const j = (r: Row) => JSON.parse(JSON.stringify(r)); // dates en texte, comme côté client
   const last = [...d.balances].filter((b) => b.accountBalances).sort((x, y) => y.year * 12 + y.month - x.year * 12 - x.month);

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getJson } from "@/lib/api";
 import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { useCouple } from "@/lib/couple/client";
+import { bothSince, type EntryLike } from "@/lib/couple/coverage";
 import { planLineOwner } from "@/lib/couple/viewRows";
 import { debtRemaining } from "@/lib/finance/metrics";
 import type { DayRow } from "@/lib/fplan/adapters";
@@ -85,6 +86,7 @@ export function usePlanInput(data: PlanData, opts: { version?: Pick<VersionFull,
       pension: pension ? { year: planYear, value: pension.ok ? pension.value : null } : null,
       debts: s.error ? null : (s.debts as any[]).map((d) => ({ id: String(d.id), remaining: Math.round(debtRemaining([d]) * 100) / 100 })),
       partner: member ? { id: member.id, name: member.name, plan: member.data.plan ?? null } : null,
+      bothSince: couple && !s.error ? bothSince(s.entriesCommon as EntryLike[], s.categories as { group: string; name: string; ownerId?: string | null }[], couple.members.map((m) => m.id), couple.from) : null,
       monteCarlo: MC,
     };
     const out = buildPlanInput(raw);

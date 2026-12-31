@@ -24,6 +24,8 @@ export type Preferences = {
   categoryCleanupDismissed?: boolean;
   // Flux : catégories « projet » que vous avez refusé de transformer en projet
   dismissedProjectSuggestions?: string[];
+  // Lignes de même intitulé que vous gardez séparées (lib/budget/sameName)
+  keptApart?: string[];
   goalAllocationMode?: "priority" | "fixed";
   // Kakeibo : 3 questions de fin de mois (désactivé par défaut)
   monthEndReflection?: boolean;

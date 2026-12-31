@@ -2,6 +2,7 @@
 // + Saisie : le calendrier en mode saisie (ouvert sur aujourd'hui), les soldes de fin de mois, et la vue « Totaux du mois ».
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import SameName from "@/components/budget/SameName";
 import { useRevenueOwners } from "@/components/couple/revenue";
 import { OwnerMark } from "@/components/couple/Rings";
 import Doubles from "@/components/planner/Doubles";
@@ -63,6 +64,7 @@ function SaisieCalendar({ onTotals }: { onTotals: () => void }) {
       <PageHeader title="Saisie" menu={[{ label: "Totaux du mois (par catégorie)", onClick: onTotals }, { label: "Historique des mois", href: "/input/historique" }, { label: "Charges fixes", href: "/parametres/charges-fixes" }]} />
       <MissingBalances onPick={(y, m) => setPeriod(y, m)} />
       <Doubles onFixed={() => c.reload()} />
+      <SameName cats={ctx.cats} onDone={() => { ctx.reload(); c.reload(); }} />
       <Planner p={c} focus="entry" year={year} month={month} onMonth={setPeriod} intro={monthStart(c, { complete: year * 12 + month < new Date().getFullYear() * 12 + new Date().getMonth() + 1, open: false })}
         renderExtra={(cat, amount, date) => cat && salary.ledger && salaryOf(cat) != null ? (
           <SalaryInline ledger={salary.ledger} update={salary.update} encryption={salary.encryption} year={Number(date.slice(0, 4))} month={Number(date.slice(5, 7))}

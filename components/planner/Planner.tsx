@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import EntrySheet, { type EntryGroup } from "@/components/calendar/EntrySheet";
 import { RevenueContext, RevenueHead, useRevenueOwners, type RevenueOwners } from "@/components/couple/revenue";
 import { useDragDrop, type DropTarget } from "@/components/planner/dnd";
-import { Chip, ItemRow, QuickEntry, ScopeChoice, dayLabel, dayNum, dg } from "@/components/planner/parts";
+import { Chip, ItemRow, QuickEntry, ScopeChoice, StatusMark, dayLabel, dayNum, dg } from "@/components/planner/parts";
 import StatementHeader, { type Focus, type Intro } from "@/components/planner/StatementHeader";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -23,7 +23,7 @@ import { fetchMonth } from "@/lib/hooks/useCalendarMonth";
 import type { Planner as P, Scope } from "@/lib/hooks/usePlanner";
 import { reducedMotion } from "@/lib/hooks/useReveal";
 import { colorOf } from "@/lib/planner/colors";
-import { FILTERS, SECTIONS, SECTION_LABEL, addDays, lastAmountFor, type Filter, type Item, type Section } from "@/lib/planner/model";
+import { FILTERS, SECTIONS, SECTION_LABEL, addDays, byName, lastAmountFor, type Filter, shownAmount, type Item, type ListRow, type NameGroup, type Section } from "@/lib/planner/model";
 
 const WD = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const MAX_CHIPS = 2;
@@ -258,6 +258,24 @@ function PostesPanel({ m, revenue, sel, color, onSelect, onPay, onAmount, onDrag
     </div>
   );
 }
+/** Plusieurs paiements sous le même intitulé : le total, une coche pour tous, le détail en dépliant. */
+function NameRow({ g, color, total, onPay, children }: { g: NameGroup<Item>; color: string; total: number; onPay: (it: Item, paid: boolean) => void; children: React.ReactNode }) {
+  const payable = g.items.filter((i) => i.kind === "fixed" || i.kind === "planned"); const paid = g.items.every((i) => i.status === "paid"); const late = g.items.some((i) => i.overdue);
+  const all = async (on: boolean) => { for (const i of payable) if ((i.status === "paid") !== on) await onPay(i, on); };
+  return (
+    <li className="list-none"><details className="planner-names">
+      <summary className={`planner-row group ${paid ? "is-paid" : ""}`}>
+        <span className="planner-handle is-fold" aria-hidden="true">›</span>
+        {payable.length ? <input type="checkbox" data-edit className="planner-check" checked={paid} aria-label={`${g.name} payé, ${g.items.length} paiements`} onClick={(e) => e.stopPropagation()} onChange={(e) => all(e.target.checked)} /> : <span className="w-4 shrink-0" aria-hidden="true" />}
+        <span className="h-4 w-[3px] rounded-full shrink-0" style={{ background: color }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">{g.name} <span className="text-caption text-muted tabular-nums">× {g.items.length}</span></span>
+        <span className="text-small tabular-nums"><Amount value={total} digits={dg(total)} subtle /></span>
+        <StatusMark status={paid ? "paid" : "planned"} overdue={late} />
+      </summary>
+      <ul>{children}</ul>
+    </details></li>
+  );
+}
 const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel, color, onSelect, onPay, onAmount, onDragStart, onFix, onAdd }: {
   s: Section; /** chiffre de la synthèse */ total: number | null; onFix?: (it: Item) => void; onAdd?: (g: EntryGroup, owner?: Owner) => void; revenue: RevenueOwners | null; items: Item[]; sel: string[]; color: (it: Item) => string; onSelect: (it: Item, e: React.MouseEvent) => void; onPay: (it: Item, paid: boolean) => void;
   onAmount?: (it: Item, v: number) => void; onDragStart: (e: React.PointerEvent, it: Item) => void;
@@ -268,12 +286,14 @@ const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel,
   const trail = (it: Item) => (!onFix ? undefined : it.double != null ? <Button variant="ghost" size="sm" aria-label={`Retirer le double de ${it.name}`} onClick={() => onFix(it)}>Retirer</Button>
     : it.kind === "category" && it.usual != null && it.amount === 0 ? <Button variant="ghost" size="sm" className="planner-skip" aria-label={`${it.name} : pas ce mois-ci`} title="Pas ce mois-ci" onClick={() => onFix(it)}>×</Button> : undefined);
   const row = (it: Item) => <ItemRow key={it.key} it={it.double != null ? { ...it, name: `${it.name} · compté deux fois` } : it} color={color(it)} selected={sel.includes(it.key)} onSelect={onSelect} onPay={onPay} onAmount={onAmount} onDragStart={onDragStart} showDate={s !== "a_planifier"} trailing={trail(it)} />;
-  const sum = (l: Item[]) => l.reduce((a, i) => a + (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.paidAmount ?? i.amount), 0);
+  const sum = (l: Item[]) => l.reduce((a, i) => a + shownAmount(i), 0);
+  // Même intitulé : une ligne au total, les paiements dessous (revenus et variables n'ont déjà qu'une ligne par nom)
+  const names = s === "fixes" || s === "planifiees" ? byName(shown) : null; const count = names ? names.length + zero.length : items.length;
   const add = ADD_LABEL[s] && onAdd ? (who?: string, owner?: Owner) => <button type="button" data-edit className="planner-addrow" aria-label={`Ajouter : ${ADD_LABEL[s]!.toLowerCase()}${who ? `, ${who}` : ""}`} onClick={() => onAdd(s as EntryGroup, owner)}>+ {ADD_LABEL[s]}</button> : null;
   if (!items.length && !add) return null; // « Planifiées », « À planifier » : seulement s'il y en a
   return (
     <details open className="planner-section">
-      <summary><span>{SECTION_LABEL[s]}{items.length > 0 && <> <span className="text-muted font-normal tabular-nums">{items.length}</span></>}</span><span className="planner-sectiontotal">{total == null || (!items.length && !total) ? "—" : <Amount value={total} digits={0} subtle />}</span></summary>
+      <summary><span>{SECTION_LABEL[s]}{items.length > 0 && <> <span className="text-muted font-normal tabular-nums">{count}</span></>}</span><span className="planner-sectiontotal">{total == null || (!items.length && !total) ? "—" : <Amount value={total} digits={0} subtle />}</span></summary>
       {revenue ? revenue.group(items, (it) => it.category).map((g) => (
         <section key={g.owner ?? "both"} aria-label={`Revenus, ${g.name}`} className="revenue-group">
           <RevenueHead owner={g.owner} name={g.name} total={g.items.length ? sum(g.items) : undefined} />
@@ -283,7 +303,7 @@ const PanelSection = memo(function PanelSection({ s, total, revenue, items, sel,
       )) : (
         <>
           {items.length > 0 && <ul>
-            {shown.map(row)}
+            {names ? names.map((g) => (g.items.length === 1 ? row(g.items[0]) : <NameRow key={g.key} g={g} color={color(g.items[0])} total={sum(g.items)} onPay={onPay}>{g.items.map(row)}</NameRow>)) : shown.map(row)}
             {zero.length > 0 && (
               <li className="list-none">
                 <details className="planner-zero">
@@ -472,9 +492,9 @@ function ListView({ m, revenue, filter, setFilter, color, onPay, onAmount }: { m
               <tbody key={g.id}>
                 <tr className="planner-group"><th scope="rowgroup" colSpan={6} className="text-left">{g.label} <span className="text-muted font-normal">· {rows.length}{rows.length !== g.count ? ` sur ${g.count}` : ""}</span></th></tr>
                 {rows.length === 0 && <tr><td colSpan={6} className="text-muted">Aucun poste pour ce filtre.</td></tr>}
-                {(g.id === "revenus" && revenue ? revenue.group(rows, (r) => r.item?.category ?? "").flatMap((x) => [{ head: x }, ...x.items]) : rows).map((r) => ("head" in r ? (
+                {(g.id === "revenus" && revenue ? revenue.group(rows, (r) => r.item?.category ?? "").flatMap((x) => [{ head: x }, ...x.items]) : g.id === "fixes" ? byName(rows).flatMap((x) => (x.items.length > 1 ? [{ sum: x }, ...x.items] : x.items)) : rows).map((r) => ("head" in r ? (
                   <tr key={`h-${r.head.owner}`} className="revenue-row"><td colSpan={6} className="text-left"><RevenueHead owner={r.head.owner} name={r.head.name} /></td></tr>
-                ) : (
+                ) : "sum" in r ? <SumRow key={r.sum.key} g={r.sum} /> : (
                   <tr key={r.key} className={r.status === "info" ? "text-muted" : ""}>
                     <td className="text-left"><span className="flex items-center gap-2 min-w-0">
                       {r.item && (r.item.kind === "fixed" || r.item.kind === "planned") ? <input type="checkbox" data-edit className="planner-check" checked={r.status === "paid"} aria-label={`${r.name} payé`} onChange={(e) => onPay(r.item!, e.target.checked)} /> : <span className="w-4" />}
@@ -497,6 +517,11 @@ function ListView({ m, revenue, filter, setFilter, color, onPay, onAmount }: { m
       <p className="text-caption text-muted">Sous-totaux = chiffres de la barre de synthèse. Reste = revenus − charges fixes − dépenses planifiées non payées − variables − épargne prévue.</p>
     </section>
   );
+}
+/** Liste : total des paiements d'un même intitulé, au-dessus de son détail. */
+function SumRow({ g }: { g: NameGroup<ListRow> }) {
+  const add = (f: (r: ListRow) => number | null) => { const v = g.items.map(f).filter((x): x is number => x != null); return v.length ? v.reduce((a, x) => a + x, 0) : null; }; const planned = add((r) => r.planned), paid = add((r) => r.paid);
+  return <tr className="planner-sumrow"><td colSpan={2} className="text-left">{g.name} <span className="text-muted font-normal">× {g.items.length}</span></td><td className="tabular-nums">{planned != null && <Amount value={planned} />}</td><td className="tabular-nums">{paid != null && <Amount value={paid} />}</td><td colSpan={2} /></tr>;
 }
 function AmountCell({ it, v, onAmount }: { it: Item; v: number; onAmount: (it: Item, v: number) => void }) {
   const [edit, setEdit] = useState(false);

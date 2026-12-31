@@ -2,7 +2,7 @@
 //  • Rien n'est modifié dans les comptes d'origine : la fusion écrit une COPIE dans un espace commun, avec le propriétaire
 //    de chaque bien, prêt, compte, placement et revenu.
 //  • Les charges de même nom deviennent une seule ligne (montants additionnés, sauf si les deux disent que c'est la même
-//    charge, saisie des deux côtés). Les revenus restent séparés par personne.
+//    charge, saisie des deux côtés), aussi quand elle est fixe chez l'un et variable chez l'autre. Les revenus restent séparés par personne.
 //  • Un bien, un prêt, un compte ou un objectif déclaré par les deux n'est compté qu'une fois, seulement s'ils l'ont confirmé.
 //  • Chaque ligne garde à qui elle était avant (pastOwnerId, pastShare, past) : avant le premier mois commun, chacun retrouve
 //    ses propres dépenses, biens, prêts et comptes (lib/couple/viewRows).
@@ -28,9 +28,29 @@ const ymOf = (r: Row) => r.year * 12 + r.month;
 const addKnown = (a: number | null | undefined, b: number | null | undefined) => (a == null ? b ?? null : b == null ? a : r2(a + b));
 const dayOf = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
 
+// ---------- Même intitulé, groupe différent ----------
+/** Une dépense de même nom, fixe chez l'un et variable chez l'autre, devient une charge fixe chez les deux : une seule ligne,
+ *  montants réunis (même règle que le plan, lib/fplan/adapters.mergeSameName). Qui a le nom dans les deux groupes l'a voulu :
+ *  rien ne change. */
+export function sameGroup(A: Dataset, B: Dataset): [Dataset, Dataset] {
+  const names = (d: Dataset, g: string) => new Set([...d.categories.filter((c) => c.group === g).map((c) => norm(c.name)), ...d.entries.filter((e) => e.group === g).map((e) => norm(e.category))]);
+  const [fa, va, fb, vb] = [names(A, "fixes"), names(A, "variables"), names(B, "fixes"), names(B, "variables")];
+  const moving = (vars: Set<string>, own: Set<string>, fix: Set<string>, others: Set<string>) => new Set(Array.from(vars).filter((n) => !own.has(n) && fix.has(n) && !others.has(n)));
+  const regroup = (d: Dataset, to: Set<string>): Dataset => {
+    if (!to.size) return d;
+    const row = (name: string) => (r: Row): Row => (r.group === "variables" && to.has(norm(r[name])) ? { ...r, group: "fixes" } : r);
+    const key = (k: any) => (typeof k === "string" && k.startsWith("var:cat:") && to.has(norm(k.slice(8))) ? `fix:cat:${k.slice(8)}` : k);
+    return { ...d, categories: d.categories.map(row("name")), entries: d.entries.map(row("category")), days: d.days.map(row("category")), planned: d.planned.map(row("category")),
+      versions: d.versions.map((v) => ({ ...v, lines: (v.lines ?? []).map((l: Row) => (key(l.key) === l.key ? l : { ...l, key: key(l.key), group: "fixes", parentKey: null, pillar: null })) })),
+      drivers: d.drivers.map((x) => ({ ...x, target: key(x.target) })), events: d.events.map((e) => ({ ...e, effects: (e.effects ?? []).map((f: Row) => ({ ...f, ...(f.line ? { line: key(f.line) } : {}) })) })) };
+  };
+  return [regroup(A, moving(va, fa, fb, vb)), regroup(B, moving(vb, fb, fa, va))];
+}
+
 // ---------- Suggestions de doublons (jamais appliquées sans confirmation) ----------
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.1 * Math.max(Math.abs(a), Math.abs(b), 1);
-export function suggestPairs(A: Dataset, B: Dataset): { kind: PairKind; a: string; b: string }[] {
+export function suggestPairs(left: Dataset, right: Dataset): { kind: PairKind; a: string; b: string }[] {
+  const [A, B] = sameGroup(left, right);
   const out: { kind: PairKind; a: string; b: string }[] = [];
   const match = (kind: PairKind, as: Row[], bs: Row[], ok: (x: Row, y: Row) => boolean) => {
     const used = new Set<string>();
@@ -46,8 +66,25 @@ export function suggestPairs(A: Dataset, B: Dataset): { kind: PairKind; a: strin
   return out;
 }
 
+// ---------- Deux lignes réunies ----------
+const chosen = (c: Row) => (c.overridden ? c.userValue : c.userValue ?? c.refValue) as number | null;
+/** Case d'une ligne de plan : référence et montant écrit additionnés, inconnus si l'un des deux l'est. */
+export const addCell = (x: Row, c: Row): Row => {
+  const edited = x.overridden || c.overridden; const ref0 = x.refValue == null || c.refValue == null ? null : r2(x.refValue + c.refValue); const v0 = chosen(x), v1 = chosen(c);
+  return { ...x, refValue: ref0, overridden: edited, userValue: edited ? (v0 == null || v1 == null ? null : r2(v0 + v1)) : null, baseRefAtOverride: edited ? ref0 : null, note: [x.note, c.note].filter(Boolean).join(" · ") || null,
+    months: Array.isArray(x.months) && Array.isArray(c.months) ? x.months.map((m: number | null, k: number) => (m == null || c.months[k] == null ? null : r2(m + c.months[k]))) : null };
+};
+/** Réglages d'une catégorie qui en rejoint une autre ; `once` : la même charge, saisie des deux côtés. */
+export const joinCategory = (x: Row, c: Row, once = false): Row => {
+  const sum = (f: string) => (once ? x[f] ?? c[f] ?? null : addKnown(x[f], c[f]));
+  return { defaultAmount: sum("defaultAmount"), monthlyBudget: sum("monthlyBudget"), softLimit: sum("softLimit"), archivedBudget: sum("archivedBudget"),
+    softLimitOn: x.softLimitOn || c.softLimitOn, pillar: x.pillar ?? c.pillar ?? null, parentGroup: x.parentGroup ?? c.parentGroup ?? null, archived: x.archived && c.archived, isInvestment: x.isInvestment || c.isInvestment,
+    expiresAt: x.expiresAt == null || c.expiresAt == null ? null : new Date(Math.max(+new Date(x.expiresAt), +new Date(c.expiresAt))) };
+};
+
 // ---------- Fusion ----------
-export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members: [Member, Member], newId: () => string): Dataset {
+export function mergeDatasets(left: Dataset, right: Dataset, choices: Choices, members: [Member, Member], newId: () => string): Dataset {
+  const [A, B] = sameGroup(left, right);
   const sides = [{ d: A, m: members[0] }, { d: B, m: members[1] }] as const;
   const id = new Map<string, string>(); // ancien identifiant → nouveau
   const nid = (old: string) => { let n = id.get(old); if (!n) { n = newId(); id.set(old, n); } return n; };
@@ -82,10 +119,7 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
       if (!x) { const n = { ...c, id: nid(c.id), ownerId: null, isAdjustment: c.isAdjustment && !categories.some((q) => q.isAdjustment) }; byNorm.set(k, n); categories.push(n); mapCategory(i, c.group, c.name); continue; }
       id.set(c.id, x.id);
       const once = c.group === "fixes" && sameCost.has(norm(c.name));
-      const sum = (f: string) => (once ? x[f] ?? c[f] ?? null : addKnown(x[f], c[f]));
-      Object.assign(x, { defaultAmount: sum("defaultAmount"), monthlyBudget: sum("monthlyBudget"), softLimit: sum("softLimit"), archivedBudget: sum("archivedBudget"),
-        softLimitOn: x.softLimitOn || c.softLimitOn, pillar: x.pillar ?? c.pillar ?? null, parentGroup: x.parentGroup ?? c.parentGroup ?? null, archived: x.archived && c.archived, isInvestment: x.isInvestment || c.isInvestment,
-        expiresAt: x.expiresAt == null || c.expiresAt == null ? null : new Date(Math.max(+new Date(x.expiresAt), +new Date(c.expiresAt))) });
+      Object.assign(x, joinCategory(x, c, once));
       mapCategory(i, c.group, c.name);
     }
   });
@@ -106,7 +140,7 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
     for (const a of s.d.accounts) {
       if (twin.has(a.id)) continue;
       accounts.push({ ...a, id: nid(a.id), name: unique(a.name, s.m, accNames), ownerId: ownerOf(a, s.m), pastOwnerId: wasOf(a, s.m), order: accounts.length,
-        categoryIds: (a.categoryIds ?? []).map((n: string) => { const c = s.d.categories.find((q) => q.name === n); return c ? mapCategory(i, c.group, n) : n; }) });
+        categoryIds: (a.categoryIds ?? []).map((n: string) => { const x = ref(n); if (x) return x; const c = s.d.categories.find((q) => q.name === n); return c ? mapCategory(i, c.group, n) : n; }) });
     }
     if (!s.d.accounts.length) { const n = newId(); id.set(LEGACY + s.m.id, n); accounts.push({ id: n, name: unique(`Comptes de ${s.m.name}`, s.m, accNames), categoryIds: [], balance: 0, order: accounts.length, ownerId: s.m.id }); }
   });
@@ -233,12 +267,6 @@ export function mergeDatasets(A: Dataset, B: Dataset, choices: Choices, members:
     return { ...l, key: k, label: cat ? cat[1] : salary ? withName(l.label, sides[i].m.name) : l.label, person: l.group === "revenus" ? sides[i].m.id : l.person ?? null,
       parentKey: l.parentKey ? (l.parentKey.startsWith("rev:salary") ? `${l.parentKey}:${sides[i].m.id}` : lineKey(i, l.parentKey)) : null, sourceId: cat ? cat[1] : l.sourceKind === "category" ? k.split(":").slice(2).join(":") : l.sourceId ? id.get(l.sourceId) ?? l.sourceId : null };
   };
-  const chosen = (c: Row) => (c.overridden ? c.userValue : c.userValue ?? c.refValue) as number | null;
-  const addCell = (x: Row, c: Row): Row => {
-    const edited = x.overridden || c.overridden; const ref0 = x.refValue == null || c.refValue == null ? null : r2(x.refValue + c.refValue); const v0 = chosen(x), v1 = chosen(c);
-    return { ...x, refValue: ref0, overridden: edited, userValue: edited ? (v0 == null || v1 == null ? null : r2(v0 + v1)) : null, baseRefAtOverride: edited ? ref0 : null, note: [x.note, c.note].filter(Boolean).join(" · ") || null,
-      months: Array.isArray(x.months) && Array.isArray(c.months) ? x.months.map((m: number | null, k: number) => (m == null || c.months[k] == null ? null : r2(m + c.months[k]))) : null };
-  };
   const versions: Row[] = [];
   const actives = (d: Dataset) => d.versions.filter((v) => v.status === "active");
   const groupKey = (v: Row) => `${v.baseYear}|${v.type}`;
@@ -279,7 +307,7 @@ export function splitDataset(S: Dataset, owner: Member, newId: () => string, fro
   const ref = (old: string | null | undefined) => (old ? id.get(old) ?? null : null);
   const take = (model: string, rows: Row[]): Row[] => rows.map((r) => viewRow(model, r, c)).filter((r): r is Row => r != null).map(({ pastOwnerId: _o, pastShare: _s, past: _p, ...r }) => ("ownerId" in r ? { ...r, ownerId: null } : r));
   const fresh = (rows: Row[] | undefined): Row[] => (rows ?? []).map((r) => ({ ...r, id: nid(r.id) }));
-  const categories = fresh(take("Category", S.categories)), accounts = fresh(take("BankAccount", S.accounts)).map((a) => ({ ...a, categoryIds: (a.categoryIds ?? []).flatMap((n: string) => (!c.revenue.has(n) || c.revenue.get(n) == null ? [n] : c.revenue.get(n) === owner.id ? [shortRevenue(n, owner.name)] : [])) }) as Row), instruments = fresh(S.instruments), assets = fresh(take("PrivateInvestment", S.assets)).map((a) => ({ ...a, valuations: fresh(a.valuations) }));
+  const categories = fresh(take("Category", S.categories)), accounts = fresh(take("BankAccount", S.accounts)).map((a) => ({ ...a, categoryIds: (a.categoryIds ?? []).flatMap((n: string) => (id.has(n) ? [id.get(n)!] : S.categories.some((q) => q.id === n) ? [] : !c.revenue.has(n) || c.revenue.get(n) == null ? [n] : c.revenue.get(n) === owner.id ? [shortRevenue(n, owner.name)] : [])) }) as Row), instruments = fresh(S.instruments), assets = fresh(take("PrivateInvestment", S.assets)).map((a) => ({ ...a, valuations: fresh(a.valuations) }));
   const debts = fresh(take("Debt", S.debts)).map((d) => ({ ...d, assetId: ref(d.assetId), linkedCategoryId: ref(d.linkedCategoryId), prepayments: fresh(d.prepayments) }));
   const goals = fresh(take("Goal", S.goals)).map((g) => ({ ...g, debtId: ref(g.debtId), lines: fresh(g.lines), contributions: fresh(g.contributions), sources: g.sources?.map((q: Row) => ({ ...q, ...(q.ref ? { ref: ref(q.ref) ?? q.ref } : {}) })) ?? null }));
   const fixedCosts = fresh(take("FixedCost", S.fixedCosts)).map((f) => ({ ...f, debtId: ref(f.debtId) }));

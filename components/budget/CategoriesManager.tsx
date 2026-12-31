@@ -11,6 +11,7 @@ import { fieldBase } from "@/components/ui/Field";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { errorOf, sendJson } from "@/lib/api";
 import { GROUP_LABELS, Group, MONTH_LABELS } from "@/lib/budget/categories";
+import { patchCategory } from "@/lib/budget/sameName";
 import { PILLARS, PILLAR_LABEL, suggestPillar } from "@/lib/calendar/month";
 import { usePreferences } from "@/lib/hooks/usePreferences";
 import { msg } from "@/lib/i18n/budget";
@@ -34,8 +35,7 @@ export default function CategoriesManager() {
   useEffect(() => { load(); }, []);
 
   async function patch(c: Cat, data: Partial<Cat>) {
-    const res = await sendJson(`/api/categories/${c.id}`, "PATCH", data);
-    if (!res.ok) setError(await errorOf(res, "La modification a échoué."));
+    const err = await patchCategory(c, data, confirmDialog); if (err) setError(err);
     load();
   }
   async function add(g: Group, picked?: string) {

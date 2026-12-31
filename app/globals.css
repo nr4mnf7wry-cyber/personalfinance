@@ -190,6 +190,10 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 .planner-row.is-paid > button { color: rgb(var(--c-muted)); }
 .planner-handle { width: 12px; flex-shrink: 0; color: rgb(var(--c-gray-300)); cursor: grab; font-size: 10px; letter-spacing: -2px; user-select: none; touch-action: none; }
 .planner-row:hover .planner-handle { color: rgb(var(--c-gray-500)); }
+.planner-names > summary { list-style: none; cursor: pointer; } .planner-names > summary::-webkit-details-marker { display: none; }
+.planner-names > ul { margin-left: 12px; border-left: 1px solid var(--border); }
+.planner-handle.is-fold { letter-spacing: 0; font-size: 14px; line-height: 1; text-align: center; cursor: pointer; transition: transform 150ms ease; } .planner-names[open] > summary .is-fold { transform: rotate(90deg); }
+.planner-sumrow td { font-weight: 500; }
 .planner-check { width: 16px; height: 16px; flex-shrink: 0; accent-color: rgb(var(--c-ink)); }
 .planner-status { flex-shrink: 0; font-size: 0.6875rem; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: rgb(var(--c-muted)); }
 .planner-status.is-paid { border-color: transparent; background: rgb(var(--c-gray-100)); color: rgb(var(--c-ink)); }
@@ -300,7 +304,7 @@ html.reduce-motion .chart-draw .chart-cover { display: none; }
 .planner-zero > summary:hover { color: rgb(var(--c-ink)); }
 .planner-row { min-height: 34px; }
 @media (hover: hover) and (pointer: fine) {
-  .planner-row .planner-handle, .planner-row .planner-check:not(:checked) { opacity: 0; transition: opacity 120ms ease; }
+  .planner-row .planner-handle:not(.is-fold), .planner-row .planner-check:not(:checked) { opacity: 0; transition: opacity 120ms ease; }
   .planner-row:hover .planner-handle, .planner-row:focus-within .planner-handle, .planner-row:hover .planner-check, .planner-row:focus-within .planner-check, .planner-row.is-selected .planner-check { opacity: 1; }
 }
 .planner-daypanel { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
