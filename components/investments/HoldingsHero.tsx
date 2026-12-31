@@ -46,7 +46,7 @@ export function HoldingsHero({ s, scope, onFix, gain, cost, children }: { s: S; 
   const realized = sales.every((x) => x.result != null) ? sales.reduce((a, x) => a + x.result!, 0) : null;
   const nameOf = (i: HoldingValue) => s.instruments.find((x) => x.id === i.key)?.name ?? i.key;
   return (
-    <Statement label={scope.oldest ? `Valeur au ${formatDate(scope.oldest)}` : "Valeur"} value={scope.value}
+    <Statement label={scope.oldest ? `Valeur au ${formatDate(scope.oldest)}` : "Valeur"} value={scope.tx.length || scope.items.length ? scope.value : null}
       explain={g != null && c != null && scope.items.length > 0 ? <><Signed value={g} />{c > 0 && <span className="tabular-nums"> ({formatPct((g / c) * 100, 1, true)})</span>}</> : undefined}
       aside={[...(scope.items.length ? [{ label: "Investi", value: c }] : []), ...(sales.length ? [{ label: "Gains réalisés", value: realized }] : [])]}
       status={[...(scope.missing.length ? [{ text: `Cours à compléter : ${scope.missing.map(nameOf).join(", ")}`, onClick: onFix }] : []), ...(scope.stale.length ? [{ text: `Cours à mettre à jour : ${scope.stale.map(nameOf).join(", ")}`, onClick: onFix }] : [])]}>

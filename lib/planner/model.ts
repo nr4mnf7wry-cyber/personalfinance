@@ -146,9 +146,9 @@ function listView(cal: CalendarMonth, items: Item[], categoryRows: Item[], incom
   // Variables : par catégorie = « Dépenses variables »
   const vr = categoryRows.map(row);
   // Épargne prévue : aucun versement d'objectif n'est un poste du planificateur ; seul l'objectif d'épargne du mois
-  // (s'il est connu) apparaît, en ligne d'écart
+  // (s'il est connu) apparaît
   const ep: ListRow[] = [];
-  if (t.savingsGoal != null && Math.abs(t.savingsGoal) > 0.004) ep.push(info("ep-ecart", t.savingsGoalSource === "confirmé" ? "Objectif d'épargne confirmé (écart)" : "Écart", null, r2(t.savingsGoal)));
+  if (t.savingsGoal != null && Math.abs(t.savingsGoal) > 0.004) ep.push(info("ep-ecart", t.savingsGoalSource === "plan" ? "Épargne visée (plan)" : "Épargne visée", null, r2(t.savingsGoal)));
   // Dépenses planifiées (hors revenus) : seules les non payées entrent dans la synthèse (payées = déjà dans leur catégorie)
   const pl = items.filter((i) => i.kind === "planned" && i.group !== "revenus").map(row);
 

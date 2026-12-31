@@ -126,3 +126,29 @@ describe("revenus attendus", () => {
     expect(balanced({ usual, fixedCosts: [fc({ amount: 950 })] }).t).toMatchObject({ fixed: 950, fixedUsual: 0 });
   });
 });
+
+describe("Totaux du mois : report des charges fixes", async () => {
+  const { carriedFixed, dueOfMonth, prefillMonth } = await import("@/components/budget/input/prefill");
+  const NOV = { year: 2026, month: 11 };
+  it("une charge annuelle ou terminée ne se reporte pas le mois suivant ; une mensuelle, oui", () => {
+    const yearly = fc({ id: "y", name: "Assurance auto", category: "Assurances", amount: 600, frequency: "yearly", startMonth: 11 });
+    const due = dueOfMonth([fc(), yearly, fc({ id: "c", name: "Crédit", category: "Crédit", amount: 250, endDate: "2026-11-30" })], NOV, DEC);
+    expect([due("Assurances"), due("Loyer"), due("Crédit"), due("Eau")]).toEqual([{ prev: 600, now: 0 }, { prev: 900, now: 900 }, { prev: 250, now: 0 }, null]);
+    const c = (name: string) => ({ id: name, group: "fixes", name, defaultAmount: null }) as any; const p = (category: string, amount: number) => ({ group: "fixes", category, amount });
+    const { map } = prefillMonth([c("Assurances"), c("Loyer"), c("Crédit"), c("Eau")], [], [p("Assurances", 640), p("Loyer", 880), p("Crédit", 250), p("Eau", 35)], due);
+    expect(map).toEqual({ Assurances: undefined, Loyer: 880, "Crédit": undefined, Eau: 35 });
+  });
+  it("le reste de la catégorie, lui, se reporte ; première saisie : le montant planifié", () => {
+    expect(carriedFixed(900, { prev: 600, now: 0 })).toBe(300); expect(carriedFixed(300, { prev: 0, now: 600 })).toBe(900);
+    expect(carriedFixed(undefined, { prev: 0, now: 45 })).toBe(45); expect(carriedFixed(undefined, null)).toBeUndefined(); expect(carriedFixed(undefined, { prev: 600, now: 0 })).toBeUndefined();
+  });
+});
+
+describe("double déjà enregistré", async () => {
+  const { absorbed, doubledFixedCosts } = await import("@/lib/calendar/consistency");
+  it("même montant sans date et payé dans le calendrier : signalé ; montants différents : non", () => {
+    const l = (category: string, undated: number | null, month = 11) => ({ year: 2026, month, group: "fixes", category, undated }); const d = (category: string, amount: number, fixedCostId: string | null = "f", month = 11) => ({ year: 2026, month, group: "fixes", category, amount, fixedCostId });
+    expect(doubledFixedCosts([l("Loyer", 900), l("Loyer", 900, 12), l("Eau", 40), l("Internet", 45), l("Gaz", null)], [d("Loyer", 900), d("Loyer", 850, "f", 12), d("Eau", 40, null), d("Gaz", 80)])).toEqual([{ year: 2026, month: 11, category: "Loyer", amount: 900 }]);
+  });
+  it("payer une charge déjà comprise dans le total du mois lui donne une date, sans l'ajouter", () => { expect([absorbed(900, 900), absorbed(880, 900), absorbed(940, 900)]).toEqual([0, 0, 40]); });
+});

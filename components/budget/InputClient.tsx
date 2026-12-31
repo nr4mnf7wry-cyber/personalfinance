@@ -8,17 +8,18 @@ import GroupSection, { CondensedTotals, RevenueSections } from "@/components/bud
 import MonthHeader from "@/components/budget/input/MonthHeader";
 import MonthlyCheckPanel from "@/components/budget/input/MonthlyCheckPanel";
 import MonthSummary from "@/components/budget/input/MonthSummary";
-import { prefillMonth, revenusOf } from "@/components/budget/input/prefill";
+import { dueOfMonth, prefillMonth, revenusOf } from "@/components/budget/input/prefill";
 import { DETAILED_GROUPS, type Category, type GoalOption, type ProjectLink } from "@/components/budget/input/shared";
 import { useCategoryActions } from "@/components/budget/input/useCategoryActions";
 import { useInvestedThisMonth } from "@/components/budget/input/useInvestedThisMonth";
 import { useMonthAutosave } from "@/components/budget/input/useMonthAutosave";
 import { useRevenueOwners } from "@/components/couple/revenue";
 import { useConfirm } from "@/components/ui/Dialog";
-import { EmptyState, ErrorState } from "@/components/ui/States";
+import { ErrorState } from "@/components/ui/States";
 import { getJson, sendJson } from "@/lib/api";
 import { Group, MONTH_LABELS } from "@/lib/budget/categories";
 import { adjustmentOf, monthCheck, saveOutcome, type MonthFlows } from "@/lib/budget/monthInput";
+import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { useCouple } from "@/lib/couple/client";
 import { TAX_PARAMS_UNAVAILABLE } from "@/lib/hooks/useInvestmentData";
 import { usePeriod } from "@/lib/hooks/usePeriod";
@@ -87,7 +88,7 @@ export default function InputClient() {
   const categoriesRef = useRef(categories);
   categoriesRef.current = categories;
   useEffect(() => {
-    if (categories.length === 0) return;
+    if (!catsLoaded) return; // sans catégorie (compte neuf) : les soldes se saisissent et s'enregistrent déjà
     const cats = categoriesRef.current;
     let cancelled = false; // ignore les réponses obsolètes si l'utilisateur change de mois entre-temps
     setReady(false);
@@ -99,9 +100,10 @@ export default function InputClient() {
       getJson(`/api/entries?year=${prevYear}&month=${prevMonth}`),
       getJson(`/api/balances?year=${year}&month=${month}`),
       getJson(`/api/balances?year=${prevYear}&month=${prevMonth}`),
-    ]).then(([currentData, prevData, balanceData, prevBalanceData]: [any[], any[], any[], any[]]) => {
+      getJson<FixedCost[]>("/api/fixed-costs", []),
+    ]).then(([currentData, prevData, balanceData, prevBalanceData, fixedCosts]: [any[], any[], any[], any[], FixedCost[]]) => {
       if (cancelled) return;
-      const { map, tagMap, projMap } = prefillMonth(cats, currentData, prevData);
+      const { map, tagMap, projMap } = prefillMonth(cats, currentData, prevData, dueOfMonth(fixedCosts, { year: prevYear, month: prevMonth }, { year, month }));
       setAmounts(map);
       setTags(tagMap);
       setProjects(projMap);
@@ -123,7 +125,7 @@ export default function InputClient() {
       setTimeout(() => { if (!cancelled) setReady(true); }, 0);
     }).catch((e: Error) => { if (!cancelled) setLoadError(`Lecture du mois impossible : ${e.message}. Rien n'a été modifié.`); });
     return () => { cancelled = true; };
-  }, [year, month, categories.length, reloadKey]);
+  }, [year, month, catsLoaded, categories.length, reloadKey]);
 
   // Montant net investi du mois (components/budget/input/useInvestedThisMonth.ts) ;
   // null = investi du mois inconnu (lecture en cours ou en échec) : pas d'ajustement ni de contrôle calculés sans lui
@@ -151,6 +153,9 @@ export default function InputClient() {
     if (adjustmentCategory && adjustmentAmount != null) t[adjustmentCategory.group] += adjustmentAmount;
     return t;
   }, [rawTotals, adjustmentCategory, adjustmentAmount]);
+
+  // Affichage : un groupe où rien n'est renseigné est inconnu (« — »), pas à 0 €
+  const shownTotals = useMemo(() => Object.fromEntries(Object.entries(totals).map(([g, v]) => [g, activeCategories.some((c) => c.group === g && (c.isAdjustment ? adjustmentAmount != null : amounts[c.id] !== undefined)) ? v : null])) as Record<Group, number | null>, [totals, activeCategories, amounts, adjustmentAmount]);
 
   async function saveNow() {
     // Investi du mois encore inconnu : la ligne d'ajustement n'est pas envoyée (laissée telle quelle), jamais recalculée sans lui
@@ -220,17 +225,13 @@ export default function InputClient() {
             adjustmentCategory={adjustmentCategory} adjustmentAmount={adjustmentAmount} investError={investError} investedThisMonth={investedThisMonth} />
 
           {!catsLoaded && !loadError && <div className="card h-[420px] animate-pulse" aria-busy="true" aria-label="Chargement des catégories" />}
-          {catsLoaded && categories.length === 0 && (
-            <EmptyState title={msg("budget.inputClient.aucune_categorie_pour_l")} />
-          )}
-
           {!catsLoaded ? null : !detailed ? (
-            <CondensedTotals totals={totals} />
+            <CondensedTotals totals={shownTotals} />
           ) : (
             DETAILED_GROUPS.map((g) => g === "revenus" && owners ? (
-              <RevenueSections key={g} cats={activeCategories.filter((c) => c.group === g)} owners={owners} total={totals[g]} row={row} onAdd={handleAddCategory} />
+              <RevenueSections key={g} cats={activeCategories.filter((c) => c.group === g)} owners={owners} total={shownTotals[g]} row={row} onAdd={handleAddCategory} />
             ) : (
-              <GroupSection key={g} g={g} cats={activeCategories.filter((c) => c.group === g)} total={totals[g]} row={row}
+              <GroupSection key={g} g={g} cats={activeCategories.filter((c) => c.group === g)} total={shownTotals[g]} row={row}
                 newCatName={newCatName} setNewCatName={setNewCatName} newCatExpiry={newCatExpiry} setNewCatExpiry={setNewCatExpiry} handleAddCategory={handleAddCategory} />
             ))
           )}
@@ -240,7 +241,7 @@ export default function InputClient() {
         </div>
 
         <MonthSummary saveStatus={saveStatus} saveError={saveError} loadError={loadError} filled={filled} fillableCount={fillable.length} completion={completion}
-          totals={totals} depensesThisMonth={depensesThisMonth} hasCheck={check != null} controlOk={controlOk} ecart={ecart} />
+          totals={shownTotals} depensesThisMonth={depensesThisMonth} hasCheck={check != null} controlOk={controlOk} ecart={ecart} />
       </div>
     </div>
   );

@@ -4,8 +4,10 @@
 // Mêmes chiffres dans Saisie et Plan › Ce mois (computeCalendarMonth) — aucun calcul ici.
 import { memo, useState } from "react";
 import PanelOwner from "@/components/couple/PanelOwner";
+import { Rings, useRing } from "@/components/couple/Rings";
 import Amount from "@/components/ui/Amount";
 import type { CalendarMonth } from "@/lib/calendar/month";
+import type { Owner } from "@/lib/couple/names";
 import { useTween } from "@/lib/hooks/useTween";
 
 export type Focus = "revenus" | "fixes" | "epargne" | "variables" | "planifiees" | null;
@@ -49,7 +51,20 @@ function IntroFold({ title, open: initial, node }: Intro) {
   );
 }
 
-function StatementHeader({ t, focus, onFocus, intro, onIncome }: { t: CalendarMonth["totals"]; focus: Focus; onFocus: (f: Focus) => void; intro?: Intro; /** ajouter un revenu (aucun n'est connu) */ onIncome?: () => void }) {
+/** Compte à deux : revenus du mois de chaque prénom (null = rien de connu : on l'ajoute). */
+export type PersonIncome = { owner: Owner; name: string; value: number | null; estimated: boolean };
+function People({ people, onAdd }: { people: PersonIncome[]; onAdd?: (o: Owner) => void }) {
+  const ring = useRing();
+  return (
+    <ul className="statement-people" aria-label="Revenus par prénom">
+      {people.map((p) => <li key={p.owner ?? "both"}><Rings kind={ring(p.owner)} size={16} /><span>{p.name}</span>
+        {p.value == null ? (onAdd && p.owner ? <button type="button" data-edit onClick={() => onAdd(p.owner)} aria-label={`Ajouter un revenu, ${p.name}`}>+ Revenu</button> : <span className="text-muted">—</span>)
+          : <strong>{p.estimated && <span aria-label="environ">≈ </span>}<Amount value={p.value} digits={0} subtle /></strong>}</li>)}
+    </ul>
+  );
+}
+
+function StatementHeader({ t, focus, onFocus, intro, onIncome, people, onPerson }: { people?: PersonIncome[]; onPerson?: (o: Owner) => void; t: CalendarMonth["totals"]; focus: Focus; onFocus: (f: Focus) => void; intro?: Intro; /** ajouter un revenu (aucun n'est connu) */ onIncome?: () => void }) {
   const reste = useTween(t.reste);
   const budget = t.income != null ? t.income - t.fixed - (t.savingsGoal ?? 0) - t.plannedScheduled : null;
   const used = budget && budget > 0 ? Math.min(1, t.variables / budget) : null;
@@ -78,6 +93,7 @@ function StatementHeader({ t, focus, onFocus, intro, onIncome }: { t: CalendarMo
         <Term id="variables" sign="−" label="Variables" value={t.variables} focus={focus} onFocus={onFocus} />
         {t.plannedScheduled > 0 && <Term id="planifiees" sign="−" label="Planifiées" value={t.plannedScheduled} focus={focus} onFocus={onFocus} />}
       </div>
+      {people && people.length > 0 && <People people={people} onAdd={onPerson} />}
       <div className="statement-pace" role="meter" aria-label="Dépenses variables par rapport au disponible" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used == null ? undefined : Math.round(used * 100)}>
         {used != null && <div className={`h-full w-full origin-left ${PACE[t.pace]} transition-transform duration-300`} style={{ transform: `scaleX(${used})` }} />}
       </div>

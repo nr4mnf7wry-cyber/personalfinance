@@ -33,6 +33,7 @@ export type InsightContext = {
   now: Date;
   budgetRows: { name: string; budget: number | null; actual: number }[];          // mois en cours
   closedMonths: { year: number; month: number; savingsRate: number | null; hasEntries: boolean; hasBalances: boolean }[]; // chronologique
+  /** compte neuf : aucune saisie ni aucun solde, aucun mois compris */ brandNew?: boolean;
   holdings: { name: string; status: "ok" | "stale" | "missing_price" | "missing_rate"; priceDate: string | null }[];
   drift: { bucket: string; pct: number; target: number; drift: number }[];
   pension: { remaining: number; deadline: Date | null } | null;
@@ -101,7 +102,8 @@ export function evaluateInsights(ctx: InsightContext, prefs?: Record<string, Par
       href: "/patrimoine/investissements?vue=positions", linkLabel: "Voir les positions" });
   }
 
-  if (cfg("entry_incomplete").enabled) {
+  // Compte neuf (jamais rien saisi) : rien n'est en retard
+  if (cfg("entry_incomplete").enabled && !ctx.brandNew) {
     const prev = ctx.closedMonths[ctx.closedMonths.length - 1];
     const py = ctx.now.getMonth() === 0 ? ctx.now.getFullYear() - 1 : ctx.now.getFullYear(), pm = ctx.now.getMonth() === 0 ? 12 : ctx.now.getMonth();
     const isPrev = prev && prev.year === py && prev.month === pm;

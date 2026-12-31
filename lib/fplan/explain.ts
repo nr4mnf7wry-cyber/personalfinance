@@ -9,6 +9,7 @@ import { monthKey } from "@/lib/month";
 /** Codes de drapeaux (le détail après « : » est un mois AAAA-MM, une année ou une clé). */
 export const FLAG_LABEL: Record<string, string> = {
   incomplete: "Données incomplètes",
+  manual_year: "Écrit à la main",
   missing_month: "Mois manquant estimé",
   no_data: "Aucune donnée exploitable",
   schedule_empty_run_rate: "Aucune échéance : estimé au rythme moyen",

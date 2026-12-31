@@ -98,18 +98,18 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
         aside={noIncome ? undefined : [{ label: "Impôt estimé", value: r.ipp.total }, { label: "Déjà payé", value: r.ipp.credits }]}
         explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{t.calculating && <span role="status">calcul…</span>}</span>} />
 
-      <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start">
+      <div className={noIncome ? "max-w-2xl" : "grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start"}>
         {/* 2. Cascade */}
-        {noIncome ? <span /> : <Cascade r={r} open={open} />}
+        {!noIncome && <Cascade r={r} open={open} />}
         <div className="space-y-6">
-          {/* 3. Opportunités (3 au plus) */}
-          <section aria-label="À gagner" className="space-y-2">
+          {/* 3. Opportunités (3 au plus) ; sans revenus connus, aucun gain ne peut être chiffré */}
+          {!noIncome && <section aria-label="À gagner" className="space-y-2">
             <div className="flex items-baseline justify-between"><h2 className="text-h2 text-ink">À gagner</h2>
               {opps.length > 3 && <button type="button" className="text-small underline" onClick={() => open("opportunites")}>Voir les {opps.length}</button>}</div>
             {opps.length === 0 ? <p className="text-small text-muted">—</p> : (
               <div className="grid gap-2">{opps.slice(0, 3).map((o) => <OpportunityCard key={o.key} o={o} compact />)}</div>
             )}
-          </section>
+          </section>}
           {/* 4. Informations manquantes */}
           <section aria-label="À compléter" className="space-y-2">
             <h2 className="text-h2 text-ink">À compléter {comp.missing.length + r.missingParams.length > 0 && <span className="text-muted font-normal">· {comp.missing.length + r.missingParams.length}</span>}</h2>

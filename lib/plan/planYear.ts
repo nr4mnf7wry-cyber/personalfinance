@@ -15,8 +15,10 @@ export function goalPlanYear(versions: VersionSummary[] | null, today: Today, pl
   return today.month >= (planningMonth ?? 10) ? Y + 1 : Y;
 }
 
-/** Invitation discrète « Préparer le plan N+1 » : du mois de préparation à décembre, tant qu'aucun plan N+1 n'est actif. */
+/** Invitation discrète « Préparer le plan … » : du mois de préparation à décembre, le plan N+1 tant qu'il n'est pas actif ;
+ *  plus tôt dans l'année, celui de l'année en cours s'il n'existe pas (compte ouvert en janvier, plan oublié). */
 export function preparePlanYear(versions: VersionSummary[] | null, today: Today, planningMonth: number | null | undefined): number | null {
-  if (!versions || planningMonth == null || today.month < planningMonth) return null;
+  if (!versions || planningMonth == null) return null;
+  if (today.month < planningMonth) return activeVersion(versions, today.year) ? null : today.year;
   return activeVersion(versions, today.year + 1) ? null : today.year + 1;
 }

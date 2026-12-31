@@ -64,6 +64,10 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   const revenue = useRevenueOwners(p.ctx.cats); const locked = !!activeView(); // vue d'un prénom : consultation
   const pillarOf = useCallback((c: string) => ((p.ctx.cats.find((x) => x.name === c && x.group === "variables")?.pillar as Pillar) ?? null), [p.ctx.cats]);
   // Compte à deux : un revenu porte la couleur de la personne
+  const people = useMemo(() => (revenue && p.model ? revenue.group(p.model.panel.revenus.filter((i) => i.kind !== "info"), (i) => i.category).map((g) => {
+    const known = g.items.filter((i) => i.kind !== "category" || i.amount > 0 || i.usual != null || p.data?.lines.some((l) => l.group === "revenus" && l.category === i.category)); const open = known.some((i) => i.usual != null || (i.kind === "planned" && i.status !== "paid"));
+    return { owner: g.owner, name: g.name, estimated: open, value: known.length ? known.reduce((a, i) => a + (i.kind === "category" ? i.amount + (i.usual ?? 0) : i.status === "paid" ? 0 : i.amount), 0) : null };
+  }) : undefined), [revenue, p.model, p.data]);
   const color = useCallback((it: Item) => (it.group === "revenus" && revenue?.colorOf(it.category)) || colorOf(it, pillarOf), [pillarOf, revenue]);
   const byKey = useMemo(() => { const m = new Map<string, Item>(); if (p.model) { for (const it of p.model.items) m.set(it.key, it); for (const s of SECTIONS) for (const it of p.model.panel[s]) m.set(it.key, it); } return m; }, [p.model]);
   const selected = useMemo(() => sel.map((k) => byKey.get(k)).filter(Boolean) as Item[], [sel, byKey]);
@@ -146,7 +150,7 @@ export default function Planner({ p, focus, year, month, onMonth, header, intro,
   return (
     <RevenueContext.Provider value={revenue}>
     <div className="planner space-y-4" data-focus={focus}>
-      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} onIncome={locked ? undefined : () => addTo("revenus")} />
+      <StatementHeader t={cal.totals} focus={highlight} onFocus={setHighlight} intro={intro} people={people} onPerson={locked ? undefined : () => addTo("revenus")} onIncome={locked ? undefined : () => addTo("revenus")} />
 
       <div className="planner-toolbar">
         <div className="flex items-center gap-1">

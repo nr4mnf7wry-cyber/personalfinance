@@ -5,13 +5,13 @@
 // saisie directe d'un chiffre ou de « +3% » sur une cellule du plan. Clic sur un chiffre → tiroir du calcul.
 // La saisie ne bloque jamais : la valeur saisie s'affiche aussitôt, les totaux suivent quand le calcul revient.
 import clsx from "clsx";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OwnerMark } from "@/components/couple/Rings";
 import { Badge, Delta, GoldDot, Money } from "@/components/fplan/parts";
 import type { Owner } from "@/lib/couple/names";
 import type { LineResult, PlanResult } from "@/lib/fplan/computePlan";
 import type { Group, Override } from "@/lib/fplan/types";
-import { GROUP_LABEL, gridCols, gridRows, groupMissing, groupValue, lineValue, move, type Col, type GridRow, type Pos } from "@/lib/plan/grid";
+import { cellRef, GROUP_LABEL, gridCols, gridRows, groupMissing, groupValue, isBaseCol, lineValue, move, type Col, type GridRow, type Pos } from "@/lib/plan/grid";
 
 type Props = {
   result: PlanResult; overrides: Override[]; readOnly: boolean; readOnlyLines: string[]; busy: boolean;
@@ -23,6 +23,7 @@ type Props = {
   previous?: Map<string, number | null>; onRemove?: (key: string) => void;
   /** compte à deux : à qui est chaque revenu */
   owners?: Map<string, Owner>;
+  /** ligne qui vient d'être ajoutée : la première cellule est ouverte à la saisie */ focusLine?: string | null;
 };
 
 /** Modifications par ligne, en gardant le même tableau pour une ligne inchangée (lignes mémorisées : pas de rendu inutile). */
@@ -42,12 +43,15 @@ const prevDiffers = (previous: Map<string, number | null> | undefined, r: PlanRe
   return p !== undefined && (p == null || v == null ? p !== v : Math.abs(p - v) >= 1);
 };
 const NO_SELECTION = new Set<string>();
-export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove, owners }: Props) {
+/** Année en cours calculée d'après les saisies (pas écrite à la main) : le clic montre le calcul. */
+const known = (r: LineResult) => !r.landing.manual && !r.isNew && r.landing.landing != null;
+const baseKnown = (row: GridRow, result: PlanResult) => row.kind !== "line" || known(result.lines[row.key]);
+export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, busy, onOpen, onInput, selected = NO_SELECTION, onSelect, cols: colsProp, flat, previous, onRemove, owners, focusLine }: Props) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState<Set<Group>>(() => new Set());
   const rows = useMemo(() => gridRows(result, expanded, collapsed, { flattenPillars: flat }), [result, expanded, collapsed, flat]);
   const cols = useMemo(() => colsProp ?? gridCols(result), [result, colsProp]);
-  const [pos, setPos] = useState<Pos>({ row: 0, col: Math.max(0, cols.findIndex((c) => c.editable)) });
+  const [pos, setPos] = useState<Pos>({ row: 0, col: Math.max(0, cols.findIndex((c) => c.editable && !isBaseCol(c))) });
   const [edit, setEdit] = useState<{ pos: Pos; initial: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLTableElement>(null);
@@ -76,15 +80,21 @@ export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, b
     setEdit(null);
     if (how !== "blur") focus(move(e.pos, how, shift, st.current.rows.length, st.current.cols.length) ?? e.pos);
   }, [commit, focus]);
-  // Clic : cellule du plan → saisie directe ; autre chiffre → détail du calcul
-  const open = useCallback((k: string, c: Col, p?: Pos) => {
-    if (p && st.current.cols[p.col]?.editable && editableRef.current(p)) { setPos(p); setEdit({ pos: p, initial: "" }); return; }
+  // Clic : cellule du plan → saisie directe ; autre chiffre → détail du calcul. Année en cours : saisie directe si rien n'est
+  // calculé ou si le montant est déjà écrit à la main, sinon le détail (où il peut être remplacé).
+  const open = useCallback((k: string, c: Col, p?: Pos, direct = true) => {
+    if (p && direct && st.current.cols[p.col]?.editable && editableRef.current(p)) { setPos(p); setEdit({ pos: p, initial: "" }); return; }
     st.current.onOpen(k, c);
   }, []);
   const editableRef = useRef(editableAt); editableRef.current = editableAt;
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusLine || opened.current === focusLine) return; const row = rows.findIndex((r) => r.kind === "line" && r.key === focusLine); const col = cols.findIndex((c) => c.editable);
+    if (row < 0 || col < 0) return; opened.current = focusLine; setPos({ row, col }); setEdit({ pos: { row, col }, initial: "" });
+  }, [focusLine, rows, cols]);
   const onKey = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement; if (edit || !target.dataset.cell) return;
-    if (e.key === "Enter") { e.preventDefault(); if (editableAt(pos)) setEdit({ pos, initial: "" }); else { const r = rows[pos.row]; if (r.kind === "line") onOpen(r.key, cols[pos.col]); } return; }
+    if (e.key === "Enter") { e.preventDefault(); if (editableAt(pos) && !(isBaseCol(cols[pos.col]) && baseKnown(rows[pos.row], result))) setEdit({ pos, initial: "" }); else { const r = rows[pos.row]; if (r.kind === "line") onOpen(r.key, cols[pos.col]); } return; }
     if (e.key === "Delete" || e.key === "Backspace") { if (editableAt(pos)) { e.preventDefault(); commit(pos, ""); } return; }
     if (e.key.length === 1 && /[0-9+\-=×x*.,]/i.test(e.key) && !e.ctrlKey && !e.metaKey && editableAt(pos)) { e.preventDefault(); setEdit({ pos, initial: e.key }); return; }
     const n = move(pos, e.key, e.shiftKey, rows.length, cols.length);
@@ -99,7 +109,7 @@ export default function PlanGrid({ result, overrides, readOnly, readOnlyLines, b
           <thead>
             <tr>
               <th scope="col" className="plan-grid-head plan-grid-first text-left">Ligne</th>
-              {cols.map((c) => <th key={c.key} scope="col" className={clsx("plan-grid-head text-right", c.editable && "is-plan", c.delta && "is-delta")}>{c.label}</th>)}
+              {cols.map((c) => <th key={c.key} scope="col" className={clsx("plan-grid-head text-right", c.editable && !isBaseCol(c) && "is-plan", c.delta && "is-delta")}>{c.label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -128,7 +138,7 @@ function GroupRow({ row, i, result, cols, activeCol, open, onToggle, onFocus }: 
           : <span className="font-semibold text-ink">Capacité d&apos;épargne</span>}
       </th>
       {cols.map((c, j) => (
-        <td key={c.key} className={clsx("text-right tabular-nums font-semibold", c.editable && "is-plan", c.delta && "is-delta")}>
+        <td key={c.key} className={clsx("text-right tabular-nums font-semibold", c.editable && !isBaseCol(c) && "is-plan", c.delta && "is-delta")}>
           <span data-cell={`${i}:${j}`} tabIndex={activeCol === j ? 0 : -1} onFocus={() => onFocus({ row: i, col: j })} className="plan-cell">
             <Money value={groupValue(result, g, c)} />
             {g !== "capacity" && !c.delta && groupMissing(result, g as Group, c) && <span className="plan-missing" title="Incomplet : lignes inconnues hors total">*</span>}
@@ -152,7 +162,7 @@ function EditInput({ label, initial, endEdit }: { label: string; initial: string
 
 type LineProps = { row: Extract<GridRow, { kind: "line" }>; i: number; r: LineResult; cols: Col[]; activeCol: number; ov: Override[] | undefined; readOnly: boolean; expanded: boolean;
   onToggle: (k: string) => void; editCol: number; editInitial: string; endEdit: (how: "Enter" | "Tab" | "Escape" | "blur", text: string, shift?: boolean) => void;
-  onOpen: (k: string, c: Col, p?: Pos) => void; onFocus: (p: Pos) => void; selected: boolean; onSelect?: (k: string, on: boolean) => void;
+  onOpen: (k: string, c: Col, p?: Pos, direct?: boolean) => void; onFocus: (p: Pos) => void; selected: boolean; onSelect?: (k: string, on: boolean) => void;
   previous?: Map<string, number | null>; onRemove?: (key: string) => void; owner?: Owner };
 const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly, expanded, onToggle, editCol, editInitial, endEdit, onOpen, onFocus, selected, onSelect, previous, onRemove, owner }: LineProps) {
   const N1 = r.reference.year;
@@ -161,6 +171,7 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
   const shown = (c: Col): number | null => {
     if (c.year == null) return lineValue(r, c);
     const o = ovOf(c.year); const cell = r.years[c.year];
+    if (isBaseCol(c)) return o ? o.value : cellRef(r, c);
     if (r.isAggregate) return cell?.value ?? null;
     return o ? o.value : cell?.overridden ? cell.ref : cell?.value ?? null; // valeur saisie affichée aussitôt
   };
@@ -174,7 +185,7 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
           {row.hasChildren ? <button type="button" onClick={() => onToggle(r.line.key)} aria-expanded={expanded} aria-label={`${expanded ? "Replier" : "Déplier"} ${r.line.label}`} className={clsx("plan-caret", expanded && "is-open")}>›</button>
             : owner !== undefined ? <OwnerMark owner={owner} size={12} /> : <span className="w-3 shrink-0" aria-hidden="true" />}
           <span className={clsx("truncate", row.memo ? "text-muted" : "text-ink")} title={r.line.label}>{r.line.label}</span>
-          {r.landing.incomplete && <Badge kind="incomplete" className="ml-1" />}
+          {r.landing.incomplete && r.landing.landing != null && <Badge kind="incomplete" className="ml-1" />}
           {!r.landing.incomplete && r.landing.fallback && <Badge kind="estimate" className="ml-1" />}
           {onRemove && r.line.key.startsWith("man:") && !readOnly && <button type="button" onClick={() => onRemove(r.line.key)} aria-label={`Retirer ${r.line.label}`} title="Retirer la ligne" className="ml-1 text-muted hover:text-negative">×</button>}
         </span>
@@ -182,13 +193,14 @@ const LineRow = memo(function LineRow({ row, i, r, cols, activeCol, ov, readOnly
       {cols.map((c, j) => {
         const cell = c.year != null ? r.years[c.year] : null; const o = c.year != null ? ovOf(c.year) : undefined;
         return (
-          <td key={c.key} className={clsx("text-right tabular-nums", c.editable && !readOnly && !r.isAggregate && !row.memo && "is-plan", c.delta && "is-delta")}>
+          <td key={c.key} className={clsx("text-right tabular-nums", c.editable && !isBaseCol(c) && !readOnly && !r.isAggregate && !row.memo && "is-plan", c.delta && "is-delta")}>
             {editCol === j ? <EditInput label={`${r.line.label} ${c.label}`} initial={editInitial} endEdit={endEdit} /> : (
-              <span role="gridcell" data-cell={`${i}:${j}`} tabIndex={activeCol === j ? 0 : -1} onFocus={() => onFocus({ row: i, col: j })} onClick={() => onOpen(r.line.key, c, { row: i, col: j })} className="plan-cell cursor-pointer">
-                {o && <GoldDot />}
+              <span role="gridcell" data-cell={`${i}:${j}`} tabIndex={activeCol === j ? 0 : -1} onFocus={() => onFocus({ row: i, col: j })} onClick={() => onOpen(r.line.key, c, { row: i, col: j }, !isBaseCol(c) || !!o || !known(r))} className={clsx("plan-cell cursor-pointer", isBaseCol(c) && !readOnly && shown(c) == null && "is-empty")}>
+                {o && <GoldDot title={isBaseCol(c) ? "Écrit à la main" : undefined} />}
                 {cell?.refChanged && <span title="Référence modifiée" className="plan-refchanged"><span className="sr-only">Référence modifiée</span></span>}
                 {c.delta ? <Delta value={plan} base={c.key === "dRef" ? r.reference.value : r.landing.landing} compact /> : <Money value={shown(c)} />}
                 {o?.note && <span className="sr-only"> Note : {o.note}</span>}
+                {isBaseCol(c) && o && cellRef(r, c) != null && Math.abs(cellRef(r, c)! - o.value) >= 1 && <span className="plan-prev" title="D'après vos saisies">saisies <Money value={cellRef(r, c)} /></span>}
                 {c.year != null && prevDiffers(previous, r, c.year) && <span className="plan-prev" title="Plan précédent">préc. <Money value={previous?.get(`${r.line.key}|${c.year}`) ?? null} /></span>}
               </span>
             )}

@@ -25,6 +25,7 @@ describe("moteur de signaux", () => {
     const r = evaluateInsights({ ...base, closedMonths: [{ year: 2026, month: 11, savingsRate: null, hasEntries: true, hasBalances: false }] });
     expect(r[0].ruleKey).toBe("entry_incomplete"); expect(r[0].explanation).toContain("soldes");
     expect(evaluateInsights({ ...base, closedMonths: [] })[0].subjectKey).toBe("2026-11");
+    expect(evaluateInsights({ ...base, closedMonths: [], brandNew: true })).toEqual([]); // compte neuf : rien en retard
   });
   it("échéance d'épargne-pension (jours restants paramétrés)", () => {
     const r = evaluateInsights({ ...base, pension: { remaining: 300, deadline: new Date(2026, 11, 31) } });

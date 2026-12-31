@@ -81,6 +81,8 @@ export default function PlanProjection({ s, A }: { s: ReturnType<typeof useWealt
   function content() {
   if (plan.error) return <ErrorState message="Plan indisponible" />;
   if (plan.loading || s.loading) return <PageSkeleton rows={3} />;
+  // Compte neuf : ni patrimoine ni épargne connus, rien à projeter (pas de courbe à 0 €)
+  if (proj && s.nothingYet && proj.added.every((a) => !a.amount)) return <Statement label="Patrimoine net" value={null} unknown="À compléter" status={[{ text: "Plan annuel", href: "/plan/annuel" }, { text: "Comptes", href: "/input" }, { text: "Actifs et dettes", href: "/patrimoine" }]} />;
   if (!proj || !rows) return <EmptyState title="Plan à compléter" action={<Link href="/plan/annuel" className="underline">Plan annuel</Link>} />;
   const n = proj.input.years; const added = proj.added.reduce((a, x) => a + x.amount, 0); const start = s.totalWealth; const repaid = rows.d[0] - rows.d[n]; const end = proj.added[proj.added.length - 1].year;
   const financial0 = proj.input.startValue; const financialN = net ? net.p50[n] - rows.a[n] + rows.d[n] : null;

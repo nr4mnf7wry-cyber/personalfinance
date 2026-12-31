@@ -15,7 +15,7 @@ import type { FixedCost } from "@/lib/calendar/fixedCosts";
 import { PILLAR_LABEL } from "@/lib/calendar/month";
 import { computeMonthTotals, type Balance } from "@/lib/finance/aggregate";
 import type { AssetKey, Assumption } from "@/lib/finance/montecarlo";
-import { actualsFromEntries, fixedCostLines, fromFixedCosts, investmentIncomeInputs, mergeParts, mergeSameName, plannedOneOffs, projectInputs, salaryInputs,
+import { actualsFromEntries, fixedCostLines, fromFixedCosts, investmentIncomeInputs, mergeParts, mergeSameName, plannedOneOffs, sameNameKey, projectInputs, salaryInputs,
   type CategoryRow, type DayRow, type EntryRow, type PlanParts } from "@/lib/fplan/adapters";
 import type { PlanGoal, PlanInput } from "@/lib/fplan/computePlan";
 import type { AsOf, Driver, LifeEvent, LineKey, Override, PlanLine, PlanSettings, ScheduleItem } from "@/lib/fplan/types";
@@ -104,6 +104,14 @@ function partnerParts(partner: PartnerPlan, years: number[], drivers: Driver[], 
   return parts;
 }
 
+function blankCategoryLines(categories: CategoryRow[], excluded: Set<string>): PlanParts {
+  const G: Record<string, PlanLine["group"]> = { revenus: "revenus", fixes: "fixes", variables: "variables" }; const K: Record<string, string> = { revenus: "rev", fixes: "fix", variables: "var" };
+  return { actuals: {}, schedules: {}, lines: categories.filter((c) => G[c.group] && !c.archived && !(c.group === "revenus" && excluded.has(c.name))).map((c) => ({
+    key: `${K[c.group]}:cat:${c.name}`, group: G[c.group], label: c.name, ...(c.group === "variables" ? { pillar: (PILLARS_OK.has(c.pillar ?? "") ? c.pillar : null) as PlanLine["pillar"] } : {}),
+    method: "run_rate" as const, phasing: { kind: c.group === "variables" ? "seasonal" as const : "even" as const }, source: { kind: "category" as const, id: c.name } })) };
+}
+const PILLARS_OK = new Set(["essentiel", "plaisir", "culture", "imprevu"]);
+
 export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   const asOf = asOfFor(raw.planYear, raw.today); if (!asOf) return null;
   const N = asOf.year; const H = Math.max(1, Math.min(10, raw.settings.horizon));
@@ -161,6 +169,10 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
   if (raw.partner?.plan && !ledgerHasPartner) { parts.push(partnerParts(raw.partner, years, drivers, flags)); readOnly.push(PARTNER_LINE); }
   else if (raw.partner?.plan) flags.push({ code: "partner_in_ledger", label: `Salaire de ${raw.partner.name} : repris de votre registre (plan partagé ignoré)` });
 
+  // Compte neuf (aucune saisie sur N-1 et N) : ses catégories sont déjà des lignes, au montant inconnu, à écrire à la main.
+  // Même clé que plus tard avec des saisies : ce qui a été écrit suit la ligne.
+  if (raw.entries && !raw.entries.some((e) => (e.year === N || e.year === N - 1) && ["revenus", "fixes", "variables"].includes(e.group))) parts.push(blankCategoryLines(raw.categories ?? [], excluded));
+
   // Une seule ligne par nom (charge fixe + catégorie de même nom, etc.)
   const merged = mergeSameName(mergeParts(...parts));
   // Dépenses d'un projet clôturé ou archivé (réel N-1 / N) : gardées dans une ligne de projet (sinon elles sortiraient des totaux)
@@ -186,8 +198,13 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
     if (raw.taxResults[N]?.value == null) flags.push({ code: "tax_unknown", label: `Résultat fiscal ${N} inconnu (Fiscalité)` });
   }
   // Lignes ajoutées à la main (années futures) : reprises de la version enregistrée
-  for (const l of raw.version?.lines ?? []) if (l.key.startsWith("man:") && l.label && l.group && !lines.some((x) => x.key === l.key))
+  // Une ligne de même nom existe depuis (saisies, charge fixe) : elle prend la suite, avec les montants écrits à la main.
+  const fam = (g: string) => (g === "revenus" ? "rev" : g === "projets" ? "proj" : "charge");
+  for (const l of raw.version?.lines ?? []) if (l.key.startsWith("man:") && l.label && l.group && !lines.some((x) => x.key === l.key)) {
+    const twin = lines.find((x) => !x.key.startsWith("man:") && fam(x.group) === fam(l.group!) && sameNameKey(x.label) === sameNameKey(l.label!) && !readOnly.includes(x.key));
+    if (twin) { merged.alias[l.key] = twin.key; continue; }
     lines.push({ key: l.key, group: l.group, label: l.label, ...(l.person ? { person: l.person } : {}), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
+  }
   lines = pillarParents(lines);
   const lineKeys = new Set(lines.map((l) => l.key));
 
@@ -200,7 +217,7 @@ export function buildPlanInput(raw: PlanInputRaw): BuiltPlanInput | null {
     lines = lines.map((l) => { const s = saved.get(l.key); return s ? { ...l, method: s.methodOverridden ? s.method : l.method, methodOverridden: !!s.methodOverridden || l.methodOverridden, phasing: s.phasing ?? l.phasing } : l; });
     for (const l of vlines) {
       if (!lineKeys.has(l.key) || readOnly.includes(l.key)) continue;
-      for (const c of l.cells) if (c.overridden && c.userValue != null && years.includes(c.year))
+      for (const c of l.cells) if (c.overridden && c.userValue != null && (c.year === N || years.includes(c.year))) // N : réel écrit à la main
         overrides.push({ line: l.key, year: c.year, value: c.userValue, note: c.note ?? null, baseRefAtOverride: c.baseRefAtOverride ?? null });
     }
   }

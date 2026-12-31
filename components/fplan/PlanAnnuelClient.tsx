@@ -3,6 +3,8 @@
 //  • « Plan N+1–N+3 » : récapitulatif + un tableau (lignes de revenus et de charges, une ligne par nom) avec l'année en
 //    cours (réel saisi + estimation des mois restants) et les 3 années du plan, modifiables. Une ligne peut être ajoutée
 //    pour une charge ou un revenu futur. Plan précédent affiché en petit sous les années qu'il couvrait.
+//  • Compte neuf, ou année sans saisies : la colonne de l'année en cours s'écrit à la main, ligne par ligne ; les noms
+//    courants sont proposés. Pas encore de plan pour l'année en cours : il peut être préparé (réel = l'an dernier).
 //  • Objectifs : ajoutés et suivis entre le récapitulatif et le tableau (GoalsPanel), détail dans un tiroir.
 //  • « Suivi N » (si un plan de l'année en cours est enregistré) : plan face au réel saisi, mois par mois.
 // Entrées : usePlanInput (données existantes) ; brouillon : usePlanDraft ; calcul : usePlanCompute (worker, incrémental).
@@ -24,8 +26,9 @@ import Segmented from "@/components/ui/Segmented";
 import type { StatementStatus } from "@/components/ui/Statement";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { starterNames } from "@/lib/budget/starter";
 import { useCouple } from "@/lib/couple/client";
-import type { Owner } from "@/lib/couple/names";
+import { shortRevenue, withName, type Owner } from "@/lib/couple/names";
 import { sameNameKey } from "@/lib/fplan/adapters";
 import { DEFAULT_PLAN_SETTINGS, PLAN_HORIZON } from "@/lib/fplan/settings";
 import type { Group, LandingMethod, PhasingRule, PlanLine } from "@/lib/fplan/types";
@@ -33,14 +36,17 @@ import { usePlanCompute } from "@/lib/fplan/usePlanCompute";
 import { activeVersion, usePlanData, type VersionFull } from "@/lib/hooks/usePlanData";
 import type { PlanGoals } from "@/lib/hooks/usePlanGoals";
 import { usePlanInput } from "@/lib/hooks/usePlanInput";
-import { applyCellInput, setNote, simpleCols, versionPayload, type Col } from "@/lib/plan/grid";
+import { applyCellInput, cellRef, GROUP_LABEL, setNote, simpleCols, versionPayload, type Col } from "@/lib/plan/grid";
 import { trackPlan } from "@/lib/plan/track";
 
 type View = "suivi" | "plan";
+const span = (y: number) => ({ id: String(y), label: `Plan ${y}–${y + PLAN_HORIZON - 1}` });
 
 export default function PlanAnnuelClient() {
   const [now] = useState(() => new Date());
-  const Y = now.getFullYear(); const P = Y + 1; // plan préparé cette année : P … P+2
+  const Y = now.getFullYear(); const early = now.getMonth() + 1 < DEFAULT_PLAN_SETTINGS.planningMonth;
+  // Plan préparé : l'an prochain (Y+1 … Y+3) ; en début d'année sans plan enregistré, celui de l'année en cours d'abord
+  const [picked, setPicked] = useState<number | null>(null); const [auto, setAuto] = useState(Y + 1); const P = picked ?? auto;
   const data = usePlanData(P);
   const pin = usePlanInput(data, { version: data.active });
   const draft = usePlanDraft(pin.input, `${P}:${data.active?.id ?? "-"}`);
@@ -49,7 +55,7 @@ export default function PlanAnnuelClient() {
   const toast = useToast();
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null);
   const [showEvents, setShowEvents] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false); const [added, setAdded] = useState<string | null>(null);
 
   // Plan de l'année en cours (préparé l'an dernier) : suivi plan / réel, et montants « précédents » des années communes
   const currentSummary = useMemo(() => (data.versions ? activeVersion(data.versions, Y) : null), [data.versions, Y]);
@@ -60,19 +66,20 @@ export default function PlanAnnuelClient() {
     let live = true; loadVersion(currentSummary.id).then((v) => { if (live) setCurrent(v); }).catch(() => { if (live) setCurrent(null); });
     return () => { live = false; };
   }, [currentSummary, loadVersion]);
+  useEffect(() => { if (data.versions) setAuto(early && !currentSummary ? Y : Y + 1); }, [data.versions, currentSummary, early, Y]);
   const [tab, setTab] = useState<View | null>(null); const { view } = useCouple(); // vue d'un prénom : consultation
   useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setTab("plan"); }, []);
-  const shown: View = currentSummary ? tab ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
+  const shown: View = P === Y ? "plan" : currentSummary ? tab ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
 
   const previous = useMemo(() => {
-    if (!current) return undefined;
+    if (!current || P === Y) return undefined;
     const m = new Map<string, number | null>();
     for (const l of current.lines) for (const c of l.cells) if (c.year > Y) {
       const k = `${pin.alias[l.key] ?? l.key}|${c.year}`; const prev = m.get(k);
       m.set(k, prev == null ? c.userValue : c.userValue == null ? prev : prev + c.userValue);
     }
     return m;
-  }, [current, pin.alias, Y]);
+  }, [current, pin.alias, Y, P]);
   const track = useMemo(() => (current ? trackPlan(current, result, pin.alias) : null), [current, result, pin.alias]);
 
   // Modifications non enregistrées : avertissement en quittant la page
@@ -86,7 +93,8 @@ export default function PlanAnnuelClient() {
   const onInput = useCallback((key: string, year: number, text: string): string | null => {
     if (!result || view || pin.readOnly.includes(key)) return "Lecture seule";
     const r = result.lines[key]; if (!r || r.isAggregate) return "Ligne de regroupement : modifiez ses sous-lignes";
-    const res = applyCellInput(overrides, { line: key, year, ref: r.years[year]?.ref ?? null, nMinus1: r.actualN1.value }, text);
+    // Année de base (réel écrit à la main) : la référence est le montant calculé d'après les saisies
+    const res = applyCellInput(overrides, { line: key, year, ref: cellRef(r, { key: year === result.baseYear ? "landing" : "plan", year }), nMinus1: r.actualN1.value }, text);
     if ("error" in res) return res.error;
     setOverrides(res.overrides, [key]); return null;
   }, [result, view, pin.readOnly, overrides, setOverrides]);
@@ -103,19 +111,23 @@ export default function PlanAnnuelClient() {
     setSaving(true);
     const out = await data.saveVersion(versionPayload(result, draft.input, { label: `Plan ${P}–${P + PLAN_HORIZON - 1}`, type: "plan", activate: true, acknowledge: true }));
     setSaving(false);
-    if (out.ok) { draft.markSaved(); toast("Plan enregistré"); }
+    if (out.ok) { draft.markSaved(); if (P === Y) setPicked(Y); toast("Plan enregistré"); }
   };
 
   // Objectifs d'après le plan affiché, modifications en cours comprises
   const planGoals: PlanGoals = useMemo(() => ({ planYear: P, result, outcomes: new Map((result?.goals ?? []).map((g) => [g.id, g])), firstYear: result?.years[0] ?? null,
     active: data.activeSummary, versions: data.versions, loading: !result, busy, error: null }), [P, result, data.activeSummary, data.versions, busy]);
   const cols = useMemo(() => (result ? simpleCols(result) : []), [result]);
+  const draftLines = draft.input?.lines; // à qui est chaque revenu, lignes ajoutées comprises
+  const owners = useMemo(() => pin.owners && new Map<string, Owner>([...Array.from(pin.owners), ...(draftLines ?? []).filter((l) => l.key.startsWith("man:") && l.group === "revenus").map((l) => [l.key, l.person ?? null] as [string, Owner])]), [pin.owners, draftLines]);
   if (data.error && !data.ready) return <><PageHeader title="Plan annuel" /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
   const header = (
     <PageHeader title="Plan annuel"
       menu={[{ label: "Hypothèses de planification", href: "/parametres/planification" }, { label: showEvents ? "Masquer les événements de vie" : "Événements de vie", onClick: () => setShowEvents((s) => !s) },
+        ...(currentSummary && P !== Y && !view ? [{ label: `Modifier le plan ${Y}`, onClick: () => setPicked(Y) }] : []),
         ...(draft.dirty ? [{ label: "Annuler les modifications", onClick: draft.reset }] : [])]}>
-      {currentSummary && <Segmented label="Vue" items={[{ id: "suivi", label: `Suivi ${Y}` }, { id: "plan", label: `Plan ${P}–${P + PLAN_HORIZON - 1}` }]} value={shown} onChange={(v) => setTab(v as View)} />}
+      {(currentSummary || early || P === Y) && <Segmented label="Vue" value={shown === "suivi" ? "suivi" : String(P)} onChange={(v) => { if (v === "suivi") { setPicked(null); setTab("suivi"); } else { setPicked(Number(v)); setTab("plan"); } }}
+        items={[...(currentSummary ? [{ id: "suivi", label: `Suivi ${Y}` }] : []), ...(!currentSummary || P === Y ? [span(Y)] : []), span(Y + 1)]} />}
       {shown === "plan" && !view && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
     </PageHeader>
   );
@@ -128,7 +140,7 @@ export default function PlanAnnuelClient() {
     ...(draft.dirty ? [{ text: "Modifications non enregistrées", tone: "muted" as const, onClick: save }] : !data.active ? [{ text: "À enregistrer", tone: "muted" as const, onClick: save }] : []),
     ...errors.slice(0, 2).map((c) => ({ text: c.message, tone: "negative" as const })),
     ...(events.length && !showEvents ? [{ text: `Événements de vie · ${events.length}`, tone: "muted" as const, onClick: () => setShowEvents(true) }] : []),
-    ...pin.flags.slice(0, 3).map((f) => ({ text: f.label, tone: "warning" as const })),
+    ...(result.order.length ? pin.flags.slice(0, 3) : []).map((f) => ({ text: f.label, tone: "warning" as const })),
   ];
   return (
     <div className="rise space-y-8">
@@ -138,33 +150,47 @@ export default function PlanAnnuelClient() {
       {showEvents && <EventsTimeline events={events} years={result.years} lines={draft.input.lines} readOnly={!!view}
         onAdd={data.addEvent} onUpdate={data.updateEvent} onRemove={data.removeEvent} />}
       {wide === false
-        ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} owners={pin.owners} />
+        ? <PlanMobileList result={result} overrides={overrides} onOpen={onOpen} owners={owners} />
         : wide && <PlanGrid result={result} overrides={overrides} readOnly={!!view} readOnlyLines={pin.readOnly} busy={busy} onOpen={onOpen} onInput={onInput}
-            cols={cols} flat previous={previous} onRemove={draft.removeLine} owners={pin.owners} />}
-      {!view && <AddLine lines={draft.input.lines} onAdd={draft.addLine} />}
+            cols={cols} flat previous={previous} onRemove={draft.removeLine} owners={owners} focusLine={added} />}
+      {!view && <AddLine lines={draft.input.lines} owners={owners} onAdd={(l) => { draft.addLine(l); setAdded(l.key); }} />}
       <CellDrawer result={result} target={drawer} readOnly={!!view || (!!drawer && pin.readOnly.includes(drawer.key))} onClose={() => setDrawer(null)}
         onInput={onInput} onNote={onNote} onMethod={onMethod} onPhasing={onPhasing} />
     </div>
   );
 }
 
+const ORDER: Exclude<Group, "projets">[] = ["revenus", "fixes", "variables"];
 const ADD_GROUPS: { id: Exclude<Group, "projets">; label: string }[] = [{ id: "fixes", label: "Charge fixe" }, { id: "variables", label: "Charge variable" }, { id: "revenus", label: "Revenu" }];
 
-/** Nouvelle ligne pour une charge ou un revenu qui n'existe pas encore : 0 tant qu'aucun montant n'est saisi. */
-function AddLine({ lines, onAdd }: { lines: PlanLine[]; onAdd: (l: PlanLine) => void }) {
-  const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
+/** Nouvelle ligne pour une charge ou un revenu qui n'existe pas encore : 0 tant qu'aucun montant n'est saisi.
+ *  Peu de lignes (compte neuf) : les noms courants sont proposés, un clic ajoute la ligne et ouvre sa première cellule. */
+function AddLine({ lines, owners, onAdd }: { lines: PlanLine[]; owners?: Map<string, Owner>; onAdd: (l: PlanLine) => void }) {
+  const { members } = useCouple(); const own = useOwnerField(undefined); const [owner, setOwner] = useState<Owner | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(""); const [group, setGroup] = useState<Exclude<Group, "projets">>("fixes");
   const [err, setErr] = useState<string | null>(null);
+  const labels = (g: Group, who?: Owner) => lines.filter((l) => l.group === g && !l.key.startsWith("var:pillar:") && (who === undefined || owners?.get(l.key) === who)).map((l) => l.label);
+  // À deux : les revenus de chaque prénom ; « Salaire » déjà pris par l'autre devient « Salaire Léa »
+  const starters = ORDER.flatMap((g) => (g === "revenus" && members ? members : [null]).map((m) => ({ g, who: m, names: starterNames(g, m ? labels(g, m.id).map((n) => shortRevenue(n, m.name)) : labels(g)) }))).filter((x) => x.names.length > 0);
+  const put = (group: Exclude<Group, "projets">, label: string, person?: Owner) => onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, ...(group === "revenus" && person ? { person } : {}), label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
   const add = () => {
     const label = name.trim(); if (!label) { setErr("Nom requis"); return; }
     const fam = (g: Group) => (g === "revenus" ? "rev" : g === "projets" ? "proj" : "charge");
     if (lines.some((l) => !l.key.startsWith("var:pillar:") && fam(l.group) === fam(group) && sameNameKey(l.label) === sameNameKey(label))) { setErr(`« ${label} » existe déjà`); return; }
     if (own.needed && group === "revenus" && owner === undefined) { setErr("À qui ?"); return; }
-    onAdd({ key: `man:${group}:${Date.now().toString(36)}`, group, ...(group === "revenus" && owner ? { person: owner } : {}), label: label.slice(0, 120), method: "manual", phasing: { kind: "even" }, source: { kind: "manual" } });
-    setName(""); setErr(null); setOpen(false);
+    put(group, label, owner); setName(""); setErr(null); setOpen(false);
   };
-  if (!open) return <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Ajouter une ligne</Button>;
+  if (!open) return (
+    <div className="space-y-4">
+      {starters.length > 0 && <div className="plan-starters">{starters.map(({ g, who, names }) => (
+        <div key={`${g}${who?.id ?? ""}`} role="group" aria-label={`Ajouter : ${GROUP_LABEL[g]}${who ? `, ${who.name}` : ""}`}>
+          <span>{GROUP_LABEL[g]}{who && `, ${who.name}`}</span>
+          {names.map((n) => <button key={n} type="button" onClick={() => put(g, who && labels(g).some((x) => sameNameKey(x) === sameNameKey(n)) ? withName(n, who.name) : n, who?.id)}>+ {n}</button>)}
+        </div>))}</div>}
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Ajouter une ligne</Button>
+    </div>
+  );
   return (
     <div className="flex flex-wrap items-center gap-2 text-small" role="group" aria-label="Nouvelle ligne">
       <input autoFocus aria-label="Nom de la ligne" placeholder="ex. Crèche, Loyer nouvel appartement" className={`${inputClass} w-64`} value={name}

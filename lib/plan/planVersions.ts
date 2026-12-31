@@ -99,7 +99,8 @@ export function entriesActualGroups(entries: EntryRow[], dayEntries: DayRow[], y
 export function versionLines(result: PlanResult, overrides: Override[] = []): SavedLine[] {
   return result.order.map((k, order) => {
     const r = result.lines[k]; const N = result.baseYear;
-    const cells: PlanCellDto[] = [{ year: N, refValue: r.landing.landing, userValue: null, overridden: false, note: null, baseRefAtOverride: null, months: null }];
+    const typed = overrides.find((o) => o.line === k && o.year === N); // réel de N écrit à la main : gardé comme tel
+    const cells: PlanCellDto[] = [{ year: N, refValue: r.landing.manual ? r.landing.estimate ?? null : r.landing.landing, userValue: r.landing.manual ? r.landing.landing : null, overridden: !!r.landing.manual, note: typed?.note ?? null, baseRefAtOverride: typed?.baseRefAtOverride ?? null, months: null }];
     for (const y of result.years) {
       const c = r.years[y]; if (!c) continue;
       const ov = overrides.find((o) => o.line === k && o.year === y);

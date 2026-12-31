@@ -30,6 +30,14 @@ export default function CoupleSettings({ onChange }: { onChange?: (s: CoupleStat
     } catch (e) { setErr((e as Error).message); }
   }, [onChange]);
   useEffect(() => { load(); }, [load]);
+  // En attente de l'autre personne : la page suit sa réponse sans être rechargée
+  const waiting = !!s && !s.members && !!s.household?.requestedBy && s.household.requestedBy === s.me && !s.household.confirmed;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => { if (document.visibilityState !== "visible") return;
+      fetch("/api/couple").then((r) => (r.ok ? r.json() : null)).then((c: CoupleState | null) => { if (!c) return; if (c.members) restart("/input"); else if (JSON.stringify(c.household) !== JSON.stringify(s?.household)) load(); }).catch(() => {}); }, 10_000);
+    return () => clearInterval(t);
+  }, [waiting, s, load]);
   const act = async (r: Promise<Response>, ok?: () => void) => { setBusy(true); setErr(null); const x = await r.catch(() => null); setBusy(false); if (!x?.ok) return setErr(await errorOf(x)); if (ok) ok(); else load(); };
   if (!s) return err ? <ErrorState message={err} onRetry={load} /> : <PageSkeleton rows={3} />;
   const start = () => act(sendJson("/api/couple", "POST", { action: "start", from })); const cancel = () => act(sendJson("/api/couple", "POST", { action: "cancel" }));

@@ -1,6 +1,7 @@
 // Plan pluriannuel — calcul complet et incrémental (pur, testé : tests/fplan/computePlan.test.ts, banc < 150 ms).
 //  Ordre : atterrissage N par ligne → référence N+1 → années N+1…N+X (modifications) → répartition mensuelle → totaux par
 //  groupe → capacité d'épargne → allocation → objectifs → contrôles. Une seule entrée (PlanInput), un seul résultat (PlanResult).
+//  Réel de N écrit à la main (modification dont l'année est N, colonne N de la grille) : remplace l'atterrissage calculé.
 //  Méthode d'atterrissage : celle de la ligne si elle a été choisie (methodOverridden), sinon le défaut des réglages
 //  (salaire : defaultMethod.salary ; sinon defaultMethod[groupe]).
 //  Totaux : lignes feuilles uniquement (un regroupement = somme de ses sous-lignes, jamais compté deux fois ; une ligne
@@ -14,7 +15,7 @@ import type { AssetKey, Assumption } from "@/lib/finance/montecarlo";
 import { allocate, savingsCapacity, type AllocationResult, type AllocGoalInput, type Capacity, type YearTotals } from "@/lib/fplan/allocate";
 import { consistencyChecks, type Check } from "@/lib/fplan/consistencyChecks";
 import { goalOutcomes, type GoalOutcome } from "@/lib/fplan/goalOutcomes";
-import { landing, type LandingResult } from "@/lib/fplan/landing";
+import { landing, manualYear, type LandingResult } from "@/lib/fplan/landing";
 import { phase, type Phasing } from "@/lib/fplan/phase";
 import { aggregateParents, projectLine, type LineYears } from "@/lib/fplan/projectYears";
 import { isMemo, isSalary, reference, type ReferenceResult } from "@/lib/fplan/reference";
@@ -81,6 +82,9 @@ function lineResult(line: PlanLine, input: PlanInput, isNew: boolean, isAggregat
   if (keepLanding) land = keepLanding.landing;
   else if (isNew) land = { year: N, asOfMonth: input.asOf.month, method, ytd: 0, remaining: 0, landing: 0, oneOffs: 0, incomplete: false, explain: { steps: [{ label: "Nouvelle ligne (événement)", value: 0 }], monthsUsed: [], flags: [] } };
   else land = landing(l, acts.filter((a) => a.year === N - 1), acts.filter((a) => a.year === N), sched, input.asOf, input.settings, input.manualRemaining?.[line.key] ?? null);
+  // Réel de l'année N écrit à la main (modification portant sur N) : il fait foi, l'estimation reste visible dans le détail
+  const typed = keepLanding || isAggregate ? undefined : input.overrides.find((o) => o.line === line.key && o.year === N);
+  if (typed) land = manualYear(land, typed.value, !isNew);
   if (!actualN1) {
     const n1 = acts.filter((a) => a.year === N - 1);
     const known = n1.filter((a) => a.amount != null);
@@ -117,7 +121,9 @@ function groupTotals(year: number, leaves: LineResult[], pick: (r: LineResult) =
     if (v == null) { t.missing.push(r.line.key); unknown[r.line.group] = (unknown[r.line.group] ?? 0) + 1; continue; }
     known[r.line.group] = (known[r.line.group] ?? 0) + 1; t[r.line.group] = (t[r.line.group] as number) + v;
   }
-  // Groupe dont toutes les lignes sont inconnues : total inconnu (« — »), jamais 0 ; un groupe sans ligne vaut bien 0
+  // Groupe dont toutes les lignes sont inconnues : total inconnu (« — »), jamais 0 ; un groupe sans ligne vaut bien 0,
+  // sauf les revenus : sans aucun revenu dans le plan, la capacité d'épargne n'est pas « moins les charges », elle est inconnue
+  if (!known.revenus) unknown.revenus = Math.max(1, unknown.revenus ?? 0);
   for (const g of GROUPS) t[g] = !known[g] && unknown[g] ? null : r2(t[g] as number);
   return t;
 }

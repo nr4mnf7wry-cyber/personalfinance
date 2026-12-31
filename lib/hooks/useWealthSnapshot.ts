@@ -174,13 +174,15 @@ export function useWealthSnapshot() {
   // null = aucun mois avec soldes : jamais un 0 présenté comme une donnée (simulateurs : champ vide + indication)
   const avgMonthlySavings = savings.avgMonthlySavings;
 
+  // Compte neuf : aucun solde, aucun titre, aucun bien, aucun prêt — le patrimoine est à compléter, il ne vaut pas 0
+  const nothingYet = liquidBalance == null && transactions.length === 0 && privateInvestments.length === 0 && debts.length === 0;
   // Instruments ou dividendes illisibles : erreur affichée (jamais un portefeuille vide pris pour réel)
   const allError = error ?? inv.error;
   const invRefresh = inv.refresh;
   const refreshAll = useCallback(() => { invRefresh(); return load(true); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     loading, error: allError, refresh: refreshAll, categories, entriesAll, entriesCommon, balances, entries, monthTotals, balancesCapped, transactions, privateInvestments, debts, rates,
-    liquidBalance, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
+    liquidBalance, nothingYet, liquidAsOf: wealth.liquidAsOf, wealthAsOf: wealth.asOf, wealth, unvestedIncluded, employerShareOfNetWorth: employerShareOfNetWorth(wealth),
     positions, pricesReady, portfolio, instruments: inv.instruments, histories: inv.histories, dividends: inv.dividends,
     priceErrors: inv.priceErrors, taxParams: inv.taxParams, taxParamsError: inv.taxParamsError, refreshPrices: inv.refresh,
     wealthData, listedInvestedCapital, listedMarketValue, marketValueInfo: market, investedInfo: invested,
