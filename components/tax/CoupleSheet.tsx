@@ -18,15 +18,15 @@ import type { TaxResult } from "@/lib/tax/engine";
 const LAW: Record<TaxMode, string> = { joint: "une déclaration commune", separate: "deux déclarations" };
 function Outcome({ r }: { r: TaxResult }) { return isUnknown(r) ? <>—</> : <><small>{r.ipp.result < 0 ? "Remboursement" : "Supplément"}</small> <Amount value={Math.abs(r.ipp.result)} digits={0} /></>; }
 
-function Modes({ c, mode, year, onPick }: { c: CoupleTax; mode: TaxMode; year: number; onPick: (m: TaxMode) => void }) {
-  const ring = useRing();
+function Modes({ c, mode, onPick }: { c: CoupleTax; mode: TaxMode; onPick: (m: TaxMode) => void }) {
+  const ring = useRing(); // part de chacun dans le sens du total : 367 € = 67 € + 300 €
   return (
     <div role="radiogroup" aria-label="Calcul de l'impôt" className="tax-modes">
       {(["joint", "separate"] as const).map((m) => (
         <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { if (mode !== m) onPick(m); }}>
-          <span className="tax-mode-name">{m === "joint" ? "Ensemble" : "Séparément"}{c.legal === m && <span className="tax-mode-law">la loi, revenus {year}</span>}</span>
+          <span className="tax-mode-name">{m === "joint" ? "Ensemble" : "Séparément"}{c.legal === m && <span className="tax-mode-law">prévu par la loi</span>}</span>
           <span className="tax-mode-value"><Outcome r={m === "joint" ? c.joint.result : c.separate} /></span>
-          <span className="tax-mode-sub">{m === "joint" ? "Une déclaration commune" : c.own.map((o) => <span key={o.id} className="inline-flex items-center gap-1.5"><Rings kind={ring(o.id)} size={12} />{o.name} {isUnknown(o.result) ? "—" : <>{o.result.ipp.result < 0 ? "−" : "+"}<Amount value={Math.abs(o.result.ipp.result)} digits={0} /></>}</span>)}</span>
+          <span className="tax-mode-sub">{m === "joint" ? "Une déclaration commune" : c.own.map((o) => <span key={o.id} className="inline-flex items-center gap-1.5"><Rings kind={ring(o.id)} size={12} />{o.name} {isUnknown(o.result) ? "—" : <Amount value={o.result.ipp.result * (c.separate.ipp.result < 0 ? -1 : 1)} digits={0} />}</span>)}</span>
         </button>
       ))}
     </div>
@@ -49,7 +49,7 @@ export default function CoupleSheet() {
       </PageHeader>
       {error ? <ErrorState message={error} onRetry={refresh} /> : loading || !c || !r ? <PageSkeleton rows={6} /> : (
         <SheetBody r={r} year={year} open={(d) => go({ detail: d })} opportunities={opportunities as Opp[]} missing={missing} status={status}>
-          {!one && <Modes c={c} mode={mode} year={year} onPick={async (m) => { if (!(await pick(m))) toast("Choix non enregistré", "error"); }} />}
+          {!one && <Modes c={c} mode={mode} onPick={async (m) => { if (!(await pick(m))) toast("Choix non enregistré", "error"); }} />}
         </SheetBody>
       )}
       <Drawer open={!!detail && !!r} title={detail ? DETAIL_TITLE[detail] : ""} onClose={() => go({ detail: null })}>

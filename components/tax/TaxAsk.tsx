@@ -17,7 +17,7 @@ export function useTaxConsent() {
     if (!r?.ok) { toast(await errorOf(r, "Accord non enregistré"), "error"); return; }
     invalidateData(); setTaxSharing((await r.json()).tax);
   };
-  const agree = async () => { if (await confirm({ title: "Compter vos impôts ensemble ?", message: `${other} verra votre fiche : situation, salaire de l'année et calcul. Vous verrez la sienne. Chacun peut arrêter à tout moment.`, confirmLabel: "Donner mon accord" })) await send("agree"); };
+  const agree = async () => { if (await confirm({ title: "Compter vos impôts ensemble ?", message: `${other} verra votre fiche : situation, revenus de l'année et calcul. Vous verrez la sienne. Chacun peut arrêter à tout moment.`, confirmLabel: "Donner mon accord" })) await send("agree"); };
   const withdraw = async () => { if (await confirm({ title: "Ne plus partager vos impôts ?", message: `${other} ne verra plus votre fiche, ni vous la sienne.`, confirmLabel: "Arrêter" })) await send("withdraw"); };
   return { other, busy, agree, withdraw, cancel: () => send("withdraw"), state: !members ? null : mine && theirs ? "both" as const : mine ? "waiting" as const : theirs ? "asked" as const : "none" as const };
 }
