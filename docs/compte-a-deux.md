@@ -40,7 +40,7 @@ la projection au-delà d'aujourd'hui, où le rendement attendu dépend de la com
 - `User.spaceId` dit où lire les données ; `Household.spaceUserId` désigne l'espace commun.
 - `ownerId` (null = au couple) : Category, Transaction, Dividend, PrivateInvestment, Debt, BankAccount, Goal.
 - Un doublon (maison, prêt, compte, charge) n'est compté une seule fois que si la personne le confirme.
-- Un solde inconnu chez l'un rend le total à deux inconnu pour ce mois : jamais compté 0.
+- Un solde inconnu chez l'un rend le total à deux inconnu pour ce mois : jamais compté 0. Exception : une personne sans aucun compte ni solde (compte neuf), dont le passé n'attend rien.
 - La vue est appliquée par le serveur, à la lecture (`lib/couple/viewRows.ts`, `lib/prisma.ts`) : les pages n'ont rien à recalculer.
 - `pastOwnerId`, `MonthEntry.pastShare`, `MonthFlow.past` : à qui était chaque ligne avant. Une dépense ajoutée après coup dans un mois d'avant revient à la personne qui la saisit.
 - Séparer : chacun repart avec sa vue (ses dépenses d'avant, ce qui est à lui en entier, la moitié du commun). Biens, prêts et comptes gardent alors leur part actuelle à toutes les dates.

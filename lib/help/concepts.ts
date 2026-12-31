@@ -48,7 +48,7 @@ export const CONCEPTS: Concept[] = [
     short: "Chaque ratio compare une dépense ou une épargne aux revenus ; les seuils sont réglables.",
     body: ["Sain, À surveiller et Critique dépendent de seuils que vous pouvez modifier.", "Un ratio non calculable (revenus manquants) affiche « — » ou « Non applicable », jamais 0 %."], synonyms: ["ratio", "drempel", "threshold"] },
   { id: "budget-mois", title: "Reste à dépenser", topic: "budget", pages: ["/plan", "/input"],
-    short: "Revenus − charges fixes (payées et prévues) − objectif d'épargne − dépenses variables.",
+    short: "Revenus (reçus, sinon attendus) − charges fixes (payées et prévues) − objectif d'épargne − dépenses variables.",
     body: ["Par jour restant = reste ÷ jours restants, aujourd'hui compris.", "La barre passe à l'ambre puis au rouge seulement si vous dépensez plus vite que prévu.", "Mêmes chiffres dans la Saisie et dans Flux : un seul calcul."], synonyms: ["kakeibo", "budget", "reste a vivre"] },
   { id: "piliers", title: "Piliers (Kakeibo)", topic: "budget", pages: ["/plan", "/parametres/categories"],
     short: "Essentiel, Plaisir, Culture, Imprévu : chaque catégorie de dépenses variables appartient à un pilier, choisi une fois.",

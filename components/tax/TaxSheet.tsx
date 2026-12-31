@@ -87,7 +87,8 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
   const comp = completeness(t.profile!);
   // Profil incomplet sans impôt calculé : pas de « 0 € » trompeur, on invite à compléter
   const noIncome = !r.complete && Math.abs(r.ipp.total) < 0.5 && Math.abs(r.ipp.result) < 0.5;
-  const opps = (t.opportunities as any[]).filter((o) => !o.userStatus && o.status !== "used");
+  // Sans revenus connus : seulement les gains déjà chiffrés (plus-values), pas de « rien de plus à gagner »
+  const opps = (t.opportunities as any[]).filter((o) => !o.userStatus && o.status !== "used" && (!noIncome || (o.saving ?? 0) > 0));
   return (
     <div className="space-y-6">
       {!t.encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré</p>}
@@ -102,8 +103,8 @@ function Sheet1({ t, year, open }: { t: Sheet; year: number; open: (d: DetailKey
         {/* 2. Cascade */}
         {!noIncome && <Cascade r={r} open={open} />}
         <div className="space-y-6">
-          {/* 3. Opportunités (3 au plus) ; sans revenus connus, aucun gain ne peut être chiffré */}
-          {!noIncome && <section aria-label="À gagner" className="space-y-2">
+          {/* 3. Opportunités (3 au plus) */}
+          {(!noIncome || opps.length > 0) && <section aria-label="À gagner" className="space-y-2">
             <div className="flex items-baseline justify-between"><h2 className="text-h2 text-ink">À gagner</h2>
               {opps.length > 3 && <button type="button" className="text-small underline" onClick={() => open("opportunites")}>Voir les {opps.length}</button>}</div>
             {opps.length === 0 ? <p className="text-small text-muted">—</p> : (
