@@ -67,7 +67,7 @@ export default function PlanAnnuelClient() {
     return () => { live = false; };
   }, [currentSummary, loadVersion]);
   useEffect(() => { if (data.versions) setAuto(early && !currentSummary ? Y : Y + 1); }, [data.versions, currentSummary, early, Y]);
-  const [tab, setTab] = useState<View | null>(null); const { locked } = useCouple(); // vue d'un prénom, aperçu : consultation
+  const [tab, setTab] = useState<View | null>(null); const { locked, members, view } = useCouple(); // vue d'un prénom, aperçu : consultation
   useEffect(() => { if (/[?&](objectif|nouveau|type|hypotheses)=/.test(window.location.search)) setTab("plan"); }, []);
   const shown: View = P === Y ? "plan" : currentSummary ? tab ?? (now.getMonth() + 1 >= DEFAULT_PLAN_SETTINGS.planningMonth ? "plan" : "suivi") : "plan";
 
@@ -121,6 +121,13 @@ export default function PlanAnnuelClient() {
   const known = useMemo(() => new Set(Object.values(result?.lines ?? {}).filter((r) => !r.isNew && !r.isAggregate && (r.landing.manual ? r.landing.estimate : r.landing.landing) != null).map((r) => r.line.key)), [result]);
   const draftLines = draft.input?.lines; // à qui est chaque revenu, lignes ajoutées comprises
   const owners = useMemo(() => pin.owners && new Map<string, Owner>([...Array.from(pin.owners), ...(draftLines ?? []).filter((l) => l.key.startsWith("man:") && l.group === "revenus").map((l) => [l.key, l.person ?? null] as [string, Owner])]), [pin.owners, draftLines]);
+  // Compte à deux : plan de l'année enregistré par une seule personne alors que l'autre a aussi des revenus
+  const alone = useMemo(() => {
+    if (!members || view || !current || !pin.owners) return null;
+    const has = new Set(current.lines.filter((l) => l.group === "revenus").map((l) => pin.owners!.get(pin.alias[l.key] ?? l.key) ?? l.person)); const earns = new Set(Array.from(pin.owners.values()));
+    const [on, off] = [members.filter((m) => has.has(m.id)), members.filter((m) => !has.has(m.id) && earns.has(m.id))];
+    return on.length === 1 && off.length === 1 ? on[0].name : null;
+  }, [members, view, current, pin.owners, pin.alias]);
   if (data.error && !data.ready) return <><PageHeader title="Plan annuel" /><ErrorState message="Plan indisponible." onRetry={data.reload} /></>;
   const header = (
     <PageHeader title="Plan annuel"
@@ -132,7 +139,7 @@ export default function PlanAnnuelClient() {
       {shown === "plan" && !locked && <Button size="sm" variant="primary" disabled={!result || busy || saving} onClick={save}>{saving ? "Enregistrement…" : "Enregistrer le plan"}</Button>}
     </PageHeader>
   );
-  if (shown === "suivi") return <div className="space-y-6">{header}{track ? <TrackView track={track} /> : <PageSkeleton rows={8} />}</div>;
+  if (shown === "suivi") return <div className="space-y-6">{header}{track ? <TrackView track={track} alone={alone} onComplete={locked ? undefined : () => { setPicked(Y); setTab("plan"); }} /> : <PageSkeleton rows={8} />}</div>;
   if (!pin.ready || !result || !draft.input) return <>{header}<PageSkeleton rows={8} /></>;
 
   const errors = result.checks.filter((c) => c.level === "error");
