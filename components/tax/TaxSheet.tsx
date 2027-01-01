@@ -84,9 +84,8 @@ function OwnSheet() {
   const t = useTaxSheet(year);
   const years = useMemo(() => taxYears(now, t.params), [t.params, now]);
   const pays = usePay(t, year); const openPay: OpenPay = (what, person) => go({ detail: what, personne: person ? String(person) : null });
-  // Le salaire manque en un seul point (brut, ONSS et précompte ne se remplissent plus un par un) ; ce que le calcul donne ne manque plus
+  // Brut, ONSS et précompte ne se remplissent plus un par un : le salaire se demande une seule fois, juste au-dessus (PaySection)
   const missing = !t.counted ? [] : [
-    ...pays.filter((v) => v.setup?.gross == null && !v.manual && !(t.linked.has(`p${v.person}.gross`) && t.linked.has(`p${v.person}.withholding`))).map((v) => ({ key: `pay${v.person}`, label: v.name ? `Salaire de ${v.name}` : "Salaire", onClick: () => openPay("votre-salaire", v.person) })),
     ...pays.filter((v) => v.setup?.gross != null && (v.setup.thirteenth == null || v.setup.holiday == null)).map((v) => ({ key: `extra${v.person}`, label: `${[v.setup!.thirteenth == null && "13e mois", v.setup!.holiday == null && "Pécule de vacances"].filter(Boolean).join(" et ")}${v.name ? ` de ${v.name}` : ""}`, onClick: () => openPay("votre-salaire", v.person) })),
     ...completeness(t.counted, t.linked).missing.filter((m) => { const i = m.key.match(/^(?:gross|wht|ssc)(\d)$/)?.[1]; return !i || pays.find((v) => v.person === Number(i))?.manual; }).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
   ];

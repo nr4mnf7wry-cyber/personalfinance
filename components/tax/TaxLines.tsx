@@ -54,20 +54,18 @@ export default function TaxLines({ lines, title, empty }: { lines: Line[]; title
           return (
             <li key={l.id}>
               <button type="button" onClick={() => setOpen(isOpen ? null : l.id)} aria-expanded={isOpen}
-                className="w-full text-left grid grid-cols-[1fr_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto_auto] gap-x-4 gap-y-1 items-center py-2.5 hover:bg-gray-50 px-1">
+                className="w-full text-left grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 items-center py-2.5 hover:bg-gray-50 px-1">
                 <span className="min-w-0">
                   <span className="text-small text-ink flex items-center gap-1.5"><span aria-hidden className={clsx("text-muted text-caption transition-transform", isOpen && "rotate-90")}>▸</span>{l.label}</span>
-                  <span className="block text-caption text-muted sm:hidden"><Masked text={l.treatment} /></span>
+                  <span className="block text-caption text-muted"><Masked text={l.treatment} /></span>
                 </span>
-                <span className="hidden sm:block text-caption text-muted truncate"><Masked text={l.treatment} /></span>
-                <span className="hidden sm:block"><LineBadge status={l.status} /></span>
                 <span className="text-right tabular-nums text-small font-medium">
                   {l.amount == null ? <span className="text-muted font-normal">{msg("tax.taxLines.non_calcule")}</span> : <Amount value={l.amount} />}
-                  <span className="sm:hidden block mt-0.5"><LineBadge status={l.status} /></span>
+                  <span className="block mt-0.5"><LineBadge status={l.status} /></span>
                 </span>
               </button>
               <div className={`expand ${isOpen ? "open" : ""}`} ref={(el) => { if (el) { if (isOpen) el.removeAttribute("inert"); else el.setAttribute("inert", ""); } }}>
-                <div><div className="px-1 pb-3 pl-5 grid gap-3 sm:grid-cols-3 text-caption">
+                <div><div className="px-1 pb-3 pl-5 grid gap-3 text-caption">
                   <div>
                     <p className="font-medium text-ink mb-0.5">{msg("tax.taxLines.calcul")}</p>
                     <p className="text-muted"><Masked text={l.rule} /></p>
