@@ -149,8 +149,8 @@ export const STEPS: { key: WizardStep; label: string }[] = [
   { key: "placements", label: "Placements" }, { key: "deductions", label: "Déductions" }, { key: "autres", label: "Autres taxes" },
 ];
 
-/** Complétude : liste des informations manquantes avec leur effet sur l'estimation. */
-export function completeness(p: TaxProfile): { pct: number; missing: MissingItem[] } {
+/** Complétude : liste des informations manquantes avec leur effet sur l'estimation. `filled` : ce que les autres modules donnent (salaire…). */
+export function completeness(p: TaxProfile, filled?: Set<string>): { pct: number; missing: MissingItem[] } {
   const checks: (MissingItem & { ok: boolean })[] = [];
   const add = (ok: boolean, m: MissingItem) => checks.push({ ...m, ok });
   add(p.region != null, { key: "region", label: "Région de résidence", step: "situation", impact: "Règles régionales et précompte immobilier non appliqués." });
@@ -162,9 +162,9 @@ export function completeness(p: TaxProfile): { pct: number; missing: MissingItem
     const hasIncome = pp.employee != null || pp.selfEmployed != null || pp.replacement != null;
     add(hasIncome, { key: `income${i}`, label: `Type de revenus${who}`, step: "revenus", impact: "Aucun revenu : impôt non calculable." });
     if (pp.employee) {
-      add(pp.employee.grossTaxable != null, { key: `gross${i}`, label: `Rémunération brute imposable${who}`, step: "revenus", impact: "Revenus professionnels inconnus." });
-      add(pp.employee.withholding != null, { key: `wht${i}`, label: `Précompte professionnel retenu${who}`, step: "revenus", impact: "Remboursement ou supplément non calculable." });
-      add(pp.employee.socialContrib != null, { key: `ssc${i}`, label: `Cotisations ONSS retenues${who}`, step: "revenus", impact: "Cotisations estimées à partir du taux légal." });
+      add(pp.employee.grossTaxable != null || !!filled?.has(`p${i}.gross`), { key: `gross${i}`, label: `Rémunération brute imposable${who}`, step: "revenus", impact: "Revenus professionnels inconnus." });
+      add(pp.employee.withholding != null || !!filled?.has(`p${i}.withholding`), { key: `wht${i}`, label: `Précompte professionnel retenu${who}`, step: "revenus", impact: "Remboursement ou supplément non calculable." });
+      add(pp.employee.socialContrib != null || !!filled?.has(`p${i}.ssc`), { key: `ssc${i}`, label: `Cotisations ONSS retenues${who}`, step: "revenus", impact: "Cotisations estimées à partir du taux légal." });
     }
     add(pp.birthYear != null, { key: `birth${i}`, label: `Année de naissance${who}`, step: "situation", impact: "Règles liées à l'âge (épargne-pension) non vérifiées." });
   });

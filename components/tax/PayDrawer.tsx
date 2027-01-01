@@ -32,7 +32,7 @@ export function PayDetail({ v, kind, year }: { v: PayView; kind: PayKind; year: 
       {row.pays.length > 1 && <select aria-label="Mois" className={inputClass} value={row.pays.indexOf(pay)} onChange={(e) => setAt(Number(e.target.value))}>{row.pays.map((p, i) => <option key={i} value={i}>{MONTH_LABELS[p.month - 1]} {year}{p.real ? " · fiche de paie" : ""}</option>)}</select>}
       <div className="pay-steps">{pay.steps.map((x, i) => <Step key={i} s={x} />)}</div>
       {pay.notes.length > 0 && <ul className="text-small text-warning space-y-1">{pay.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-      {s && <dl className="pay-settle"><div><dt>Retenu en {year}</dt><dd><Amount value={s.withheld} digits={0} /></dd></div><div><dt>Impôt réel</dt><dd><Amount value={s.due} digits={0} /></dd></div><div><dt>À récupérer</dt><dd><Signed value={s.gap} /></dd></div></dl>}
+      {s && <dl className="pay-settle"><div><dt>Retenu en {year}</dt><dd><Amount value={s.withheld} digits={0} /></dd></div><div><dt>Impôt estimé</dt><dd><Amount value={s.due} digits={0} /></dd></div><div><dt>{s.gap >= 0 ? "Trop retenu" : "Pas assez retenu"}</dt><dd className={s.gap >= 0 ? "text-positive" : "text-negative"}><Amount value={Math.abs(s.gap)} digits={0} /></dd></div></dl>}
     </div>
   );
 }
@@ -72,7 +72,7 @@ export default function PayDrawer({ what, v, t, year, onClose }: { what: PayKind
   const form = what === "votre-salaire"; const failed = t.save.state === "error" || t.salary.state === "error";
   return (
     <Drawer open={!!what && !!v} title={!what ? "" : `${form ? "Votre salaire" : PAY_LABEL[what]}${v?.name ? ` · ${v.name}` : ""}`} onClose={onClose}
-      footer={form ? <><p className="pay-live" role="status">{failed ? <span className="text-negative text-small">Non enregistré</span> : v?.month ? <><small>Net par mois</small><Amount value={v.month.net} /></> : null}</p><Button variant="primary" size="md" onClick={onClose}>Voir le résultat</Button></> : undefined}>
+      footer={form ? <><p className="pay-live" role="status">{failed ? <span className="text-negative text-small">Non enregistré</span> : v?.month ? <><small>Net par mois</small><Amount value={v.month.net} /></> : null}</p><Button variant="primary" size="md" onClick={onClose}>Terminé</Button></> : undefined}>
       {what && v && (form ? <PayForm v={v} t={t} /> : <PayDetail v={v} kind={what} year={year} />)}
     </Drawer>
   );

@@ -25,7 +25,7 @@ export default function TaxProfileWizard({ t, year, step: stepParam, onStep }: {
   const p = t.profile!;
   const confirm = useConfirm();
   const step = (STEPS.find((s) => s.key === stepParam)?.key ?? "situation") as WizardStep;
-  const comp = useMemo(() => completeness(p), [p]);
+  const comp = useMemo(() => completeness(p, t.linked), [p, t.linked]);
   const up = (fn: (d: TaxProfile) => void) => { const d: TaxProfile = JSON.parse(JSON.stringify(p)); fn(d); t.setProfile(d); };
   const idx = STEPS.findIndex((s) => s.key === step);
   const missingIn = (s: WizardStep) => comp.missing.filter((m) => m.step === s).length;

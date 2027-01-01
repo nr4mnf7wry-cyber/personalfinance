@@ -1,6 +1,6 @@
 "use client";
 // Impôts › Salaire : du brut au net. Un mois en une barre, l'année en un tableau (salaire, 13e mois, pécule), et ce qui a été
-// retenu face à l'impôt réel. Chaque ligne ouvre son calcul. Strictement personnel : jamais dans la fiche du couple.
+// retenu face à l'impôt estimé. Chaque ligne ouvre son calcul. Strictement personnel : jamais dans la fiche du couple.
 import { useEffect, useState } from "react";
 import { emptyPay, type PayView } from "@/components/tax/usePay";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
@@ -47,7 +47,7 @@ function PayYearTable({ v, year, open }: { v: PayView; year: number; open: OpenP
   return (
     <table className="pay-table">
       <caption className="sr-only">Salaire {year} : du brut au net</caption>
-      <thead><tr><th scope="col">{year}</th><th scope="col">Brut</th><th scope="col" className="pay-wide">Cotisations</th><th scope="col" className="pay-wide">Précompte</th><th scope="col">Net</th>{v.settled && <><th scope="col" className="pay-wide">Impôt réel</th><th scope="col">À récupérer</th></>}</tr></thead>
+      <thead><tr><th scope="col">{year}</th><th scope="col">Brut</th><th scope="col" className="pay-wide">Cotisations</th><th scope="col" className="pay-wide">Précompte</th><th scope="col">Net</th>{v.settled && <><th scope="col" className="pay-wide">Impôt estimé</th><th scope="col">Écart</th></>}</tr></thead>
       <tbody>{y.rows.map((r) => <tr key={r.kind}><th scope="row"><button type="button" onClick={() => open(r.kind, v.person)}>{PAY_LABEL[r.kind]}{r.count > 1 && <small> × {r.count}</small>}</button></th>{row(r, gap(r.kind))}</tr>)}</tbody>
       {y.rows.length > 1 && <tfoot><tr><th scope="row">Total</th>{row(y.total, sum)}</tr></tfoot>}
     </table>

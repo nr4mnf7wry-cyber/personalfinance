@@ -29,7 +29,7 @@ import { taxShared, useCouple } from "@/lib/couple/client";
 import { downloadCsv } from "@/lib/csv";
 import { useTaxYear } from "@/lib/hooks/useTaxYear";
 import type { TaxResult } from "@/lib/tax/engine";
-import type { Opportunity } from "@/lib/tax/opportunities";
+import { expired, type Opportunity } from "@/lib/tax/opportunities";
 import { completeness } from "@/lib/tax/profile";
 
 const CoupleSheet = dynamic(() => import("@/components/tax/CoupleSheet"), { loading: () => <PageSkeleton rows={6} /> });
@@ -88,7 +88,7 @@ function OwnSheet() {
   const missing = !t.counted ? [] : [
     ...pays.filter((v) => v.setup?.gross == null && !v.manual && !(t.linked.has(`p${v.person}.gross`) && t.linked.has(`p${v.person}.withholding`))).map((v) => ({ key: `pay${v.person}`, label: v.name ? `Salaire de ${v.name}` : "Salaire", onClick: () => openPay("votre-salaire", v.person) })),
     ...pays.filter((v) => v.setup?.gross != null && (v.setup.thirteenth == null || v.setup.holiday == null)).map((v) => ({ key: `extra${v.person}`, label: `${[v.setup!.thirteenth == null && "13e mois", v.setup!.holiday == null && "Pécule de vacances"].filter(Boolean).join(" et ")}${v.name ? ` de ${v.name}` : ""}`, onClick: () => openPay("votre-salaire", v.person) })),
-    ...completeness(t.counted).missing.filter((m) => { const [, k, i] = m.key.match(/^(gross|wht|ssc)(\d)$/) ?? []; return !k || (pays.find((v) => v.person === Number(i))?.manual && !t.linked.has(`p${i}.${k === "wht" ? "withholding" : k}`)); }).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
+    ...completeness(t.counted, t.linked).missing.filter((m) => { const i = m.key.match(/^(?:gross|wht|ssc)(\d)$/)?.[1]; return !i || pays.find((v) => v.person === Number(i))?.manual; }).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
   ];
 
   return (
@@ -127,7 +127,7 @@ export function SheetBody({ r, year, open, opportunities, encryption = true, cal
   /** sans lien ni action : à remplir par l'autre personne */ missing: { key: string; label: string; href?: string; onClick?: () => void }[]; status?: StatementStatus[]; children?: React.ReactNode }) {
   const refund = r.ipp.result < 0; const noIncome = isUnknown(r), waiting = noScale(r);
   // Sans revenus connus : seulement les gains déjà chiffrés (plus-values), pas de « rien de plus à gagner »
-  const opps = opportunities.filter((o) => !o.userStatus && o.status !== "used" && (!noIncome || (o.saving ?? 0) > 0));
+  const opps = opportunities.filter((o) => !o.userStatus && o.status !== "used" && !expired(o) && (!noIncome || (o.saving ?? 0) > 0));
   return (
     <div className="space-y-6">
       {!encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré</p>}
@@ -156,9 +156,9 @@ export function SheetBody({ r, year, open, opportunities, encryption = true, cal
             <h2 className="text-h2 text-ink">À compléter {missing.length + r.missingParams.length > 0 && <span className="text-muted font-normal">· {missing.length + r.missingParams.length}</span>}</h2>
             {missing.length === 0 && r.missingParams.length === 0 ? <p className="text-small text-muted">—</p> : (
               <ul className="text-small divide-y divide-line border-y border-line">
-                {missing.slice(0, 5).map((m) => { const x = <><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span className="text-ink">{m.label}</span></>;
+                {missing.slice(0, missing.length > 6 ? 5 : 6).map((m) => { const x = <><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span className="text-ink">{m.label}</span></>;
                   return <li key={m.key}>{m.onClick ? <button type="button" className="w-full text-left flex items-start gap-2 px-3 py-2 hover:bg-gray-50" onClick={m.onClick}>{x}</button> : m.href ? <Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href={m.href}>{x}</Link> : <span className="flex items-start gap-2 px-3 py-2">{x}</span>}</li>; })}
-                {missing.length > 5 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {missing.length - 5} autres</Link></li>}
+                {missing.length > 6 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {missing.length - 5} autres</Link></li>}
                 {r.missingParams.length > 0 && <li><Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href="/parametres/fiscalite"><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" />
                   <span><span className="text-ink">{r.missingParams.length > 1 ? `${r.missingParams.length} paramètres fiscaux ${year} manquants` : `1 paramètre fiscal ${year} manquant`}</span></span></Link></li>}
               </ul>

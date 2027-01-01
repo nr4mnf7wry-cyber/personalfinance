@@ -5,6 +5,7 @@
 //  13e, pécule = imposable × un taux fixe, choisi d'après le salaire annuel imposable normal                  (annexe III, n° 53 à 55)
 //  CSSS        = tranches du brut mensuel, selon l'imposition individuelle ou commune                         (instructions ONSS)
 // Arrondi au cent à chaque étape (annexe III, n° 12). Paramètre absent : l'étape est signalée, jamais devinée.
+import { formatNumber as F } from "@/lib/format";
 import { r2 } from "@/lib/num";
 import type { TaxParam } from "@/lib/tax/params";
 import type { TaxProfile } from "@/lib/tax/profile";
@@ -85,10 +86,10 @@ export type PayResult = { ok: true; pay: Pay } | { ok: false; missing: string[] 
 /** Un mois normal. `given` : montants d'une fiche de paie, ils remplacent le calcul. */
 export function monthPay(gross: number, benefits: number, month: number, h: Household, params: TaxParam[], year: number, given: Given = {}): PayResult {
   const R = new Reader(params, year, month); const steps: PayStep[] = [{ label: "Brut", value: gross, total: true, params: [] }];
-  const rate = R.get("ssc.employee.rate"); const onssFull = r2(gross * (rate ?? 0) / 100); if (given.onss == null) steps.push({ label: "ONSS", value: -onssFull, rule: `${rate} % du brut`, params: R.take() });
+  const rate = R.get("ssc.employee.rate"); const onssFull = r2(gross * (rate ?? 0) / 100); if (given.onss == null) steps.push({ label: "ONSS", value: -onssFull, rule: `${F(rate ?? 0)} % du brut`, params: R.take() });
   const full = socialBonus(R, gross), a = Math.min(full.a, onssFull), bonus = { a, b: r2(Math.min(full.b, onssFull - a)) }; const room = r2(bonus.a + bonus.b); /* jamais plus que l'ONSS due */ const onss = given.onss ?? r2(onssFull - room);
   if (given.onss != null) { R.take(); steps.push({ label: "ONSS", value: -given.onss, rule: "Fiche de paie", params: [] }); }
-  else if (room > 0) steps.push({ label: "Bonus à l'emploi", value: r2(room), rule: `Volet A ${bonus.a} € + volet B ${bonus.b} €`, params: R.take() }); else R.take();
+  else if (room > 0) steps.push({ label: "Bonus à l'emploi", value: r2(room), rule: `Volet A ${F(bonus.a)} € + volet B ${F(bonus.b)} €`, params: R.take() }); else R.take();
   if (benefits > 0) steps.push({ label: "Avantages de toute nature", value: benefits, rule: "Imposés, sans être versés", params: [] });
   const taxable = r2(gross - onss + benefits); steps.push({ label: "Imposable", value: taxable, total: true, params: [] });
 
@@ -107,10 +108,10 @@ export function monthPay(gross: number, benefits: number, month: number, h: Hous
   if (given.withholding != null) { withholding = given.withholding; steps.push({ label: "Précompte professionnel", value: -withholding, rule: "Fiche de paie", params: [] }); }
   else {
     withholding = computed;
-    steps.push({ label: "Base sur un an", value: base, total: true, rule: `${year12} € − frais forfaitaires ${costs} €`, params: costParams }, { label: "Barème", value: -r2(gross12 / 12), rule: `${gross12} € par an`, params: scaleParams },
-      { label: h.joint && !h.spouseIncome ? "Quotité exemptée, pour deux" : "Quotité exemptée", value: r2(reduction / 12), rule: `${reduction} € par an`, params: baseParams });
-    if (family > 0) steps.push({ label: "Famille", value: r2(family / 12), rule: `${family} € par an`, params: familyParams });
-    if (fiscal > 0) steps.push({ label: "Bonus à l'emploi fiscal", value: r2(fiscal), rule: `${ra} % du volet A + ${rb} % du volet B`, params: fiscalParams });
+    steps.push({ label: "Base sur un an", value: base, total: true, rule: `${F(year12)} € − frais forfaitaires ${F(costs)} €`, params: costParams }, { label: "Barème", value: -r2(gross12 / 12), rule: `${F(gross12)} € par an`, params: scaleParams },
+      { label: h.joint && !h.spouseIncome ? "Quotité exemptée, pour deux" : "Quotité exemptée", value: r2(reduction / 12), rule: `${F(reduction)} € par an`, params: baseParams });
+    if (family > 0) steps.push({ label: "Famille", value: r2(family / 12), rule: `${F(family)} € par an`, params: familyParams });
+    if (fiscal > 0) steps.push({ label: "Bonus à l'emploi fiscal", value: r2(fiscal), rule: `${F(ra ?? 0)} % du volet A + ${F(rb ?? 0)} % du volet B`, params: fiscalParams });
     steps.push({ label: "Précompte professionnel", value: -withholding, total: true, params: [] });
   }
   const c = given.csss != null ? null : specialContribution(R, gross, h); const csss = given.csss ?? c ?? 0; if (csss > 0) steps.push({ label: "Cotisation spéciale", value: -csss, rule: given.csss != null ? "Fiche de paie" : undefined, params: given.csss != null ? (R.take(), []) : R.take() });
@@ -123,8 +124,8 @@ export function monthPay(gross: number, benefits: number, month: number, h: Hous
 export function extraPay(kind: "treizieme" | "pecule", amount: { monthGross: number; pct?: number } | { gross: number }, month: number, normal: number, h: Household, params: TaxParam[], year: number, given: Given = {}): PayResult {
   const R = new Reader(params, year, month); const rate = R.get("ssc.employee.rate"); let gross: number, sscBase: number, how: string;
   if (kind === "pecule") {
-    const pct = R.get("pay.holiday.pct"), part = R.get("pay.holiday.ssc_pct"); gross = "gross" in amount ? amount.gross : r2(amount.monthGross * (pct ?? 0) / 100); sscBase = pct ? gross * (part ?? 0) / pct : 0; how = `${rate} % de ${part}/${pct} du pécule`;
-  } else { gross = "gross" in amount ? amount.gross : r2(amount.monthGross * (amount.pct ?? 100) / 100); sscBase = gross; how = `${rate} % du brut`; }
+    const pct = R.get("pay.holiday.pct"), part = R.get("pay.holiday.ssc_pct"); gross = "gross" in amount ? amount.gross : r2(amount.monthGross * (pct ?? 0) / 100); sscBase = pct ? gross * (part ?? 0) / pct : 0; how = `${F(rate ?? 0)} % de ${part}/${pct} du pécule`;
+  } else { gross = "gross" in amount ? amount.gross : r2(amount.monthGross * (amount.pct ?? 100) / 100); sscBase = gross; how = `${F(rate ?? 0)} % du brut`; }
   const steps: PayStep[] = [{ label: "Brut", value: gross, total: true, rule: kind === "pecule" && !("gross" in amount) ? "Part du brut mensuel" : undefined, params: [] }];
   const onss = given.onss ?? r2(sscBase * (rate ?? 0) / 100); steps.push({ label: "ONSS", value: -onss, rule: given.onss != null ? "Fiche de paie" : how, params: given.onss != null ? (R.take(), []) : R.take() });
   const taxable = r2(gross - onss); steps.push({ label: "Imposable", value: taxable, total: true, params: [] });
@@ -140,7 +141,7 @@ export function extraPay(kind: "treizieme" | "pecule", amount: { monthGross: num
         else { base = Math.max(0, taxable - Math.max(0, lim - normal)); if (c <= 5 && normal <= upto) off = red; }
       }
       withholding = r2(r2(base * pct / 100) * (1 - off / 100));
-      steps.push({ label: "Précompte professionnel", value: -withholding, rule: `${pct} % : taux fixe pour un salaire annuel imposable de ${Math.round(normal)} €${off ? `, réduit de ${off} % pour les enfants` : ""}`, params: R.take() });
+      steps.push({ label: "Précompte professionnel", value: -withholding, rule: `${F(pct)} % : taux fixe pour un salaire annuel imposable de ${F(normal, 0)} €${off ? `, réduit de ${off} % pour les enfants` : ""}`, params: R.take() });
     }
   }
   if (given.withholding != null) { R.take(); steps.push({ label: "Précompte professionnel", value: -withholding, rule: "Fiche de paie", params: [] }); }
