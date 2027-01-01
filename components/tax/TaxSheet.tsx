@@ -1,19 +1,23 @@
 "use client";
 // Patrimoine › Fiscalité — une seule page, compréhensible en moins de 10 secondes, sans défilement sur ordinateur :
 //  1. trois chiffres : impôt estimé, déjà payé, remboursement attendu / supplément à payer (le plus grand) ;
-//  2. une cascade du brut au résultat — chaque barre ouvre le détail dans un tiroir ;
-//  3. au plus 3 opportunités (économie + échéance), les autres dans un tiroir ;
-//  4. les informations manquantes, avec un lien direct ;
-//  5. la mention « Estimation » est toujours à côté du chiffre principal.
+//  2. le salaire, du brut au net (sa propre fiche seulement) ;
+//  3. une cascade du brut au résultat — chaque barre ouvre le détail dans un tiroir ;
+//  4. au plus 3 opportunités (économie + échéance), les autres dans un tiroir ;
+//  5. les informations manquantes, avec un lien direct ;
+//  6. la mention « Estimation » est toujours à côté du chiffre principal.
 // Le moteur et les paramètres sont inchangés (lib/tax/engine.ts) ; le profil fiscal est dans Paramètres › Profil fiscal.
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
+import PaySection, { type OpenPay } from "@/components/tax/PaySection";
 import TaxAsk, { useTaxConsent } from "@/components/tax/TaxAsk";
 import { Detail } from "@/components/tax/TaxDetail";
 import TaxLines, { KindBadge } from "@/components/tax/TaxLines";
 import { OpportunityCard } from "@/components/tax/TaxOpportunities";
+import { isUnknown, noScale } from "@/components/tax/taxState";
+import { usePay } from "@/components/tax/usePay";
 import { useTaxSheet, type TaxSheet as Sheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import Drawer from "@/components/ui/Drawer";
@@ -23,15 +27,19 @@ import Statement, { type StatementStatus } from "@/components/ui/Statement";
 import { PageSkeleton, ErrorState } from "@/components/ui/States";
 import { taxShared, useCouple } from "@/lib/couple/client";
 import { downloadCsv } from "@/lib/csv";
+import { useTaxYear } from "@/lib/hooks/useTaxYear";
 import type { TaxResult } from "@/lib/tax/engine";
 import type { Opportunity } from "@/lib/tax/opportunities";
 import { completeness } from "@/lib/tax/profile";
 
 const CoupleSheet = dynamic(() => import("@/components/tax/CoupleSheet"), { loading: () => <PageSkeleton rows={6} /> });
+const PayDrawer = dynamic(() => import("@/components/tax/PayDrawer"));
+const TaxBrackets = dynamic(() => import("@/components/tax/TaxBrackets"));
 const TaxOpportunities = dynamic(() => import("@/components/tax/TaxOpportunities"), { loading: () => <PageSkeleton rows={3} /> });
 const TaxYearView = dynamic(() => import("@/components/tax/TaxYearView"), { loading: () => <PageSkeleton rows={3} /> });
 
 export type DetailKey = "revenus" | "frais" | "deductions" | "calcul" | "placements" | "autres" | "paye" | "opportunites";
+const PAY_KEYS = ["votre-salaire", "salaire", "treizieme", "pecule"] as const;
 export const DETAIL_TITLE: Record<DetailKey, string> = { revenus: "Revenus et cotisations", frais: "Frais et déductions (avant l'impôt)", deductions: "Déductions et réductions", calcul: "Calcul de l'impôt", placements: "Revenus de placements",
   autres: "Additionnels et autres taxes", paye: "Déjà payé (précomptes et versements)", opportunites: "Toutes les opportunités" };
 // Barre de la cascade (étape du moteur) → détail ouvert
@@ -41,7 +49,9 @@ const STEP_DETAIL: Record<string, DetailKey> = { "Revenus bruts": "revenus", "Co
 
 /** Compte à deux, impôts partagés : la fiche du couple ou d'un prénom ; sinon la sienne, comme pour un compte seul. */
 export default function TaxSheet() {
-  const { view, me } = useCouple(); return taxShared() && view !== me ? <CoupleSheet /> : <OwnSheet />;
+  const { view, me } = useCouple(); const { ready } = useTaxPage();
+  if (!ready) return <div className="rise space-y-8"><PageHeader title="Impôts" /><PageSkeleton rows={6} /></div>; // l'année à ouvrir n'est pas encore connue
+  return taxShared() && view !== me ? <CoupleSheet /> : <OwnSheet />;
 }
 
 /** Année et détail affichés : dans l'adresse. */
@@ -49,21 +59,21 @@ export function useTaxPage() {
   const router = useRouter();
   const sp = useSearchParams() ?? new URLSearchParams();
   const now = new Date().getFullYear();
-  const year = Number(sp.get("annee")) || now;
-  const detail = (sp.get("detail") as DetailKey | null) ?? null;
+  const known = useTaxYear(Number(sp.get("annee")) || null); const year = known ?? now; const asked = sp.get("detail");
+  const pay = PAY_KEYS.find((k) => k === asked) ?? null; const detail = asked && asked in DETAIL_TITLE ? (asked as DetailKey) : null;
   const go = (patch: Record<string, string | null>) => {
     const q = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(patch)) { if (v == null) q.delete(k); else q.set(k, v); }
     router.replace(`/patrimoine/fiscalite${q.toString() ? `?${q}` : ""}`, { scroll: false });
   };
-  return { router, sp, now, year, detail, go };
+  return { router, sp, now, year, ready: known != null, detail, pay, payFor: Number(sp.get("personne")) || 0, go };
 }
 
 /** Années proposées : celle-ci, la précédente et celles des paramètres fiscaux. */
 export const taxYears = (now: number, params: { incomeYear?: number }[] | null) => Array.from(new Set([now, now - 1, ...(params ?? []).map((p) => p.incomeYear ?? now)])).filter((y) => y >= 2025).sort((a, b) => b - a);
 
 function OwnSheet() {
-  const { router, sp, now, year, detail, go } = useTaxPage(); const consent = useTaxConsent();
+  const { router, sp, now, year, detail, pay, payFor, go } = useTaxPage(); const consent = useTaxConsent();
   // Anciennes adresses (?vue=…) : profil et salaire → Paramètres ; les autres vues → détail en tiroir
   useEffect(() => {
     const v = sp.get("vue"); if (!v) return;
@@ -73,6 +83,13 @@ function OwnSheet() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useTaxSheet(year);
   const years = useMemo(() => taxYears(now, t.params), [t.params, now]);
+  const pays = usePay(t, year); const openPay: OpenPay = (what, person) => go({ detail: what, personne: person ? String(person) : null });
+  // Le salaire manque en un seul point (brut, ONSS et précompte ne se remplissent plus un par un) ; ce que le calcul donne ne manque plus
+  const missing = !t.counted ? [] : [
+    ...pays.filter((v) => v.setup?.gross == null && !v.manual && !(t.linked.has(`p${v.person}.gross`) && t.linked.has(`p${v.person}.withholding`))).map((v) => ({ key: `pay${v.person}`, label: v.name ? `Salaire de ${v.name}` : "Salaire", onClick: () => openPay("votre-salaire", v.person) })),
+    ...pays.filter((v) => v.setup?.gross != null && (v.setup.thirteenth == null || v.setup.holiday == null)).map((v) => ({ key: `extra${v.person}`, label: `${[v.setup!.thirteenth == null && "13e mois", v.setup!.holiday == null && "Pécule de vacances"].filter(Boolean).join(" et ")}${v.name ? ` de ${v.name}` : ""}`, onClick: () => openPay("votre-salaire", v.person) })),
+    ...completeness(t.counted).missing.filter((m) => { const [, k, i] = m.key.match(/^(gross|wht|ssc)(\d)$/) ?? []; return !k || (pays.find((v) => v.person === Number(i))?.manual && !t.linked.has(`p${i}.${k === "wht" ? "withholding" : k}`)); }).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
+  ];
 
   return (
     <div className="rise space-y-8">
@@ -86,10 +103,11 @@ function OwnSheet() {
       {t.error ? <ErrorState message={t.error} onRetry={t.refresh} />
         : t.loading || !t.result || !t.counted ? <PageSkeleton rows={6} />
         : <SheetBody r={t.result} year={year} open={(d) => go({ detail: d })} opportunities={t.opportunities as Opp[]} encryption={t.encryption} calculating={t.calculating}
-            missing={completeness(t.counted).missing.map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` }))} />}
+            missing={missing}><PaySection views={pays} t={t} year={year} open={openPay} /></SheetBody>}
       <Drawer open={!!detail && !!t.result} title={detail ? DETAIL_TITLE[detail] : ""} onClose={() => go({ detail: null })}>
         {detail && t.result && <DetailBody r={t.result} year={year} k={detail} own={t} opportunities={t.opportunities as Opp[]} />}
       </Drawer>
+      {pay && <PayDrawer what={pay} v={pays.find((v) => v.person === payFor)} t={t} year={year} onClose={() => go({ detail: null, personne: null })} />}
     </div>
   );
 }
@@ -103,13 +121,11 @@ function exportSheet(r: TaxResult, year: number) {
   rows.push(["", "Estimation pour préparer la déclaration — pas un avis fiscal", "", "", "", ""]);
   downloadCsv(`fiche-fiscale-revenus-${year}.csv`, rows);
 }
-/** Profil incomplet sans impôt calculé : pas de « 0 € » trompeur, on invite à compléter. */
-export const isUnknown = (r: TaxResult) => !r.complete && Math.abs(r.ipp.total) < 0.5 && Math.abs(r.ipp.result) < 0.5;
 
-/** La fiche : résultat, cascade, à gagner, à compléter. La même pour une personne et pour le couple (`children` : choix du calcul). */
+/** La fiche : résultat, cascade, à gagner, à compléter. La même pour une personne et pour le couple (`children` : salaire, ou choix du calcul à deux). */
 export function SheetBody({ r, year, open, opportunities, encryption = true, calculating = false, missing, status = [], children }: { r: TaxResult; year: number; open: (d: DetailKey) => void; opportunities: Opp[]; encryption?: boolean; calculating?: boolean;
-  /** sans lien : à remplir par l'autre personne */ missing: { key: string; label: string; href?: string }[]; status?: StatementStatus[]; children?: React.ReactNode }) {
-  const refund = r.ipp.result < 0; const noIncome = isUnknown(r);
+  /** sans lien ni action : à remplir par l'autre personne */ missing: { key: string; label: string; href?: string; onClick?: () => void }[]; status?: StatementStatus[]; children?: React.ReactNode }) {
+  const refund = r.ipp.result < 0; const noIncome = isUnknown(r), waiting = noScale(r);
   // Sans revenus connus : seulement les gains déjà chiffrés (plus-values), pas de « rien de plus à gagner »
   const opps = opportunities.filter((o) => !o.userStatus && o.status !== "used" && (!noIncome || (o.saving ?? 0) > 0));
   return (
@@ -117,10 +133,10 @@ export function SheetBody({ r, year, open, opportunities, encryption = true, cal
       {!encryption && <p className="text-small text-warning bg-warning-soft border border-warning-line rounded-md px-3 py-2">Chiffrement non configuré</p>}
       {/* 1. Trois chiffres : le résultat en chiffre principal, l'impôt estimé et le déjà payé en appui */}
       <Statement label={noIncome ? "Résultat de l'impôt" : refund ? "Remboursement attendu" : "Supplément à payer"} value={noIncome ? null : Math.abs(r.ipp.result)} tone={refund ? "positive" : undefined}
-        unknown="Profil à compléter"
-        status={[...status, ...(noIncome ? [{ text: "Revenus à compléter", href: `/parametres/profil-fiscal?annee=${year}&etape=revenus` }] : r.toCheck > 0 ? [{ tone: "muted" as const, text: `${r.toCheck} paramètre${r.toCheck > 1 ? "s" : ""} à vérifier`, href: "/parametres/fiscalite" }] : [])]}
+        unknown={waiting ? `Barème ${year} pas encore publié` : "Profil à compléter"}
+        status={[...status, ...(noIncome ? [] : r.toCheck > 0 ? [{ tone: "muted" as const, text: `${r.toCheck} paramètre${r.toCheck > 1 ? "s" : ""} à vérifier`, href: "/parametres/fiscalite" }] : [])]}
         aside={noIncome ? undefined : [{ label: "Impôt estimé", value: r.ipp.total }, { label: "Déjà payé", value: r.ipp.credits }]}
-        explain={<span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{calculating && <span role="status">calcul…</span>}</span>} />
+        explain={waiting ? undefined : <span className="inline-flex items-center gap-2"><KindBadge kind={r.provisional ? "provisoire" : "estimation"} />{!r.complete && <span className="text-warning">incomplète</span>}{calculating && <span role="status">calcul…</span>}</span>} />
       {children}
 
       <div className={noIncome ? "max-w-2xl" : "grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 items-start"}>
@@ -141,7 +157,7 @@ export function SheetBody({ r, year, open, opportunities, encryption = true, cal
             {missing.length === 0 && r.missingParams.length === 0 ? <p className="text-small text-muted">—</p> : (
               <ul className="text-small divide-y divide-line border-y border-line">
                 {missing.slice(0, 5).map((m) => { const x = <><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" /><span className="text-ink">{m.label}</span></>;
-                  return <li key={m.key}>{m.href ? <Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href={m.href}>{x}</Link> : <span className="flex items-start gap-2 px-3 py-2">{x}</span>}</li>; })}
+                  return <li key={m.key}>{m.onClick ? <button type="button" className="w-full text-left flex items-start gap-2 px-3 py-2 hover:bg-gray-50" onClick={m.onClick}>{x}</button> : m.href ? <Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href={m.href}>{x}</Link> : <span className="flex items-start gap-2 px-3 py-2">{x}</span>}</li>; })}
                 {missing.length > 5 && <li><Link className="block px-3 py-2 text-muted hover:bg-gray-50" href={`/parametres/profil-fiscal?annee=${year}`}>+ {missing.length - 5} autres</Link></li>}
                 {r.missingParams.length > 0 && <li><Link className="flex items-start gap-2 px-3 py-2 hover:bg-gray-50" href="/parametres/fiscalite"><span aria-hidden="true" className="mt-1 h-3 w-3 rounded-sm border border-gray-400 shrink-0" />
                   <span><span className="text-ink">{r.missingParams.length > 1 ? `${r.missingParams.length} paramètres fiscaux ${year} manquants` : `1 paramètre fiscal ${year} manquant`}</span></span></Link></li>}
@@ -198,7 +214,7 @@ export function DetailBody({ r, year, k, own, opportunities }: { r: TaxResult; y
       <TaxLines lines={r.lines.filter((l) => /^(costs|maint)\d/.test(l.id))} title="Lignes" empty="Aucun frais déduit." />
     </div>
   );
-  if (k === "calcul") return <TaxLines lines={r.lines.filter((l) => l.section === "calcul")} title="Calcul de l'impôt" />;
+  if (k === "calcul") return <div className="space-y-6"><TaxBrackets r={r} /><TaxLines lines={r.lines.filter((l) => l.section === "calcul")} title="Ligne par ligne" /></div>;
   if (k === "placements") return (
     <div className="space-y-6">
       <TaxLines lines={r.lines.filter((l) => l.section === "placements")} title="Placements dans la fiche" empty="Aucun revenu de placement." />
@@ -209,7 +225,7 @@ export function DetailBody({ r, year, k, own, opportunities }: { r: TaxResult; y
     <div className="space-y-3 text-small">
       <p>Déjà payé : <strong className="tabular-nums"><Amount value={r.ipp.credits} digits={0} /></strong></p>
       <TaxLines lines={r.lines.filter((l) => /précompte|versement/i.test(l.label))} title="Lignes" empty="Aucun précompte saisi." />
-      {own && <Link className="underline" href={`/parametres/profil-fiscal?annee=${year}#salaire`}>Salaire mois par mois</Link>}
+      {own && <Link className="underline" href={`/parametres/profil-fiscal?annee=${year}#salaire`}>Fiches de paie, mois par mois</Link>}
     </div>
   );
   return <TaxOpportunities list={opportunities} onState={own?.setOppState} />;

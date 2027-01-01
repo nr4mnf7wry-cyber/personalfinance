@@ -646,3 +646,26 @@ html.is-consulting .planner-row > :is(.planner-handle, .planner-check)[data-edit
 .tax-mode-value { font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; } .tax-mode-value small { font-size: 0.8125rem; font-weight: 400; margin-right: 4px; }
 .tax-mode-sub { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: rgb(var(--c-muted)); }
 @media (max-width: 479px) { .tax-modes > button { padding: 12px 10px; } .tax-mode-value small { display: block; } }
+
+/* Impôts › Salaire : un mois en une barre, l'année en un tableau, le calcul dans un tiroir */
+.pay { display: grid; gap: 14px; padding-bottom: 8px; }
+.pay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pay-start { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; } .pay-start p:empty { display: none; }
+.pay-month { display: grid; gap: 14px; width: 100%; padding: 16px 18px; border-radius: 14px; text-align: left; background: rgb(var(--c-gray-100)); transition: background-color var(--motion-base) var(--ease-standard); }
+.pay-month:hover { background: rgb(var(--c-gray-200)); }
+.pay-figs { display: flex; justify-content: space-between; gap: 16px; } .pay-figs > span { display: grid; gap: 2px; font-size: 1.5rem; line-height: 1.875rem; font-weight: 600; letter-spacing: -0.015em; color: rgb(var(--c-ink)); }
+.pay-figs small { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 400; letter-spacing: 0; color: rgb(var(--c-muted)); } .pay-figs .is-net { text-align: right; }
+.pay-track { display: flex; gap: 2px; height: 12px; } .pay-track > span { flex-basis: 0; min-width: 2px; border-radius: 3px; transition: flex-grow var(--motion-base) var(--ease-standard); }
+.pay-bar .is-net { background: rgb(var(--c-ink)); } .pay-bar .is-tax { background: rgb(var(--c-accent)); } .pay-bar .is-ssc { background: rgb(var(--c-gray-400)); }
+.pay-bar dl { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 10px; font-size: 0.8125rem; } .pay-bar dl > div { display: inline-flex; align-items: baseline; gap: 8px; }
+.pay-bar dt { display: inline-flex; align-items: center; gap: 6px; color: rgb(var(--c-muted)); } .pay-bar dt i { width: 9px; height: 9px; border-radius: 3px; } .pay-bar dd { font-weight: 500; color: rgb(var(--c-ink)); }
+.pay-table { width: 100%; font-size: 0.875rem; } .pay-table :where(th, td) { padding: 9px 0 9px 12px; text-align: right; white-space: nowrap; } .pay-table :where(th, td):first-child { padding-left: 0; text-align: left; }
+.pay-table thead th { padding-block: 4px; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); } .pay-table tbody tr { position: relative; border-top: 1px solid var(--border); } .pay-table tbody th { font-weight: 500; color: rgb(var(--c-ink)); } .pay-table tbody th small { font-size: inherit; font-weight: 400; color: rgb(var(--c-muted)); }
+.pay-table tbody button::after { content: ""; position: absolute; inset: 0; } .pay-table tbody tr:hover { background: rgb(var(--c-gray-50)); } .pay-table tfoot :where(th, td) { border-top: 1px solid rgb(var(--c-gray-400)); font-weight: 600; color: rgb(var(--c-ink)); }
+@media (max-width: 767px) { .pay-wide { display: none; } }
+.pay-steps { font-size: 0.875rem; border-bottom: 1px solid var(--border); } .pay-steps > * { border-top: 1px solid var(--border); } .pay-steps > div, .pay-steps summary { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 2px; list-style: none; } .pay-steps summary { cursor: pointer; } .pay-steps summary::-webkit-details-marker { display: none; } .pay-steps summary:hover { background: rgb(var(--c-gray-50)); }
+.pay-steps .is-total { font-weight: 600; } .pay-step-label small { display: block; font-size: 0.8125rem; font-weight: 400; color: rgb(var(--c-muted)); } .pay-steps summary .pay-step-label::after { content: "›"; margin-left: 6px; color: rgb(var(--c-muted)); } .pay-steps summary .pay-step-label:has(small)::after { content: none; } .pay-steps summary small::after { content: " ›"; }
+.pay-settle { display: grid; gap: 6px; font-size: 0.875rem; } .pay-settle > div { display: flex; justify-content: space-between; } .pay-settle dt { color: rgb(var(--c-muted)); } .pay-settle > div:last-child { font-weight: 600; } .pay-settle > div:last-child dt { color: rgb(var(--c-ink)); }
+.pay-live { flex: 1; display: grid; font-size: 1.25rem; line-height: 1.5rem; font-weight: 600; color: rgb(var(--c-ink)); } .pay-live small { font-size: 0.75rem; line-height: 1rem; font-weight: 400; color: rgb(var(--c-muted)); }
+.brackets { display: grid; gap: 2px; font-size: 0.875rem; } .brackets li { display: grid; grid-template-columns: 3.75rem minmax(0, 9.5rem) minmax(2rem, 1fr) 4.5rem; align-items: center; gap: 12px; padding: 6px 0; } .brackets .is-off { opacity: 0.5; }
+.brackets-range { color: rgb(var(--c-muted)); font-variant-numeric: tabular-nums; white-space: nowrap; } .brackets-bar { height: 10px; border-radius: 3px; background: rgb(var(--c-gray-100)); overflow: hidden; } .brackets-bar > span { display: block; height: 100%; background: rgb(var(--c-accent)); } .brackets-tax { text-align: right; font-variant-numeric: tabular-nums; }

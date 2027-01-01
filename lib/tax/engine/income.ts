@@ -19,16 +19,16 @@ export function personIncomes(ctx: Ctx): PersonResult[] {
         lines.push({ id: `gross${i}`, section: "revenus", label: `Rémunérations brutes${who}`, amount: null, status: "manquant", treatment: "Imposable au barème", source: "Profil fiscal", rule: "Montant de la fiche 281.10 ou cumul des fiches de paie.", inputs: [], params: [], person: i });
       } else {
         gross = e.grossTaxable * f;
-        lines.push({ id: `gross${i}`, section: "revenus", label: `Rémunérations brutes imposables${who}`, amount: r2(gross), status: f !== 1 ? "estime" : "saisi",
-          treatment: "Imposable au barème progressif (après cotisations et frais professionnels)", source: "Profil fiscal (fiche 281.10 ou fiches de paie)",
-          rule: f !== 1 ? `Montant saisi × 12 / ${e.monthsCovered} mois (projection annuelle)` : "Montant saisi",
+        lines.push({ id: `gross${i}`, section: "revenus", label: `Rémunérations brutes imposables${who}`, amount: r2(gross), status: f !== 1 || e.estimated ? "estime" : "saisi",
+          treatment: "Imposable au barème progressif (après cotisations et frais professionnels)", source: e.estimated ? "Votre salaire" : "Profil fiscal (fiche 281.10 ou fiches de paie)",
+          rule: e.estimated ? "12 mois, 13e mois et pécule ; les fiches de paie saisies remplacent le calcul" : f !== 1 ? `Montant saisi × 12 / ${e.monthsCovered} mois (projection annuelle)` : "Montant saisi",
           inputs: [{ label: "Montant saisi", value: e.grossTaxable, source: "Profil fiscal" }, ...(f !== 1 ? [{ label: "Mois couverts", value: e.monthsCovered ?? null, source: "Profil fiscal" }] : []),
             ...(e.benefitsIncluded != null ? [{ label: "dont avantages de toute nature", value: e.benefitsIncluded, source: "Profil fiscal" }] : [])],
           params: [], person: i });
         const sscRate = P.get("ssc.employee.rate");
         if (e.socialContrib != null) {
           ssc = e.socialContrib * f;
-          lines.push({ id: `ssc${i}`, section: "revenus", label: `Cotisations sociales personnelles (ONSS)${who}`, amount: r2(ssc), status: f !== 1 ? "estime" : "saisi", treatment: "Déduites du brut imposable", source: "Profil fiscal", rule: f !== 1 ? "Montant saisi projeté sur 12 mois" : "Montant saisi", inputs: [{ label: "Montant saisi", value: e.socialContrib, source: "Profil fiscal" }], params: [], person: i });
+          lines.push({ id: `ssc${i}`, section: "revenus", label: `Cotisations sociales personnelles (ONSS)${who}`, amount: r2(ssc), status: f !== 1 || e.estimated ? "estime" : "saisi", treatment: "Déduites du brut imposable", source: e.estimated ? "Votre salaire" : "Profil fiscal", rule: f !== 1 ? "Montant saisi projeté sur 12 mois" : "Montant saisi", inputs: [{ label: "Montant saisi", value: e.socialContrib, source: "Profil fiscal" }], params: [], person: i });
         } else if (sscRate.v != null) {
           const base = Math.max(gross - (e.benefitsIncluded ?? 0) * f, 0);
           ssc = base * sscRate.v / 100;

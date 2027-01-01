@@ -7,12 +7,15 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import CurrencyInput from "@/components/ui/CurrencyInput";
 import { MONTH_SHORT } from "@/lib/budget/categories";
+import { householdOf } from "@/lib/tax/net";
 import { categorySuggestions, emptyLedger, estimateLine, GAP_CHECKLIST, KIND_LABEL, LINK_LABEL, linkedCategoryTotals, salaryPersonOf, yearToDate, type Ledger, type MonthEstimate, type SalaryLine, type SourceBadge } from "@/lib/tax/salary";
 
 const BADGE: Record<SourceBadge, string> = { "Saisie mensuelle": "bg-gray-100 text-gray-700", "Fiche de paie": "bg-positive-soft text-positive", Calculé: "bg-info-soft text-info", Estimé: "bg-cream text-accent-strong", Manuel: "bg-gray-100 text-gray-600" };
 const Badge = ({ b }: { b: SourceBadge | null }) => (b ? <span className={`ml-1 rounded px-1 py-px text-[10px] font-medium whitespace-nowrap ${BADGE[b]}`}>{b}</span> : null);
 const STATUS_CLS: Record<string, string> = { Réel: "text-positive", Estimé: "text-accent-strong", "À vérifier": "text-warning", Incomplet: "text-muted" };
 
+/** Situation familiale d'après le profil fiscal ; état civil inconnu : pas de contrôle du précompte. */
+const homeOf = (t: TaxSheet, ledger: Ledger, person: number) => (t.counted?.marital ? householdOf(t.counted, person, ledger.pay?.[String(person)]) : null);
 export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
   const { ledger: raw, update, encryption, state } = t.salary;
   const ledger = raw ?? emptyLedger();
@@ -32,7 +35,7 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
   if (!encryption) return <p className="text-sm text-warning">Chiffrement non configuré</p>;
 
   const setLine = (id: string, patch: Partial<SalaryLine>) => update({ ...ledger, lines: ledger.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
-  const missingScale = lines.map((l) => estimateLine(l, t.params, year)).find((e) => e.theoreticalMissing.length && e.line.kind === "normal");
+  const missingScale = lines.map((l) => estimateLine(l, t.params, year, homeOf(t, ledger, l.person))).find((e) => e.theoreticalMissing.length && e.line.kind === "normal");
 
   return (
     <div className="space-y-10">
@@ -94,7 +97,7 @@ export default function TaxSalary({ t, year }: { t: TaxSheet; year: number }) {
 
 function PersonTable({ person, lines, t, year, ledger, update, open, setOpen, setLine }: { person: number; lines: SalaryLine[]; t: TaxSheet; year: number; ledger: Ledger; update: (l: Ledger) => void;
   open: string | null; setOpen: (id: string | null) => void; setLine: (id: string, p: Partial<SalaryLine>) => void }) {
-  const ytd = useMemo(() => yearToDate(lines, t.params, year, person), [lines, t.params, year, person]);
+  const ytd = useMemo(() => yearToDate(lines, t.params, year, person, homeOf(t, ledger, person)), [lines, t.params, year, person, t.counted, ledger.pay]); // eslint-disable-line react-hooks/exhaustive-deps
   const est = [...ytd.estimates].sort((a, b) => a.line.month - b.line.month);
   const f = ledger.form28110[String(person)] ?? { gross: null, onss: null, withholding: null };
   const setForm = (p: Partial<typeof f>) => update({ ...ledger, form28110: { ...ledger.form28110, [String(person)]: { ...f, ...p } } });

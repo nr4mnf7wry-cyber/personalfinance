@@ -8,7 +8,7 @@ import Amount from "@/components/ui/Amount";
 import Masked from "@/components/ui/Masked";
 import { formatDate, formatNumber } from "@/lib/format";
 import { msg } from "@/lib/i18n/tax";
-import { STATUS_LABEL, type Line, type LineStatus } from "@/lib/tax/engine";
+import { STATUS_LABEL, type Line, type LineStatus, type UsedParam } from "@/lib/tax/engine";
 
 const STATUS_STYLE: Record<LineStatus, string> = {
   saisi: "bg-gray-100 text-gray-600", repris: "bg-info-soft text-info", calcule: "bg-positive-soft text-positive",
@@ -23,6 +23,21 @@ export function KindBadge({ kind }: { kind: "reel" | "estimation" | "provisoire"
   const s = { reel: "bg-gray-100 text-gray-700", estimation: "bg-cream text-accent-strong", provisoire: "bg-warning-soft text-warning", scenario: "bg-info-soft text-info" }[kind];
   const l = { reel: "Réel", estimation: "Estimation", provisoire: "Provisoire", scenario: "Scénario" }[kind];
   return <span className={clsx("inline-block rounded px-1.5 py-0.5 text-caption font-medium", s)}>{l}</span>;
+}
+
+/** Paramètres lus par un calcul : valeur, statut, source et date. */
+export function ParamList({ params }: { params: (Pick<UsedParam, "key" | "label" | "value" | "status" | "sourceLabel" | "sourceUrl" | "checkedAt"> & { provisional?: boolean })[] }) {
+  return (
+    <ul className="space-y-1">
+      {params.map((p) => (
+        <li key={p.key} className="text-muted">
+          {p.label} : <strong className="text-ink tabular-nums money">{p.value == null ? "inconnu" : formatNumber(p.value)}</strong>{" "}
+          <span className={clsx("rounded px-1", p.provisional ? "bg-warning-soft text-warning" : p.status === "checked" ? "bg-positive-soft text-positive" : "bg-warning-soft text-warning")}>{p.provisional ? "provisoire (année précédente)" : p.status === "checked" ? "vérifié" : "à vérifier"}</span>
+          <br />{p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{p.sourceLabel}</a> : p.sourceLabel}{p.checkedAt && ` · ${formatDate(p.checkedAt)}`}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const fmtVal = (v: number | string | null) => v == null ? <span className="text-muted">{msg("tax.taxLines.non_renseigne")}</span> : typeof v === "string" ? <Masked text={v} /> : <span className="money tabular-nums">{formatNumber(v)}</span>;
@@ -65,15 +80,7 @@ export default function TaxLines({ lines, title, empty }: { lines: Line[]; title
                   <div>
                     <p className="font-medium text-ink mb-0.5">{msg("tax.taxLines.parametres")}</p>
                     {l.params.length ? (
-                      <ul className="space-y-1">
-                        {l.params.map((p) => (
-                          <li key={p.key} className="text-muted">
-                            {p.label} : <strong className="text-ink tabular-nums money">{p.value == null ? "inconnu" : formatNumber(p.value)}</strong>{" "}
-                            <span className={clsx("rounded px-1", p.provisional ? "bg-warning-soft text-warning" : p.status === "checked" ? "bg-positive-soft text-positive" : "bg-warning-soft text-warning")}>{p.provisional ? "provisoire (année précédente)" : p.status === "checked" ? "vérifié" : "à vérifier"}</span>
-                            <br />{p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{p.sourceLabel}</a> : p.sourceLabel}{p.checkedAt && ` · ${formatDate(p.checkedAt)}`}
-                          </li>
-                        ))}
-                      </ul>
+                      <ParamList params={l.params} />
                     ) : <p className="text-muted">{msg("tax.taxLines.aucun_parametre_montant_saisi")}</p>}
                   </div>
                 </div>

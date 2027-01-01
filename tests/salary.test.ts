@@ -23,7 +23,7 @@ describe("estimation mensuelle", () => {
     const pp = [P("pp.profcosts.rate", 30), P("pp.profcosts.max", 6000), P("pp.bracket1.upper", 15000), P("pp.bracket2.upper", 27000), P("pp.bracket3.upper", 47000),
       P("pp.rate1", 25), P("pp.rate2", 40), P("pp.rate3", 45), P("pp.rate4", 50), P("pp.base_reduction", 2800)];
     // annuel 41 726,40 ; frais min(12 517,92 ; 6 000) = 6 000 → 35 726,40 ; impôt 3 750 + 4 800 + 8 726,40×45 % = 12 476,88 ; −2 800 → 9 676,88 / 12 = 806,41
-    expect(theoreticalWithholding(3477.2, pp, 2026).value).toBe(806.41);
+    expect(theoreticalWithholding(line({}), [...base, ...pp], 2026).value).toBe(806.41);
     const r = estimateLine(line({}), [...base, ...pp], 2026);
     expect(r.gap).toBe(70.79); expect(r.unexplained).toBe(true);
   });

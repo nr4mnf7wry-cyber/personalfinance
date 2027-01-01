@@ -4,13 +4,14 @@
 //  Imposable estimé    = brut − ONSS + avantages de toute nature
 //  Précompte déduit    = brut − ONSS − CSSS − autres retenues personnelles + indemnités nettes − net perçu
 //                        (sans fiche de paie, la CSSS est inconnue : le montant obtenu = précompte + CSSS, signalé comme tel)
-//  Précompte théorique = formule-clé de l'annexe III (paramètres pp.*) ; paramètre manquant → indisponible, jamais deviné.
+//  Précompte théorique = formule-clé de l'annexe III (lib/tax/net) ; paramètre manquant → indisponible, jamais deviné.
 //  Un écart au-delà de la tolérance est montré « Écart non expliqué » : il n'est JAMAIS versé en silence dans « impôts payés ».
 import { r2 } from "@/lib/num";
+import { householdOf, monthPay, yearPay, type Household, type PayKind } from "@/lib/tax/net";
 import { getParam, type TaxParam } from "@/lib/tax/params";
+import { emptyProfile, type TaxProfile } from "@/lib/tax/profile";
 import { SALARY_KINDS } from "@/lib/tax/salaryKinds";
 import type { SalaryLine, Ledger } from "@/lib/tax/salarySchema";
-import { scale } from "@/lib/tax/scale";
 export { SALARY_KINDS };
 
 export type SalaryKind = (typeof SALARY_KINDS)[number];
@@ -22,19 +23,13 @@ export const RECONCILE_TOLERANCE = 25;
 export type { SalaryLine, Ledger } from "@/lib/tax/salarySchema";
 export type SourceBadge = "Saisie mensuelle" | "Fiche de paie" | "Calculé" | "Estimé" | "Manuel";
 
-/** Précompte théorique mensuel (formule-clé simplifiée : isolé, sans réductions familiales). null + raisons si un paramètre manque. */
-export function theoreticalWithholding(monthlyTaxable: number, params: TaxParam[], year: number) {
-  const keys = ["pp.profcosts.rate", "pp.profcosts.max", "pp.bracket1.upper", "pp.bracket2.upper", "pp.bracket3.upper", "pp.rate1", "pp.rate2", "pp.rate3", "pp.rate4", "pp.base_reduction"];
-  const got = keys.map((k) => getParam(params, k, year));
-  const missing = got.filter((g) => !g.ok).map((g) => (g as { reason: string }).reason);
-  if (missing.length) return { value: null, missing };
-  const v = got.map((g) => (g as { value: number }).value);
-  const annual = monthlyTaxable * 12;
-  const costs = Math.min(annual * v[0] / 100, v[1]);
-  const tax = scale(annual - costs, [v[2], v[3], v[4]], [v[5], v[6], v[7], v[8]]);
-  if (tax == null) return { value: null, missing: ["Barème incomplet"] };
-  return { value: r2(Math.max(0, tax - v[9]) / 12), missing: [] as string[] };
+/** Précompte théorique d'un mois normal, d'après sa situation familiale (lib/tax/net). null + raisons si un paramètre manque. */
+export function theoreticalWithholding(line: SalaryLine, params: TaxParam[], year: number, h: Household = ALONE) {
+  const of = (csss?: number) => monthPay(line.gross ?? 0, line.payslip?.benefitsInKind ?? line.benefitsInKind ?? 0, line.month, h, params, year, { csss });
+  const full = of(), r = full.ok ? full : of(0); // sans barème de la cotisation spéciale : le précompte seul
+  return r.ok ? { value: r.pay.withholding, csss: full.ok ? full.pay.csss : null, missing: [] as string[] } : { value: null, csss: null, missing: r.missing };
 }
+const ALONE: Household = { joint: false, spouseIncome: true, children: 0, singleParent: false, disabled: false };
 
 export type MonthEstimate = {
   line: SalaryLine; status: "Réel" | "Estimé" | "À vérifier" | "Incomplet";
@@ -45,7 +40,8 @@ export type MonthEstimate = {
   countsAsPaid: boolean;  // compte dans « précompte payé » (fiche de paie, ou estimation confirmée par vous)
 };
 
-export function estimateLine(line: SalaryLine, params: TaxParam[], year: number): MonthEstimate {
+/** `h` : situation familiale ; null = inconnue ici, pas de contrôle du précompte (un écart serait faux). */
+export function estimateLine(line: SalaryLine, params: TaxParam[], year: number, h?: Household | null): MonthEstimate {
   const notes: string[] = []; const ps = line.payslip;
   if (line.gross == null) return { line, status: "Incomplet", onss: null, onssBadge: null, taxable: null, withholding: null, withholdingBadge: null, includesCsss: false,
     theoretical: null, theoreticalMissing: [], gap: null, unexplained: false, notes: ["Brut mensuel non saisi"], countsAsPaid: false };
@@ -66,10 +62,10 @@ export function estimateLine(line: SalaryLine, params: TaxParam[], year: number)
     withholdingBadge = "Estimé";
     if (withholding < 0) notes.push("Net supérieur au brut moins l'ONSS : indemnités nettes non saisies ?");
   } else if (line.net == null) notes.push("Net perçu non saisi");
-  const th = taxable != null && line.kind === "normal" ? theoreticalWithholding(taxable, params, year) : { value: null, missing: line.kind === "normal" ? [] : ["Précompte théorique calculé pour les mois normaux uniquement (taux exceptionnels sinon)"] };
+  const th = taxable != null && line.kind === "normal" && h !== null ? theoreticalWithholding(line, params, year, h) : { value: null, csss: null, missing: line.kind === "normal" ? [] : ["Précompte théorique calculé pour les mois normaux uniquement (taux exceptionnels sinon)"] };
   let gap: number | null = null;
   if (withholding != null && th.value != null) {
-    gap = r2(withholding - th.value);
+    gap = r2(withholding - th.value - (includesCsss ? th.csss ?? 0 : 0));
     if (includesCsss) notes.push("L'estimation inclut la cotisation spéciale de sécurité sociale (CSSS).");
   }
   const unexplained = gap != null && Math.abs(gap) > RECONCILE_TOLERANCE;
@@ -91,8 +87,8 @@ export const GAP_CHECKLIST = [
 ];
 
 /** Cumul de l'année par personne (pour la fiche fiscale). Seuls les montants qui comptent comme payés entrent dans le précompte. */
-export function yearToDate(lines: SalaryLine[], params: TaxParam[], year: number, person: number) {
-  const est = lines.filter((l) => l.person === person).map((l) => estimateLine(l, params, year));
+export function yearToDate(lines: SalaryLine[], params: TaxParam[], year: number, person: number, h?: Household | null) {
+  const est = lines.filter((l) => l.person === person).map((l) => estimateLine(l, params, year, h));
   const months = new Set(est.filter((e) => e.line.kind === "normal" && e.line.gross != null).map((e) => e.line.month));
   const s = (f: (e: MonthEstimate) => number | null) => r2(est.reduce((a, e) => a + (f(e) ?? 0), 0));
   const incomplete = est.filter((e) => e.taxable == null).length;
@@ -132,12 +128,19 @@ export function salaryPersonOf(ledger: Ledger | null, category: string): number 
   return SALARY_RE.test(category) ? 0 : null;
 }
 export const lineId = (month: number, person: number) => `${month}-${person}`;
-export const emptyLedger = (): Ledger => ({ lines: [], salaryCategories: [], form28110: {}, categoryLinks: {} });
+export const emptyLedger = (): Ledger => ({ lines: [], salaryCategories: [], form28110: {}, pay: {}, categoryLinks: {} });
 
 /** Montants à reporter dans la fiche fiscale (personne `person`), de sorte que la projection annuelle du moteur
  *  (montant × 12 / mois couverts) donne : mois normaux projetés sur 12 + mois particuliers comptés UNE fois.
  *  → montant reporté = Σ mois normaux + Σ mois particuliers × m / 12 (m = mois normaux saisis). null si rien d'exploitable. */
-export type SalarySummary = { monthsCovered: number; grossTaxable: number | null; socialContrib: number | null; withholding: number | null; pendingWithholding: boolean };
+export type SalarySummary = { monthsCovered: number; grossTaxable: number | null; socialContrib: number | null; withholding: number | null; pendingWithholding: boolean;
+  /** année complétée par « Votre salaire » (calculée, pas une fiche 281.10) */ estimated?: boolean; csss?: number; benefits?: number; workBonusA?: number; workBonusB?: number; thirteenth?: number; holidayPay?: number };
+/** L'année pour la fiche fiscale : complétée par « Votre salaire » s'il est renseigné, sinon les seuls mois saisis. */
+export function salarySummary(ledger: Ledger, params: TaxParam[], year: number, person: number, profile: TaxProfile | null): SalarySummary | null {
+  const pay = ledger.pay?.[String(person)]; const r = pay ? yearPay(ledger.lines, pay, householdOf(profile ?? emptyProfile(), person, pay), params, year, person) : null; if (!r?.ok) return profileFromSalary(ledger.lines, params, year, person);
+  const { total: t, rows, bonusA, bonusB } = r.year; const of = (k: PayKind) => rows.find((x) => x.kind === k)?.gross;
+  return { monthsCovered: 12, grossTaxable: r2(t.gross + t.benefits), socialContrib: t.onss, withholding: t.withholding, pendingWithholding: false, estimated: true, csss: t.csss, benefits: t.benefits, workBonusA: bonusA, workBonusB: bonusB, thirteenth: of("treizieme"), holidayPay: of("pecule") };
+}
 export function profileFromSalary(lines: SalaryLine[], params: TaxParam[], year: number, person: number) {
   const est = lines.filter((l) => l.person === person && l.gross != null).map((l) => estimateLine(l, params, year));
   const normal = est.filter((e) => e.line.kind === "normal"); const special = est.filter((e) => e.line.kind !== "normal");

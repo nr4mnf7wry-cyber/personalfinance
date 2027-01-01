@@ -14,6 +14,12 @@ export function getParam(params: TaxParam[], key: string, incomeYear: number, re
   return { ok: true, value: p.value, param: p, verified: p.status === "checked" };
 }
 
+/** Année ouverte d'office : la plus récente dont le barème de l'impôt est publié (en janvier, encore l'année passée). */
+export function defaultTaxYear(params: TaxParam[], now: number): number {
+  const has = (y: number) => ["ipp.rate1", "ipp.bracket1.upper"].every((k) => getParam(params, k, y).ok);
+  return Math.max(...params.filter((p) => p.key === "ipp.rate1" && p.incomeYear <= now && has(p.incomeYear)).map((p) => p.incomeYear), 0) || now;
+}
+
 /** Épargne-pension : versements de l'année face au plafond du régime choisi. */
 export function pensionSavingsStatus(params: TaxParam[], incomeYear: number, contributed: number, regime: "30" | "25") {
   const ceiling = getParam(params, `pension.ceiling_${regime}`, incomeYear);

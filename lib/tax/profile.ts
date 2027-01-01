@@ -30,6 +30,7 @@ export const employeeSchema = z.object({
   actualCosts: pos,           // frais professionnels réels (si vous comptez les prouver)
   commuteKmOneWay: pos,       // aide à la comparaison frais réels / forfait
   monthsCovered: z.number().int().min(1).max(12).nullable(), // nombre de mois couverts par les montants saisis
+  estimated: z.boolean().optional(), // montants calculés d'après « Votre salaire » (jamais enregistré : ajouté au moment du calcul)
   // Éléments exonérés (contrôle des plafonds uniquement, ils ne sont pas imposés)
   mealVoucherCount: pos, mealVoucherEmployerPart: pos,
   teleworkMonthly: pos, bikeKmAllowance: pos, bikeAllowance: pos, commuteAllowance: pos, cao90Bonus: pos,

@@ -17,9 +17,10 @@ function parseTuple(t: string): (string | number | null)[] {
   return out;
 }
 
-export function loadTaxParams(): TaxParam[] {
+/** `salary` : avec les paramètres du brut au net (07), ajoutés après l'enregistrement des résultats de référence. */
+export function loadTaxParams(salary = false): TaxParam[] {
   const list: TaxParam[] = [];
-  for (const f of ["02_tax_parameters.sql", "03_tax_sheet_parameters.sql", "05_audit_parameters.sql", "06_cgt_parameters.sql"]) {
+  for (const f of ["02_tax_parameters.sql", "03_tax_sheet_parameters.sql", "05_audit_parameters.sql", "06_cgt_parameters.sql", ...(salary ? ["07_salary_parameters.sql"] : [])]) {
     const sql = readFileSync(join(process.cwd(), "prisma", "data", f), "utf8");
     const header = sql.match(/INSERT INTO "TaxParameter" \(([^)]*)\)/)![1].split(",").map((c) => c.replace(/"/g, "").trim());
     for (const line of sql.split("\n")) {

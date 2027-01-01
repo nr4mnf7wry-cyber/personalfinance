@@ -13,7 +13,7 @@ export default function SalaryInline({ ledger, update, encryption, year, month, 
   const id = lineId(month, person);
   const line = ledger.lines.find((l) => l.id === id) ?? null;
   const prev = useMemo(() => [...ledger.lines].filter((l) => l.person === person && l.month < month && l.gross != null && l.kind === "normal").sort((a, b) => b.month - a.month)[0] ?? null, [ledger, person, month]);
-  const est = useMemo(() => (line ? estimateLine({ ...line, net }, params, year) : null), [line, net, params, year]);
+  const est = useMemo(() => (line ? estimateLine({ ...line, net }, params, year, null) : null), [line, net, params, year]);
   if (!encryption) return <p className="text-caption text-muted px-1">Chiffrement non configuré</p>;
   function put(patch: Partial<NonNullable<typeof line>>) {
     const base = line ?? { id, month, person, kind: "normal" as SalaryKind, gross: null, net, benefitsInKind: null, payslip: null, useEstimate: false };

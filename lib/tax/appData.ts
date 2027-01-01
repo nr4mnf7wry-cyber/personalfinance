@@ -108,6 +108,8 @@ export function fillSalary(p: TaxProfile, i: number, s: SalarySummary | null, li
   e.grossTaxable = s.grossTaxable; e.monthsCovered = s.monthsCovered; linked.add(`p${i}.gross`);
   if (e.socialContrib == null && s.socialContrib != null) { e.socialContrib = s.socialContrib; linked.add(`p${i}.ssc`); }
   if (e.withholding == null && s.withholding != null) { e.withholding = s.withholding; linked.add(`p${i}.withholding`); }
+  if (!s.estimated) return;
+  e.estimated = true; e.csssWithheld ??= s.csss ?? null; e.benefitsIncluded ??= s.benefits || null; e.workBonusA ??= s.workBonusA || null; e.workBonusB ??= s.workBonusB || null; e.thirteenth ??= s.thirteenth ?? null; e.holidayPay ??= s.holidayPay ?? null;
 }
 /** Prêt du profil ↔ dette : par identifiant ; une dette réunie dans un compte à deux en a reçu un nouveau, elle est alors
  *  reconnue à son nom, sinon à son année si une seule correspond. */
