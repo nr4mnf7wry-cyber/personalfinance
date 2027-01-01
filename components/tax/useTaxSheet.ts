@@ -17,7 +17,7 @@ import { diffResults, summarize, hashInputs } from "@/lib/tax/engine";
 import type { InterestLine } from "@/lib/tax/investments";
 import { rankOpportunities } from "@/lib/tax/opportunities";
 import type { TaxProfile } from "@/lib/tax/profile";
-import { profileFromSalary } from "@/lib/tax/salary";
+import { salarySummary } from "@/lib/tax/salary";
 import { useTaxCompute } from "@/lib/tax/useTaxCompute";
 
 type Change = { label: string; before: number | null; after: number | null; delta: number };
@@ -97,7 +97,7 @@ export function useTaxSheet(year: number) {
   const linked = useMemo(() => {
     if (!calcProfile || !app) return null;
     const out = withLinkedData(alone ? ownProfile(calcProfile, alone) : calcProfile, app);
-    if (salary.ledger) out.profile.persons.forEach((_, i) => fillSalary(out.profile, i, profileFromSalary(salary.ledger!.lines, params, year, i), out.linked));
+    if (salary.ledger) out.profile.persons.forEach((_, i) => fillSalary(out.profile, i, salarySummary(salary.ledger!, params, year, i, out.profile), out.linked));
     return out;
   }, [calcProfile, app, salary.ledger, params, year, alone]);
   // Moteur fiscal dans un Web Worker, mémorisé par empreinte des entrées (lib/tax/useTaxCompute.ts)

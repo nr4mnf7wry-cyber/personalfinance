@@ -9,7 +9,7 @@ import { answerSharing, requireCouple, viewOf } from "@/lib/server/taxSharing";
 import type { TaxShare } from "@/lib/tax/couple";
 import type { TaxParam } from "@/lib/tax/params";
 import { profileSchema } from "@/lib/tax/profile";
-import { profileFromSalary } from "@/lib/tax/salary";
+import { salarySummary } from "@/lib/tax/salary";
 import { ledgerSchema } from "@/lib/tax/salarySchema";
 
 // GET /api/tax/couple?annee=2026 → les deux fiches, seulement avec l'accord des deux. De l'autre personne : son profil fiscal,
@@ -27,7 +27,7 @@ async function getHandler(req: Request) {
     const profile = p ? profileSchema.safeParse(JSON.parse(decrypt(p.dataEnc) ?? "null")) : null; if (profile && !profile.success) return unreadable("Profil fiscal", m.id);
     const ledger = l ? ledgerSchema.safeParse(JSON.parse(decrypt(l.dataEnc) ?? "null")) : null; if (ledger && !ledger.success) return unreadable("Salaire", m.id);
     const lines = interest.filter((x) => x.userId === m.id).map((x) => openInterest(x as any)); if (lines.some((x) => !x)) return unreadable("Intérêts", m.id);
-    const sum = (person: number) => (ledger?.data ? profileFromSalary(ledger.data.lines, params as unknown as TaxParam[], year, person) : null);
+    const sum = (person: number) => (ledger?.data ? salarySummary(ledger.data, params as unknown as TaxParam[], year, person, profile?.data ?? null) : null);
     out.push({ id: m.id, name: m.name, profile: profile?.data ?? null, salary: sum(0), partnerSalary: sum(1), interest: lines.map((x) => ({ incomeYear: x!.incomeYear, isRegulated: x!.isRegulated, holder: x!.holder, grossInterest: x!.grossInterest, withholdingTax: x!.withholdingTax })) as TaxShare["interest"] });
   }
   return NextResponse.json({ shares: out });

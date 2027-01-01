@@ -90,8 +90,8 @@ describe("planificateur, projets, salaire, placements", () => {
   });
   it("salaire : regroupement net + sous-lignes, mémo brut ; échéancier au dernier net connu ; pécule de N-1", () => {
     const line = (month: number, kind: string, gross: number, net: number, person = 0) => ({ id: `${month}-${kind}`, month, person, kind, gross, net, benefitsInKind: null, payslip: null, useEstimate: false });
-    const n1: Ledger = { lines: [...Array.from({ length: 12 }, (_, i) => line(i + 1, "normal", 4000, 2600)), line(6, "pecule", 3600, 2100)] as any, salaryCategories: [], form28110: {}, categoryLinks: {} };
-    const n: Ledger = { lines: Array.from({ length: 5 }, (_, i) => line(i + 1, "normal", 4080, 2650)) as any, salaryCategories: [], form28110: {}, categoryLinks: {} };
+    const n1: Ledger = { lines: [...Array.from({ length: 12 }, (_, i) => line(i + 1, "normal", 4000, 2600)), line(6, "pecule", 3600, 2100)] as any, salaryCategories: [], form28110: {}, pay: {}, categoryLinks: {} };
+    const n: Ledger = { lines: Array.from({ length: 5 }, (_, i) => line(i + 1, "normal", 4080, 2650)) as any, salaryCategories: [], form28110: {}, pay: {}, categoryLinks: {} };
     const p = salaryInputs({ n1, n }, asOf, [{ index: 0, label: "Vous" }, { index: 1, label: "Partenaire" }]);
     expect(p.lines.map((l) => l.key)).toEqual(["rev:salary:0", "rev:salary:0:normal", "rev:salary:0:pecule", "rev:salary:0:gross"]);
     expect(p.schedules["rev:salary:0:normal"].map((s) => s.month)).toEqual([6, 7, 8, 9, 10, 11, 12]); // juin non saisi : estimé

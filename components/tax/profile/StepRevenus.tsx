@@ -1,6 +1,9 @@
 "use client";
 import clsx from "clsx";
+import dynamic from "next/dynamic";
+import { useState } from "react";
 import { Field, Num, Eur, Grid, Block, type StepProps } from "@/components/tax/profile/fields";
+import { usePay, type PayView } from "@/components/tax/usePay";
 import type { TaxSheet } from "@/components/tax/useTaxSheet";
 import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
@@ -10,15 +13,19 @@ import { msg } from "@/lib/i18n/tax";
 import { companyCarBenefit } from "@/lib/tax/benefits";
 import { emptyEmployee, type Person } from "@/lib/tax/profile";
 
+const PayDrawer = dynamic(() => import("@/components/tax/PayDrawer"));
+
 export function Revenus({ p, up, t, year }: StepProps & { t: TaxSheet; year: number }) {
+  const pays = usePay(t, year); const [open, setOpen] = useState<number | null>(null);
   return (
     <div className="space-y-5">
-      {p.persons.map((person, i) => <PersonIncome key={i} person={person} i={i} up={up} t={t} year={year} multi={p.persons.length > 1} />)}
+      {p.persons.map((person, i) => <PersonIncome key={i} person={person} i={i} up={up} t={t} year={year} multi={p.persons.length > 1} pay={pays.find((v) => v.person === i)} onPay={() => setOpen(i)} />)}
+      {open != null && <PayDrawer what="votre-salaire" v={pays.find((v) => v.person === open)} t={t} year={year} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-export function PersonIncome({ person, i, up, t, year, multi }: { person: Person; i: number; up: StepProps["up"]; t: TaxSheet; year: number; multi: boolean }) {
+export function PersonIncome({ person, i, up, t, year, multi, pay, onPay }: { person: Person; i: number; up: StepProps["up"]; t: TaxSheet; year: number; multi: boolean; pay?: PayView; onPay?: () => void }) {
   const e = person.employee;
   const set = (fn: (x: NonNullable<Person["employee"]>) => void) => up((d) => { fn(d.persons[i].employee!); });
   const car = e?.companyCar ? companyCarBenefit(t.params, year, e.companyCar) : null;
@@ -35,6 +42,7 @@ export function PersonIncome({ person, i, up, t, year, multi }: { person: Person
       </div>
       {e && (
         <Block title={`Salaire${who}`}>
+          {pay && onPay && <div className="flex flex-wrap items-center justify-between gap-3 text-small">{pay.month ? <span className="text-ink"><Amount value={pay.month.gross} digits={0} /> brut, <Amount value={pay.month.net} digits={0} /> net par mois</span> : <span />}<Button variant="secondary" onClick={onPay}>{pay.month ? "Modifier" : "Calculer d'après le brut mensuel"}</Button></div>}
           <Grid>
             <Eur label={msg("tax.stepRevenus.remunerations_brutes_imposables")} value={e.grossTaxable} onChange={(v) => set((x) => { x.grossTaxable = v; })} />
             <Num label={msg("tax.stepRevenus.nombre_de_mois_couverts")} value={e.monthsCovered} min={1} max={12} onChange={(v) => set((x) => { x.monthsCovered = v; })} />

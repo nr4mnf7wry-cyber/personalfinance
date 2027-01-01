@@ -37,3 +37,28 @@
 - Paramètres `pp.*` et `csss.monthly.single` : créés **sans valeur** (prisma/data/04_withholding_parameters.sql,
   `ON CONFLICT DO NOTHING` : vos saisies ne sont jamais écrasées). Source à utiliser : annexe III AR/CIR 92 publiée au Moniteur belge
   (modifiée en 2026 au 1er janvier, au 1er août et au 1er novembre) ; l'article Securex cité indique seulement l'existence de ces mises à jour.
+
+## Du brut au net (01/01/2027)
+
+`lib/tax/net.ts` calcule un mois de salaire, un 13e mois et un double pécule d'employé, puis l'année entière. Aucun taux dans le code : tout vient de
+`prisma/data/07_salary_parameters.sql` (valeur, source, date, statut). Une clé suffixée `#MM` remplace la clé de base à partir de ce mois (l'annexe III a changé
+en août et en novembre 2026).
+
+| Contrôle | Référence | Résultat |
+|---|---|---|
+| Brut 2 232,88 €, isolé, août 2026 | belgian-wage-calculator.vercel.app (exemple affiché) | précompte 120,91 €, net 2 101,17 € : identique |
+| Brut 3 000 €, isolé, novembre 2026 | indexo.be, « La formule-clé, pas à pas » | ONSS 281,56 €, précompte 429,40 € : identique |
+| 13e mois et pécule, réduction pour enfants | annexe III, n° 53 à 55 | tableaux du texte |
+
+**Différences voulues avec le calculateur** (mis à jour le 04/08/2026) :
+- réduction de base et réductions pour enfants en vigueur depuis le 1er novembre 2026 ;
+- pas de cotisation de solidarité de 1 % sur le double pécule : elle vise les ouvriers ;
+- taux du 13e mois et du pécule choisi d'après le salaire annuel **imposable** (annexe III, n° 53), pas après déduction des frais forfaitaires.
+
+**Ce qui prime** : montants saisis dans le profil fiscal, puis fiches de paie et brut des mois saisis, puis « Votre salaire » pour le reste de l'année.
+
+**Retenu face à l'impôt estimé** : l'impôt de la fiche est réparti entre salaire, 13e mois et pécule selon leur part de l'imposable. Montré seulement quand le
+salaire est le seul revenu et la déclaration celle d'une personne.
+
+**Non couvert** : ouvriers (pécule payé par la caisse), revenus 2027 (barème de l'impôt pas encore publié : la page s'ouvre sur 2026 et n'affiche aucun résultat
+pour 2027), bonus à l'emploi social 2027 (pas encore publié, signalé), travailleurs frontaliers, chèques-repas et budget mobilité.

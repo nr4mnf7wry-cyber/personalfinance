@@ -5,17 +5,18 @@ import Amount from "@/components/ui/Amount";
 import Button from "@/components/ui/Button";
 import Masked from "@/components/ui/Masked";
 import { msg } from "@/lib/i18n/tax";
-import type { Opportunity } from "@/lib/tax/opportunities";
+import { expired, type Opportunity } from "@/lib/tax/opportunities";
 
 type Opp = Opportunity & { userStatus?: string | null };
 const STATUS: Record<string, { label: string; cls: string }> = {
   available: { label: msg("tax.taxOpportunities.disponible"), cls: "bg-positive-soft text-positive" }, partial: { label: msg("tax.taxOpportunities.partiellement_utilisee"), cls: "bg-cream text-accent-strong" },
   used: { label: msg("tax.taxOpportunities.utilisee"), cls: "bg-gray-100 text-gray-600" }, na: { label: msg("tax.taxOpportunities.non_applicable"), cls: "bg-gray-100 text-gray-600" },
+  expired: { label: "Échue", cls: "bg-gray-100 text-gray-600" },
   done: { label: msg("tax.taxOpportunities.fait"), cls: "bg-gray-100 text-gray-600" }, ignored: { label: msg("tax.taxOpportunities.ignoree"), cls: "bg-gray-100 text-gray-600" },
 };
 
 export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; compact?: boolean; onState?: (s: "done" | "ignored" | null) => void; onSimulate?: () => void }) {
-  const st = STATUS[o.userStatus ?? o.status];
+  const st = STATUS[o.userStatus ?? (o.status !== "used" && expired(o) ? "expired" : o.status)];
   return (
     <article className={`card p-4 flex flex-col gap-2 ${o.userStatus ? "opacity-70" : ""}`}>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -46,7 +47,7 @@ export function OpportunityCard({ o, compact, onState, onSimulate }: { o: Opp; c
 }
 
 export default function TaxOpportunities({ list, onState }: { list: Opp[]; onState?: (key: string, s: "done" | "ignored" | null) => void }) {
-  const total = list.filter((o) => !o.userStatus && o.status !== "used").reduce((a, o) => a + (o.saving ?? 0), 0);
+  const total = list.filter((o) => !o.userStatus && o.status !== "used" && !expired(o)).reduce((a, o) => a + (o.saving ?? 0), 0);
   return (
     <div className="space-y-6">
       <p className="text-small">Estimation : <strong className="tabular-nums"><Amount value={total} digits={0} /></strong></p>

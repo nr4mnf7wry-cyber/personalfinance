@@ -176,6 +176,10 @@ export function findOpportunities(profile: TaxProfile, params: TaxParam[], year:
   return out;
 }
 
+/** Échéance (jj/mm/aaaa) passée : plus rien à gagner de ce côté pour cette année de revenus. */
+export function expired(o: Pick<Opportunity, "deadline">, now = new Date()): boolean {
+  const m = o.deadline?.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return !!m && new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]) + 1) <= now;
+}
 /** Classement : économie estimée × faisabilité ; les sujets non chiffrés passent après. */
 export function rankOpportunities(list: Opportunity[], states: Record<string, string> = {}) {
   return list

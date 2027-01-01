@@ -8,10 +8,14 @@ import { useTaxSheet } from "@/components/tax/useTaxSheet";
 import { fieldBase } from "@/components/ui/Field";
 import PageHeader from "@/components/ui/PageHeader";
 import { ErrorState, PageSkeleton } from "@/components/ui/States";
+import { useTaxYear } from "@/lib/hooks/useTaxYear";
 
 export default function TaxProfilePage() {
+  const sp = useSearchParams() ?? new URLSearchParams();
+  const now = new Date().getFullYear(); const known = useTaxYear(Number(sp.get("annee")) || null); return known == null ? <div className="space-y-8"><PageHeader title="Profil fiscal" /><PageSkeleton rows={6} /></div> : <Body year={known} now={now} />;
+}
+function Body({ year, now }: { year: number; now: number }) {
   const router = useRouter(); const sp = useSearchParams() ?? new URLSearchParams();
-  const now = new Date().getFullYear(); const year = Number(sp.get("annee")) || now;
   const go = (patch: Record<string, string | null>) => { const q = new URLSearchParams(sp.toString()); for (const [k, v] of Object.entries(patch)) { if (v == null) q.delete(k); else q.set(k, v); } router.replace(`/parametres/profil-fiscal?${q}`, { scroll: false }); };
   const t = useTaxSheet(year);
   return (

@@ -3,7 +3,8 @@
 // la loi désigné. Vue d'un prénom : sa déclaration seule. Lecture : chacun remplit son profil dans Paramètres.
 import { Rings, useRing } from "@/components/couple/Rings";
 import { useTaxConsent } from "@/components/tax/TaxAsk";
-import { DETAIL_TITLE, DetailBody, isUnknown, SheetBody, taxMenu, taxYears, useTaxPage, type Opp } from "@/components/tax/TaxSheet";
+import { DETAIL_TITLE, DetailBody, SheetBody, taxMenu, taxYears, useTaxPage, type Opp } from "@/components/tax/TaxSheet";
+import { isUnknown } from "@/components/tax/taxState";
 import { useCoupleTax } from "@/components/tax/useCoupleTax";
 import Amount from "@/components/ui/Amount";
 import Drawer from "@/components/ui/Drawer";

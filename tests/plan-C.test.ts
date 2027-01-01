@@ -14,7 +14,7 @@ const goal = (o: Partial<GoalRow> & { id: string }): GoalRow => ({ name: o.id, t
   priority: 1, fundingSource: null, currentMode: "auto", currentAmount: null, monthlyPlanned: null, expectedReturnPct: null, status: "active", linkedCategory: null, debtId: null, archived: false,
   closingSummary: null, closedAt: null, createdAt: "2025-01-01", lines: [], contributions: [], daySpending: [], ...o });
 const sline = (month: number, net: number, person = 0, kind = "normal") => ({ id: `${person}-${month}-${kind}`, month, person, kind, gross: net * 1.6, net, benefitsInKind: null, payslip: null, useEstimate: false });
-const ledger = (lines: ReturnType<typeof sline>[], cats: { category: string; person: number }[] = [{ category: "Salaire", person: 0 }]): Ledger => ({ lines: lines as any, salaryCategories: cats, form28110: {}, categoryLinks: {} });
+const ledger = (lines: ReturnType<typeof sline>[], cats: { category: string; person: number }[] = [{ category: "Salaire", person: 0 }]): Ledger => ({ lines: lines as any, salaryCategories: cats, form28110: {}, pay: {}, categoryLinks: {} });
 
 function raw(over: Partial<PlanInputRaw> = {}): PlanInputRaw {
   const entries: PlanInputRaw["entries"] = [];
