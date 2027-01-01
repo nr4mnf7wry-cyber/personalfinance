@@ -73,7 +73,7 @@ function PayStart({ v, t, year, open }: { v: PayView; t: TaxSheet; year: number;
 
 export default function PaySection({ views, t, year, open }: { views: PayView[]; t: TaxSheet; year: number; open: OpenPay }) {
   const confirm = useConfirm(); if (!views.length || !t.encryption) return null;
-  async function useCalc(v: PayView) {
+  async function takeCalc(v: PayView) {
     if (!(await confirm({ title: "Utiliser ce calcul pour la fiche ?", message: "Le brut, l'ONSS et le précompte saisis dans le profil fiscal sont effacés et remplacés par le calcul.", confirmLabel: "Utiliser le calcul" }))) return;
     const p = copy(t.profile!); const e = p.persons[v.person].employee!; e.grossTaxable = null; e.socialContrib = null; e.withholding = null; e.csssWithheld = null; e.monthsCovered = null; t.setProfile(p);
   }
@@ -87,7 +87,7 @@ export default function PaySection({ views, t, year, open }: { views: PayView[];
           <PayBar pay={v.month} />
         </button>
         <PayYearTable v={v} year={year} open={open} />
-        {v.manual && <p className="text-small text-warning">La fiche garde les montants de votre profil. <button type="button" className="underline underline-offset-2" onClick={() => useCalc(v)}>Utiliser ce calcul</button></p>}
+        {v.manual && <p className="text-small text-warning">La fiche garde les montants de votre profil. <button type="button" className="underline underline-offset-2" onClick={() => takeCalc(v)}>Utiliser ce calcul</button></p>}
       </>)}
     </section>))}</>);
 }

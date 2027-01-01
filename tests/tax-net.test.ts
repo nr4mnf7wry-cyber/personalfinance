@@ -4,9 +4,9 @@
 //  • le texte de l'annexe III (tableaux des n° 31, 38 et 53).
 import { describe, expect, it } from "vitest";
 import { extraPay, householdOf, monthPay, settle, yearPay, type Household, type Pay, type PayResult } from "@/lib/tax/net";
+import { defaultTaxYear } from "@/lib/tax/params";
 import { emptyPerson, emptyProfile } from "@/lib/tax/profile";
 import { estimateLine, salarySummary, emptyLedger } from "@/lib/tax/salary";
-import { defaultTaxYear } from "@/lib/tax/params";
 import type { PaySetup } from "@/lib/tax/salarySchema";
 import { loadTaxParams } from "./helpers/taxParams";
 
