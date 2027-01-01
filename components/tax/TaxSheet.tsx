@@ -86,8 +86,8 @@ function OwnSheet() {
   const pays = usePay(t, year); const openPay: OpenPay = (what, person) => go({ detail: what, personne: person ? String(person) : null });
   // Brut, ONSS et précompte ne se remplissent plus un par un : le salaire se demande une seule fois, juste au-dessus (PaySection)
   const missing = !t.counted ? [] : [
-    ...pays.filter((v) => v.setup?.gross != null && (v.setup.thirteenth == null || v.setup.holiday == null)).map((v) => ({ key: `extra${v.person}`, label: `${[v.setup!.thirteenth == null && "13e mois", v.setup!.holiday == null && "Pécule de vacances"].filter(Boolean).join(" et ")}${v.name ? ` de ${v.name}` : ""}`, onClick: () => openPay("votre-salaire", v.person) })),
-    ...completeness(t.counted, t.linked).missing.filter((m) => { const i = m.key.match(/^(?:gross|wht|ssc)(\d)$/)?.[1]; return !i || pays.find((v) => v.person === Number(i))?.manual; }).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
+    ...pays.filter((v) => v.setup?.gross != null && (v.setup.thirteenth == null || v.setup.holiday == null)).map((v) => ({ key: `extra${v.person}`, label: `${[v.setup!.thirteenth == null && "13e mois", v.setup!.holiday == null && "pécule de vacances"].filter(Boolean).join(" et ").replace(/^p/, "P")}${v.name ? ` · ${v.name}` : ""}`, onClick: () => openPay("votre-salaire", v.person) })),
+    ...completeness(t.counted, t.linked).missing.filter((m) => { const i = m.key.match(/^(?:gross|wht|ssc)(\d)$/)?.[1]; return !i || pays.find((v) => v.person === Number(i))?.manual; }).filter((m) => !(m.key === "income1" && pays[0]?.setup?.spouse === "none")).map((m) => ({ key: m.key, label: m.label, href: `/parametres/profil-fiscal?annee=${year}&etape=${m.step}` })),
   ];
 
   return (
